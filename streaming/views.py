@@ -14,11 +14,11 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from django.views.decorators.clickjacking import xframe_options_exempt
 from django.db import models
-from django.db.models import Q, Count
+from django.db.models import Q, Count, Avg
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from .models import Movie, StreamingLink, UserWatchlist, UserFavorite, WatchHistory, Review, MovieInteraction
 from .serializers import (
-    MovieSerializer, UserWatchlistSerializer, 
+    MovieSerializer, MovieListSerializer, UserWatchlistSerializer, 
     UserFavoriteSerializer, WatchHistorySerializer,
     ReviewSerializer, MovieInteractionSerializer
 )
@@ -157,10 +157,14 @@ class MovieInteractionViewSet(viewsets.ModelViewSet):
 
 
 class MovieViewSet(viewsets.ReadOnlyModelViewSet):
-    queryset = Movie.objects.all().prefetch_related('links', 'reviews')
-    serializer_class = MovieSerializer
+    queryset = Movie.objects.none() # Set in get_queryset
     lookup_field = 'imdb_id'
     pagination_class = StandardCursorPagination
+
+    def get_serializer_class(self):
+        if self.action == 'list':
+            return MovieListSerializer
+        return MovieSerializer
 
     def list(self, request, *args, **kwargs):
         ordering = request.query_params.get('ordering')
@@ -250,7 +254,17 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
         })
     
     def get_queryset(self):
-        queryset = Movie.objects.all().prefetch_related('links', 'reviews')
+        # ANNOTATION OPTIMIZATION: Pre-calculate counts/ratings in the DB to avoid N+1 queries.
+        queryset = Movie.objects.annotate(
+            likes_count=Count('interactions', filter=Q(interactions__interaction_type='like')),
+            dislikes_count=Count('interactions', filter=Q(interactions__interaction_type='dislike')),
+            average_rating=Avg('reviews__rating')
+        )
+        
+        # Only prefetch links/reviews when viewing the detail (which uses MovieSerializer)
+        if self.action == 'retrieve':
+            queryset = queryset.prefetch_related('links', 'reviews')
+            
         content_type = self.request.query_params.get('content_type')
         search = self.request.query_params.get('search')
         year = self.request.query_params.get('year')

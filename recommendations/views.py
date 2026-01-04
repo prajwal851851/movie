@@ -4,7 +4,7 @@ from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from django.core.cache import cache
 from streaming.models import Movie, WatchHistory, UserFavorite
-from streaming.serializers import MovieSerializer
+from streaming.serializers import MovieSerializer, MovieListSerializer
 from .utils import get_tmdb_recommendations, get_imdb_id_for_tmdb
 from django.db.models import Q
 import random
@@ -86,7 +86,7 @@ class RecommendationViewSet(viewsets.ViewSet):
         if not user.is_authenticated:
             try:
                 movies = get_random_movies(15, content_type=content_type, is_kids=is_kids)
-                return Response(MovieSerializer(movies, many=True).data)
+                return Response(MovieListSerializer(movies, many=True).data)
             except Exception as e:
                 print(f"Error in guest recommendations: {e}")
                 return Response([])
@@ -105,7 +105,7 @@ class RecommendationViewSet(viewsets.ViewSet):
         if not base_movies:
             try:
                 movies = get_random_movies(15, content_type=content_type, is_kids=is_kids)
-                return Response(MovieSerializer(movies, many=True).data)
+                return Response(MovieListSerializer(movies, many=True).data)
             except Exception as e:
                 print(f"Error in fallback recommendations: {e}")
                 return Response([])
@@ -149,7 +149,8 @@ class RecommendationViewSet(viewsets.ViewSet):
                 print(f"Error in match fallback: {e}")
                 local_matches = []
         
-        serializer = MovieSerializer(local_matches, many=True)
+        # Use MovieListSerializer for personalized suggestions list
+        serializer = MovieListSerializer(local_matches, many=True)
         return Response(serializer.data)
 
     @action(detail=False, methods=['get'])
@@ -251,7 +252,8 @@ class RecommendationViewSet(viewsets.ViewSet):
             
         if not all_tmdb_items:
             movies = get_random_movies(limit, content_type=media_type, is_kids=(mode == 'kids'), genre_name=genre_name, year=year)
-            data = MovieSerializer(movies, many=True).data
+            # Use MovieListSerializer for discovery list
+            data = MovieListSerializer(movies, many=True).data
             if not personal or not request.user.is_authenticated:
                 cache.set(discover_cache_key, data, 3600)
             return Response(data)
@@ -299,7 +301,8 @@ class RecommendationViewSet(viewsets.ViewSet):
             final_list = personal_matches + rest
             final_list = final_list[:limit]
             
-        data = MovieSerializer(final_list, many=True).data
+        # Use MovieListSerializer for combined discovery list results
+        data = MovieListSerializer(final_list, many=True).data
         # Only cache if not personalized or if guest
         if not personal or not request.user.is_authenticated:
             cache.set(discover_cache_key, data, 3600) # Cache for 1 hour

@@ -38,13 +38,29 @@ class MovieInteractionSerializer(serializers.ModelSerializer):
         fields = ['id', 'movie', 'user', 'interaction_type', 'created_at']
         read_only_fields = ['user']
 
+class MovieListSerializer(serializers.ModelSerializer):
+    # Lightweight serializer for list views (Home, Trending, Discover)
+    # Uses annotated fields from get_queryset for performance
+    likes_count = serializers.IntegerField(read_only=True)
+    dislikes_count = serializers.IntegerField(read_only=True)
+    average_rating = serializers.FloatField(read_only=True)
+    
+    class Meta:
+        model = Movie
+        fields = [
+            'imdb_id', 'title', 'year', 'synopsis', 'poster_url', 
+            'content_type', 'is_kids', 'likes_count', 'dislikes_count', 'average_rating'
+        ]
+
 class MovieSerializer(serializers.ModelSerializer):
-    # Show all related streaming links
+    # Full serializer for detail views (Watch Page)
     links = StreamingLinkSerializer(many=True, read_only=True)
     reviews = ReviewSerializer(many=True, read_only=True)
-    average_rating = serializers.SerializerMethodField()
-    likes_count = serializers.SerializerMethodField()
-    dislikes_count = serializers.SerializerMethodField()
+    
+    # These are populated via annotate() in the queryset for efficiency
+    average_rating = serializers.FloatField(read_only=True)
+    likes_count = serializers.IntegerField(read_only=True)
+    dislikes_count = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = Movie
@@ -54,18 +70,6 @@ class MovieSerializer(serializers.ModelSerializer):
             'links', 'reviews', 'average_rating', 'likes_count', 'dislikes_count',
             'is_kids'
         ]
-
-    def get_average_rating(self, obj):
-        reviews = obj.reviews.all()
-        if not reviews:
-            return 0
-        return sum(r.rating for r in reviews) / len(reviews)
-
-    def get_likes_count(self, obj):
-        return obj.interactions.filter(interaction_type='like').count()
-
-    def get_dislikes_count(self, obj):
-        return obj.interactions.filter(interaction_type='dislike').count()
 
 class UserWatchlistSerializer(serializers.ModelSerializer):
     movie_details = MovieSerializer(source='movie', read_only=True)
