@@ -1,0 +1,382 @@
+import scrapy
+from scrapy import signals
+import json
+import os
+from scraper.items import MovieItem
+from streaming.models import Movie
+
+
+class TmdbVidsrcSpiderV2(scrapy.Spider):
+    name = 'tmdb_vidsrc_v2'
+    
+    custom_settings = {
+        'ROBOTSTXT_OBEY': False,
+        'DOWNLOAD_DELAY': 0.1,  # TMDB API is fast
+        'CONCURRENT_REQUESTS': 32,
+        'AUTOTHROTTLE_ENABLED': True,
+        'AUTOTHROTTLE_START_DELAY': 0.1,
+        'AUTOTHROTTLE_MAX_DELAY': 2.0,
+        'AUTOTHROTTLE_TARGET_CONCURRENCY': 16.0,
+        'USER_AGENT': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+    }
+    
+    def __init__(self, api_key=None, limit=100, max_pages=5, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        
+        if not api_key:
+            raise ValueError('TMDB API key is required. Use --api-key parameter')
+        
+        self.api_key = api_key
+        self.limit = int(limit)
+        self.max_pages = int(max_pages)
+        self.count = 0
+        self.existing_imdb_ids = set()
+        
+        # Statistics
+        self.stats = {
+            'attempted': 0,
+            'successful': 0,
+            'skipped_no_imdb': 0,
+            'skipped_existing': 0,
+            'errors': 0
+        }
+        
+        self._load_existing_movies()
+    
+    @classmethod
+    def from_crawler(cls, crawler, *args, **kwargs):
+        spider = super().from_crawler(crawler, *args, **kwargs)
+        crawler.signals.connect(spider.spider_closed, signal=signals.spider_closed)
+        return spider
+    
+    def spider_closed(self, spider):
+        """Show final statistics"""
+        self.logger.info('\n' + '='*70)
+        self.logger.info('🎬 TMDB-VIDSRC SPIDER SUMMARY')
+        self.logger.info('='*70)
+        self.logger.info(f'Movies Attempted:     {self.stats["attempted"]}')
+        self.logger.info(f'✓ Successful:         {self.stats["successful"]}')
+        self.logger.info(f'⊘ No IMDb ID:         {self.stats["skipped_no_imdb"]}')
+        self.logger.info(f'⊘ Already Exists:     {self.stats["skipped_existing"]}')
+        if self.stats['errors'] > 0:
+            self.logger.info(f'❌ Errors:            {self.stats["errors"]}')
+        self.logger.info('='*70 + '\n')
+    
+    def _load_existing_movies(self):
+        """Load existing IMDb IDs and TMDB IDs to avoid duplicates"""
+        import re
+        try:
+            # Load IMDb IDs
+            movies = Movie.objects.filter(imdb_id__startswith='tt').values_list('imdb_id', flat=True)
+            self.existing_imdb_ids = set(movies)
+            
+            # Load TMDB IDs from source_url
+            self.existing_tmdb_ids = set()
+            urls = Movie.objects.filter(source_url__contains='themoviedb.org/movie/').values_list('source_url', flat=True)
+            for url in urls:
+                match = re.search(r'/movie/(\d+)', url)
+                if match:
+                    self.existing_tmdb_ids.add(int(match.group(1)))
+            
+            self.logger.info(f'📚 Loaded {len(self.existing_imdb_ids)} IMDb IDs and {len(self.existing_tmdb_ids)} TMDB IDs from DB')
+        except Exception as e:
+            self.logger.warning(f'⚠️  Could not load existing movies: {e}')
+    
+    def start_requests(self):
+        """Lean Start: Yield only page 1 for each period/sort, subsequent pages handled by callback"""
+        self.logger.info('--- SPIDER STARTING: MOVIES DEEP CRAWL MODE (1990-2026) ---')
+        
+        import datetime
+        now = datetime.datetime.now()
+        current_year = now.year
+        
+        sort_options = [
+            'popularity.desc',
+            'vote_average.desc',
+            'primary_release_date.desc',
+            'vote_count.desc',
+            'revenue.desc',
+            'popularity.asc',
+            'vote_average.asc',
+        ]
+        
+        # 1. High-Volume: Monthly (2026 down to 2010)
+        for year in range(2025 + 1, 2009, -1):
+            for month in range(12, 0, -1):
+                startDate = f"{year}-{month:02d}-01"
+                import calendar
+                try:
+                    last_day = calendar.monthrange(year, month)[1]
+                except:
+                    last_day = 30
+                endDate = f"{year}-{month:02d}-{last_day}"
+                
+                for sort_method in sort_options:
+                    # ONLY yield page 1
+                    url = (
+                        f'https://api.themoviedb.org/3/discover/movie?'
+                        f'api_key={self.api_key}&'
+                        f'primary_release_date.gte={startDate}&'
+                        f'primary_release_date.lte={endDate}&'
+                        f'include_adult=true&'
+                        f'page=1&'
+                        f'sort_by={sort_method}'
+                    )
+                    yield scrapy.Request(
+                        url, 
+                        callback=self.parse_popular_movies,
+                        meta={
+                            'page': 1, 
+                            'period': f'{year}-{month:02d}', 
+                            'sort': sort_method,
+                            'is_monthly': True,
+                            'year': year,
+                            'month': month
+                        },
+                        priority=1 # Lowest priority: Discovery
+                    )
+
+        # 2. Moderate-Volume: Yearly (2009 down to 1990)
+        for year in range(2009, 1989, -1):
+            for sort_method in sort_options:
+                url = (
+                    f'https://api.themoviedb.org/3/discover/movie?'
+                    f'api_key={self.api_key}&'
+                    f'primary_release_year={year}&'
+                    f'include_adult=true&'
+                    f'page=1&'
+                    f'sort_by={sort_method}'
+                )
+                yield scrapy.Request(
+                    url, 
+                    callback=self.parse_popular_movies,
+                    meta={
+                        'page': 1, 
+                        'period': str(year), 
+                        'sort': sort_method,
+                        'is_monthly': False,
+                        'year': year
+                    },
+                    priority=1
+                )
+    
+    def parse_popular_movies(self, response):
+        """Parse discovered movies list with incremental paging"""
+        page = response.meta.get('page', 1)
+        period = response.meta.get('period')
+        sort = response.meta.get('sort', 'unknown')
+        
+        try:
+            data = json.loads(response.text)
+            movies = data.get('results', [])
+            total_pages = data.get('total_pages', 1)
+            
+            if not movies:
+                return # No more movies for this period
+
+            self.logger.info(f'📅 Movie {period} | Page {page}/{min(500, total_pages)} ({sort}): Found {len(movies)} items')
+            
+            for movie in movies:
+                if self.count >= self.limit: return
+                
+                movie_id = movie.get('id')
+                if not movie_id: continue
+
+                # EARLY SKIP
+                if movie_id in getattr(self, 'existing_tmdb_ids', set()):
+                    self.stats['skipped_existing'] += 1
+                    continue
+                
+                detail_url = f'https://api.themoviedb.org/3/movie/{movie_id}?api_key={self.api_key}&append_to_response=external_ids,credits,keywords'
+                yield scrapy.Request(
+                    detail_url, 
+                    callback=self.parse_movie_detail, 
+                    meta={'tmdb_id': movie_id},
+                    priority=5 # Higher priority than discovery
+                )
+
+            # INCREMENTAL PAGING: If there are more results, yield next page
+            max_p = 500 if 'popularity' in sort else 50
+            if page < total_pages and page < max_p:
+                next_page = page + 1
+                
+                # Reconstruct URL
+                if response.meta.get('is_monthly'):
+                    year = response.meta['year']
+                    month = response.meta['month']
+                    import calendar
+                    try: last_day = calendar.monthrange(year, month)[1]
+                    except: last_day = 30
+                    url = (
+                        f'https://api.themoviedb.org/3/discover/movie?'
+                        f'api_key={self.api_key}&'
+                        f'primary_release_date.gte={year}-{month:02d}-01&'
+                        f'primary_release_date.lte={year}-{month:02d}-{last_day}&'
+                        f'include_adult=true&'
+                        f'page={next_page}&'
+                        f'sort_by={sort}'
+                    )
+                else:
+                    year = response.meta['year']
+                    url = (
+                        f'https://api.themoviedb.org/3/discover/movie?'
+                        f'api_key={self.api_key}&'
+                        f'primary_release_year={year}&'
+                        f'include_adult=true&'
+                        f'page={next_page}&'
+                        f'sort_by={sort}'
+                    )
+                
+                yield scrapy.Request(
+                    url, 
+                    callback=self.parse_popular_movies,
+                    meta=response.meta | {'page': next_page},
+                    priority=1 # Keep discovery priority low
+                )
+        except Exception as e:
+            self.logger.error(f'❌ Error parsing movies for {period} Page {page}: {e}')
+
+    def parse_movie_detail(self, response):
+        """Parse individual movie details with extended metadata"""
+        try:
+            data = json.loads(response.text)
+            imdb_id = data.get('external_ids', {}).get('imdb_id')
+            
+            if not imdb_id:
+                self.stats['skipped_no_imdb'] += 1
+                return
+
+            # IMDB ID SKIP: Check if already in database (handles items with no TMDB ID mapped)
+            if imdb_id in self.existing_imdb_ids:
+                self.stats['skipped_existing'] += 1
+                return
+            
+            self.stats['attempted'] += 1
+
+            # Determine Status
+            tmdb_status = data.get('status', 'Unknown')
+            year_val = None
+            if data.get('release_date'):
+                try:
+                    year_val = int(data['release_date'][:4])
+                except:
+                    pass
+            
+            # Logic: If NOT Released OR Year > CURRENT_YEAR, it's Upcoming
+            import datetime
+            current_year = datetime.datetime.now().year
+            
+            if tmdb_status != 'Released' or (year_val and year_val > current_year):
+                status = 'Upcoming'
+            else:
+                status = 'Released'
+
+            vidsrc_to_url = f'https://vidsrc.to/embed/movie/{imdb_id}'
+            vidsrc_me_url = f'https://vidsrc.me/embed/movie?imdb={imdb_id}'
+            
+            year = None
+            if data.get('release_date'):
+                try: year = int(data['release_date'][:4])
+                except: pass
+            
+            # Extract Crew
+            directors = [p['name'] for p in data.get('credits', {}).get('crew', []) if p.get('job') == 'Director']
+            writers = [p['name'] for p in data.get('credits', {}).get('crew', []) if p.get('job') in ['Writer', 'Screenplay', 'Author']]
+            
+            # Extract Keywords
+            keywords = [k['name'] for k in data.get('keywords', {}).get('keywords', [])]
+            
+            # Extract Genres
+            genres = [g['name'] for g in data.get('genres', [])]
+
+            item = MovieItem()
+            item['imdb_id'] = imdb_id
+            item['title'] = data.get('title', 'Unknown')
+            item['year'] = year
+            item['synopsis'] = data.get('overview', '')
+            item['poster_url'] = f"https://image.tmdb.org/t/p/w500{data['poster_path']}" if data.get('poster_path') else ''
+            item['source_site'] = 'tmdb_vidsrc'
+            item['source_url'] = f"https://www.themoviedb.org/movie/{data['id']}"
+            item['quality'] = 'HD'
+            item['language'] = 'EN'
+            item['content_type'] = 'movie'
+            
+            # Extended Metadata
+            item['metadata'] = {
+                'genres': genres,
+                'user_score': data.get('vote_average'),
+                'directors': directors,
+                'writers': writers,
+                'original_title': data.get('original_title'),
+                'status': status,
+                'original_language': data.get('original_language'),
+                'budget': data.get('budget'),
+                'revenue': data.get('revenue'),
+                'keywords': keywords,
+                'runtime': data.get('runtime')
+            }
+
+            # Instead of yielding immediately, we validate the link first
+            self.logger.info(f'🔍 Validating link for [MOVIE] {item["title"]} ({year})...')
+            
+            yield scrapy.Request(
+                vidsrc_to_url,
+                callback=self.validate_movie_link,
+                meta={
+                    'item': item,
+                    'vidsrc_to_url': vidsrc_to_url,
+                    'vidsrc_me_url': vidsrc_me_url,
+                    'year': year,
+                    'status': status
+                },
+                priority=10 # Higher priority for validation requests
+            )
+            
+        except Exception as e:
+            self.logger.error(f'❌ Error processing movie: {e}')
+
+    def validate_movie_link(self, response):
+        """Check if the provider actually has the movie content"""
+        item = response.meta['item']
+        vidsrc_to_url = response.meta['vidsrc_to_url']
+        vidsrc_me_url = response.meta['vidsrc_me_url']
+        year = response.meta['year']
+        status = response.meta['status']
+        
+        html_content = response.text.lower()
+        
+        # Markers that indicate the media is unavailable
+        unavailable_markers = [
+            "media is unavailable",
+            "this video is not available",
+            "video not found",
+            "no link found",
+            "at the moment", # From "This media is unavailable at the moment"
+            "unavailable"
+        ]
+        
+        if any(marker in html_content for marker in unavailable_markers) or response.status != 200:
+            self.logger.warning(f'⏭️ Skipping [MOVIE] {item["title"]} ({year}) - Media unavailable on provider')
+            return
+
+        # If we reached here, the link is likely valid
+        self.count += 1
+        self.stats['successful'] += 1
+        log_icon = '📅' if status == 'Upcoming' else '✓'
+        self.logger.info(f'{log_icon} [MOVIE] {item["title"]} ({year}) - Link Validated!')
+
+        # Yield link 1: VidSrc To
+        item_to = item.copy()
+        item_to['stream_url'] = vidsrc_to_url
+        item_to['server_name'] = 'VidSrc To'
+        yield item_to
+
+        # Yield link 2: VidSrc Me
+        item_me = item.copy()
+        item_me['stream_url'] = vidsrc_me_url
+        item_me['server_name'] = 'VidSrc Me'
+        yield item_me
+            
+
+
+

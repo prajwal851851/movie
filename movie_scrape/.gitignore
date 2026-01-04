@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.pyc
+
+# Virtual environment
+venv/
+.venv/
+
+# Django
+db.sqlite3
+db.sqlite3-wal
+db.sqlite3-shm
+.env
+*.sqlite3-shm
+*.sqlite3-wal
+# OS
+.DS_Store
+Thumbs.db
+
+
+# Django
+*.sqlite3
+media/
+staticfiles/
+
+# Dumps
+*.json
+*.dump
+
+# Env
+.env
+venv/
+
+# React/Node
+node_modules/
+frontend/dist/
+frontend/build/
+.env
