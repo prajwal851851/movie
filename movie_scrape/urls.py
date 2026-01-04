@@ -3,19 +3,28 @@ from django.contrib import admin
 from django.urls import path, include
 from django.http import JsonResponse
 from django.db import connection
+from django.core.management import call_command
+import io
 
 def health_check(request):
     db_ok = False
+    migration_status = "unknown"
     try:
         connection.ensure_connection()
         db_ok = True
+        # Check migrations
+        out = io.StringIO()
+        call_command('showmigrations', format='json', stdout=out)
+        migration_status = "checked"
     except Exception as e:
-        print(f"DATABASE ERROR: {e}")
+        print(f"DIAGNOSTIC ERROR: {e}")
+        migration_status = str(e)
 
     return JsonResponse({
         "status": "online",
         "database": "connected" if db_ok else "failed",
-        "environment": "production" if not os.getenv('DEBUG') == 'True' else "development"
+        "migrations": migration_status,
+        "environment": "production" if os.getenv('DEBUG') == 'False' else "development"
     })
 
 urlpatterns = [
