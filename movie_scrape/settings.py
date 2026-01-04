@@ -28,13 +28,16 @@ DEBUG = True
 
 ALLOWED_HOSTS = ['localhost',
                  '192.168.1.3',
-                 '127.0.0.1'
+                 '192.168.1.4',
+                 '127.0.0.1',
+                 '*'
                 ]
 
 
 # Application definition
 
 INSTALLED_APPS = [
+    'daphne',
     'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
@@ -46,8 +49,22 @@ INSTALLED_APPS = [
     'rest_framework',
     'rest_framework_simplejwt',
     'corsheaders',
+    'rest_framework_simplejwt.token_blacklist',
     'users.apps.UsersConfig',
+    'watch_party.apps.WatchPartyConfig',
+    'recommendations.apps.RecommendationsConfig',
+    'channels',
+    'chatbot',
 ]
+
+# CRITICAL FIX FOR WINDOWS: Scrapy and Daphne/Channels both use Twisted.
+# Daphne forces an asyncio reactor that deadlocks Scrapy on Windows.
+# We remove daphne and channels when running a scraper command to allow Scrapy to use its own reactor.
+import sys
+if os.environ.get('IS_SCRAPER') == 'true' or any(cmd in sys.argv for cmd in ['run_improved_scraper', 'run_scraper', 'crawl']):
+    for app in ['daphne', 'channels']:
+        if app in INSTALLED_APPS:
+            INSTALLED_APPS.remove(app)
 
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',
@@ -94,6 +111,13 @@ MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media' 
 
 WSGI_APPLICATION = 'movie_scrape.wsgi.application'
+ASGI_APPLICATION = 'movie_scrape.asgi.application'
+
+CHANNEL_LAYERS = {
+    'default': {
+        'BACKEND': 'channels.layers.InMemoryChannelLayer',
+    },
+}
 
 
 # Database
@@ -160,10 +184,10 @@ REST_FRAMEWORK = {
 
 from datetime import timedelta
 SIMPLE_JWT = {
-    'ACCESS_TOKEN_LIFETIME': timedelta(days=1),
-    'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=60),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=5),
     'ROTATE_REFRESH_TOKENS': True,
-    'BLACKLIST_AFTER_ROTATION': True,
+    'BLACKLIST_AFTER_ROTATION': False,
     'AUTH_HEADER_TYPES': ('Bearer',),
 }
 
@@ -180,3 +204,5 @@ DEFAULT_FROM_EMAIL = 'prajwaldhital851@gmail.com'
 CORS_ALLOW_ALL_ORIGINS = True # In production, set this to specific frontend URL
 CORS_ALLOW_CREDENTIALS = True
 
+# Google AI Gemini API Key
+GOOGLE_AI_API_KEY = "AIzaSyCW5U_y-NWB7_Q_t5WjhBap6ynN6ZoRRgQ"

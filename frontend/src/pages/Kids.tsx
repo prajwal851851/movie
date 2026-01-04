@@ -1,22 +1,27 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { MovieCard } from '../components/MovieCard';
-import { SkeletonGrid } from '../components/LoadingSpinner';
+import { SkeletonGrid, SkeletonCarousel } from '../components/LoadingSpinner';
 import { apiService } from '../services/api.service';
 import { FeaturedMovieHero } from '../components/FeaturedMovieHero';
+import { MovieCarousel } from '../components/MovieCarousel';
 import { FilterDropdown } from '../components/FilterDropdown';
 import { InstantSearch } from '../components/InstantSearch';
+import { useAuth } from '../context/AuthContext';
+import { useApp } from '../context/AppContext';
 import type { Movie } from '../types';
 
 const ITEMS_PER_PAGE = 54;
 
 export const Kids: React.FC = () => {
-    const [movies, setMovies] = useState<Movie[]>([]);
-    const [featuredMovie, setFeaturedMovie] = useState<Movie | null>(null);
-    const [loading, setLoading] = useState(true);
+    const { isAuthenticated } = useAuth();
+    const { watchHistory, favorites, pageCache, setPageCacheData } = useApp();
+
+    const [movies, setMovies] = useState<Movie[]>(pageCache['kids']?.movies || []);
+    const [featuredMovie, setFeaturedMovie] = useState<Movie | null>(pageCache['kids']?.featuredMovie || null);
+    const [loading, setLoading] = useState(!pageCache['kids']);
     const [loadingMore, setLoadingMore] = useState(false);
     const [currentPage, setCurrentPage] = useState(1);
-    const [totalCount, setTotalCount] = useState(0);
     const [hasMore, setHasMore] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
     const [genreFilter, setGenreFilter] = useState('');
@@ -25,22 +30,33 @@ export const Kids: React.FC = () => {
     const [years, setYears] = useState<number[]>([]);
     const [localSearchQuery, setLocalSearchQuery] = useState('');
     const [searchOpen, setSearchOpen] = useState(false);
+    const [recommendedMovies, setRecommendedMovies] = useState<Movie[]>([]);
+    const [allTimeLegends, setAllTimeLegends] = useState<Movie[]>([]);
+    const [recsLoading, setRecsLoading] = useState(false);
     const [searchParams, setSearchParams] = useSearchParams();
 
-    const MAX_ITEMS = 200;
+    const MAX_ITEMS = 150;
 
-    // Initial Sync from URL
+    // Initial Sync from URL + Cache Restoration
     useEffect(() => {
         const urlGenre = searchParams.get('genre') || '';
         const urlSearch = searchParams.get('search') || searchParams.get('q') || '';
         const urlYear = searchParams.get('year') || '';
+
+        // Restore from cache if possible
+        if (!urlGenre && !urlSearch && !urlYear && pageCache['kids']) {
+            const cached = pageCache['kids'];
+            setMovies(cached.movies);
+            setFeaturedMovie(cached.featuredMovie);
+            setLoading(false);
+        }
 
         setGenreFilter(urlGenre);
         setSearchQuery(urlSearch);
         setLocalSearchQuery(urlSearch);
         setYearFilter(urlYear);
 
-        setMovies([]);
+        setMovies(prev => (!urlGenre && !urlSearch && !urlYear && pageCache['kids']) ? prev : []);
         setCurrentPage(1);
         setHasMore(true);
         loadKidsContent(1, true, { genre: urlGenre, search: urlSearch, year: urlYear });
@@ -53,6 +69,34 @@ export const Kids: React.FC = () => {
         };
         init();
     }, []);
+
+    // Fetch Recommendations & Legends
+    useEffect(() => {
+        const fetchData = async () => {
+            try {
+                setRecsLoading(true);
+
+                const recsTask = isAuthenticated
+                    ? apiService.getRecommendations(undefined, true)
+                    : Promise.resolve([]);
+
+                // Fetch All-Time Legends (Aggregated Animation, No Personalization)
+                const legendsTask = apiService.getDiscover('top_rated', 'all', undefined, 'kids', undefined, undefined, false);
+
+                const [recs, legends] = await Promise.all([recsTask, legendsTask]);
+
+                // Filter recs for kids if authenticated
+                setRecommendedMovies(recs.filter(m => m.is_kids).slice(0, 20));
+                setAllTimeLegends(legends.slice(0, 20));
+            } catch (error) {
+                console.error("Failed to fetch kids content", error);
+            } finally {
+                setRecsLoading(false);
+            }
+        };
+
+        fetchData();
+    }, [isAuthenticated, watchHistory.length, favorites.length]);
 
 
     const loadGenres = async () => {
@@ -83,14 +127,30 @@ export const Kids: React.FC = () => {
             if (genreFilter) newParams.genre = genreFilter;
             if (yearFilter) newParams.year = yearFilter;
 
-            setSearchParams(newParams, { replace: true });
+            const currentParams = Object.fromEntries(searchParams.entries());
+            const hasChanged =
+                (newParams.search || '') !== (currentParams.search || currentParams.q || '') ||
+                (newParams.genre || '') !== (currentParams.genre || '') ||
+                (newParams.year || '') !== (currentParams.year || '');
+
+            if (hasChanged) {
+                setSearchParams(newParams, { replace: true });
+            }
         }, 500);
         return () => clearTimeout(timeout);
-    }, [searchQuery, genreFilter, yearFilter]);
+    }, [searchQuery, genreFilter, yearFilter, setSearchParams]);
 
     const loadKidsContent = async (page: number, isReset: boolean = false, overrides?: { search?: string, genre?: string, year?: string }) => {
+        const currentSearch = overrides?.search !== undefined ? overrides.search : searchQuery;
+        const currentGenre = overrides?.genre !== undefined ? overrides.genre : genreFilter;
+        const currentYear = overrides?.year !== undefined ? overrides.year : yearFilter;
+
         if (isReset) {
-            setLoading(true);
+            if (!currentSearch && !currentGenre && !currentYear && pageCache['kids']) {
+                // Already restored
+            } else {
+                setLoading(true);
+            }
         } else {
             setLoadingMore(true);
         }
@@ -103,29 +163,48 @@ export const Kids: React.FC = () => {
                 return;
             }
 
-            const currentSearch = overrides?.search !== undefined ? overrides.search : searchQuery;
-            const currentGenre = overrides?.genre !== undefined ? overrides.genre : genreFilter;
-            const currentYear = overrides?.year !== undefined ? overrides.year : yearFilter;
+            let data;
+            if (page === 1 && !currentSearch) {
+                // Initial load: Use aggregated discovery mode (now supports year/genre)
+                const discoveryResults = await apiService.getDiscover(
+                    'popular',
+                    'movie',
+                    undefined,
+                    'kids',
+                    currentYear || undefined,
+                    currentGenre || undefined
+                );
+                data = { results: discoveryResults, count: discoveryResults.length };
+            } else {
+                data = await apiService.getMovies({
+                    limit: ITEMS_PER_PAGE,
+                    offset: offset,
+                    is_kids: true,
+                    search: currentSearch || undefined,
+                    genre: currentGenre || undefined,
+                    year: currentYear ? parseInt(currentYear) : undefined,
+                    year_min: (currentSearch || currentGenre || currentYear) ? undefined : 2011,
+                    ordering: (currentSearch || currentGenre || currentYear) ? '-year' : '-popularity'
+                });
+            }
 
-            const data = await apiService.getMovies({
-                limit: ITEMS_PER_PAGE,
-                offset: offset,
-                is_kids: true,
-                search: currentSearch || undefined,
-                genre: currentGenre || undefined,
-                year: currentYear ? parseInt(currentYear) : undefined,
-                year_min: (currentSearch || currentGenre || currentYear) ? undefined : 2011,
-                ordering: (currentSearch || currentGenre || currentYear) ? '-year' : 'random'
-            });
-
+            let newFeaturedMovie = featuredMovie;
             if (isReset) {
                 setMovies(data.results);
-                setTotalCount(data.count);
                 if (data.results.length > 0) {
-                    setFeaturedMovie(data.results[0]);
+                    newFeaturedMovie = data.results[0];
+                    setFeaturedMovie(newFeaturedMovie);
                 }
             } else {
                 setMovies(prev => [...prev, ...data.results]);
+            }
+
+            // Cache discovery results
+            if (page === 1 && !currentSearch && !currentGenre && !currentYear) {
+                setPageCacheData('kids', {
+                    movies: data.results,
+                    featuredMovie: newFeaturedMovie
+                });
             }
 
             const nextOffset = offset + data.results.length;
@@ -160,7 +239,7 @@ export const Kids: React.FC = () => {
             {!searchQuery && !genreFilter && !yearFilter && featuredMovie && <FeaturedMovieHero movie={featuredMovie} />}
 
             {/* Sticky Filter Bar */}
-            <div className="sticky top-[60px] z-40 px-6 py-4 flex flex-wrap items-center justify-between gap-4 bg-dark-900/95 backdrop-blur-md border-b border-white/5 shadow-lg transition-all duration-300">
+            <div className="sticky top-[104px] md:top-[72px] z-40 px-6 py-4 flex flex-wrap items-center justify-between gap-4 bg-dark-900/95 backdrop-blur-md border-b border-white/5 shadow-lg transition-all duration-300">
                 <div className="flex items-baseline gap-4">
                     <h2 className="text-2xl font-bold text-white flex items-center gap-2">
                         <span className="text-yellow-400">🧸</span> Kids
@@ -186,11 +265,6 @@ export const Kids: React.FC = () => {
                 </div>
 
                 <div className="flex items-center gap-4">
-                    {(searchQuery || genreFilter || yearFilter) && (
-                        <span className="text-gray-400 text-sm whitespace-nowrap hidden sm:inline-block">
-                            Found {totalCount} titles{searchQuery ? ` for "${searchQuery}"` : ''}{genreFilter ? ` in ${genreFilter}` : ''}{yearFilter ? ` for ${yearFilter}` : ''}
-                        </span>
-                    )}
 
                     <div className="relative flex items-center">
                         {searchOpen ? (
@@ -231,15 +305,48 @@ export const Kids: React.FC = () => {
                 </div>
             </div>
 
-            {/* Results Info */}
-            {(searchQuery || genreFilter || yearFilter) && (
-                <div className="px-6 md:px-12 pt-8">
+            {/* Recommended & Legends Sections */}
+            {!searchQuery && !genreFilter && !yearFilter && (
+                <div className="space-y-8 mt-8">
+                    {recsLoading ? (
+                        <div className="px-6 md:px-12 space-y-12">
+                            <SkeletonCarousel />
+                            <SkeletonCarousel />
+                        </div>
+                    ) : (
+                        <>
+                            {allTimeLegends.length > 0 && (
+                                <MovieCarousel
+                                    title="Recommended for my Little Star"
+                                    movies={allTimeLegends}
+                                />
+                            )}
+
+                            {recommendedMovies.length > 0 && (
+                                <MovieCarousel
+                                    title="Picked Just for You"
+                                    movies={recommendedMovies}
+                                />
+                            )}
+                        </>
+                    )}
+                </div>
+            )}
+
+            {/* Results Info or Grid Header */}
+            <div className="px-6 md:px-12 pt-12">
+                {(!searchQuery && !genreFilter && !yearFilter) ? (
+                    <div className="flex items-center gap-4 mb-2">
+                        <h2 className="text-3xl font-black text-white uppercase tracking-tighter italic">Cartoon <span className="text-yellow-400 italic">Universe</span></h2>
+                        <div className="h-[2px] flex-1 bg-gradient-to-r from-yellow-400 to-transparent opacity-50" />
+                    </div>
+                ) : (
                     <h3 className="text-xl font-black text-white uppercase tracking-widest flex items-center gap-2">
                         <span className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse" />
                         Search Results
                     </h3>
-                </div>
-            )}
+                )}
+            </div>
 
             {/* Grid */}
             <div className="px-6 md:px-12 mt-8 relative z-10">
@@ -262,22 +369,18 @@ export const Kids: React.FC = () => {
                         )}
 
                         {/* Loader & Message */}
-                        <div className="mt-16 flex flex-col items-center justify-center py-10 border-t border-white/5">
+                        <div className="mt-20 flex flex-col items-center justify-center py-10 border-t border-white/5">
                             {loadingMore && (
                                 <div className="flex items-center gap-3 text-gray-400">
                                     <div className="w-6 h-6 border-2 border-yellow-400 border-t-transparent rounded-full animate-spin"></div>
-                                    <span className="font-bold tracking-widest text-xs uppercase">Loading More...</span>
+                                    <span className="font-bold tracking-widest text-xs uppercase">Summoning More...</span>
                                 </div>
                             )}
 
                             {!hasMore && movies.length > 0 && (
-                                <div className="text-center space-y-4 animate-fade-in">
-                                    <div className="text-4xl">🔎</div>
-                                    <p className="text-gray-400 text-lg font-medium">
-                                        You loaded too much.
-                                    </p>
-                                    <p className="text-yellow-400 font-bold text-xl uppercase tracking-tighter italic">
-                                        Please use search to find your movie or TV show
+                                <div className="text-center space-y-2 py-4">
+                                    <p className="text-gray-500 text-sm font-medium tracking-widest uppercase opacity-50">
+                                        "End of content. Loading more content may slow down the website; please use the search bar to find your favorite content.
                                     </p>
                                 </div>
                             )}

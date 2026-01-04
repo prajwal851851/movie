@@ -119,7 +119,7 @@ export const MovieCard: React.FC<MovieCardProps> = ({
             </div>
 
             {/* Progress Bar */}
-            {showProgress && progress > 0 && (
+            {showProgress && (
                 <div className="mt-2">
                     <div className="w-full h-1 bg-dark-700 rounded-full overflow-hidden">
                         <div

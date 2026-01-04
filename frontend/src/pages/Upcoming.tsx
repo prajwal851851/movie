@@ -99,7 +99,7 @@ export const Upcoming: React.FC = () => {
     return (
         <div className="min-h-screen bg-dark-900 pb-20">
             {/* Header / Filter Bar */}
-            <div className="pt-[100px] px-6 md:px-12 mb-8">
+            <div className="pt-[120px] md:pt-[100px] px-6 md:px-12 mb-8">
                 <div className="flex flex-wrap items-center justify-between gap-6 pb-6 border-b border-white/10">
                     <div className="space-y-1">
                         <h2 className="text-3xl md:text-4xl font-black text-white">Upcoming</h2>

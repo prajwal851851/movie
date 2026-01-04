@@ -12,9 +12,13 @@ export interface Movie {
     links: StreamingLink[];
     reviews?: Review[];
     average_rating?: number;
+    likes_count?: number;
+    dislikes_count?: number;
+    user_interaction?: 'like' | 'dislike' | null;
     created_at?: string;
     updated_at?: string;
     metadata?: SeriesMetadata;
+    is_kids?: boolean;
 }
 
 export interface SeriesMetadata {
@@ -41,7 +45,10 @@ export interface StreamingLink {
     language: string;
     is_active: boolean;
     needs_proxy?: boolean;
+    proxy_url?: string;
     link_id?: number;
+    season?: number;
+    episode?: number;
 }
 
 export interface Review {
@@ -92,6 +99,7 @@ export interface AppState {
     downloads: Download[];
     watchHistory: WatchProgress[];
     preferences: UserPreferences;
+    pageCache: Record<string, any>;
 }
 
 export interface ApiResponse<T> {
@@ -105,10 +113,35 @@ export interface Stats {
     total_movies: number;
     total_series: number;
     total_items: number;
-    movies_by_site: Record<string, number>;
+    site_distribution: Record<string, {
+        movie: number;
+        series: number;
+        total: number;
+    }>;
     items_with_links: number;
     total_streaming_links: number;
-    genres: Record<string, number>;
+    broken_links: number;
+    engagement: {
+        total_reviews: number;
+        total_likes: number;
+        total_dislikes: number;
+    };
+    genres: {
+        overall: Record<string, number>;
+        movie: Record<string, number>;
+        series: Record<string, number>;
+    };
+    growth: {
+        last_24h: number;
+        last_7d: number;
+        last_30d: number;
+    };
+    distribution: {
+        quality: Record<string, number>;
+        years: Record<string, number>;
+    };
+    servers: Record<string, number>;
+    last_sync: string;
 }
 
 export interface MovieFilters {
@@ -125,4 +158,25 @@ export interface MovieFilters {
     is_upcoming?: boolean;
     year_min?: number;
     year_max?: number;
+}
+
+export interface ChatMessage {
+    id: number;
+    user_email: string;
+    message: string;
+    timestamp: string;
+}
+
+export interface Room {
+    code: string;
+    movie: string;
+    movie_details: Movie;
+    host: number;
+    host_email: string;
+    is_playing: boolean;
+    current_time: number;
+    current_season?: number;
+    current_episode?: number;
+    messages: ChatMessage[];
+    created_at: string;
 }

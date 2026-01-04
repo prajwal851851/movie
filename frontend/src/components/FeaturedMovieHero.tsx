@@ -32,11 +32,11 @@ export const FeaturedMovieHero: React.FC<FeaturedMovieHeroProps> = ({ movie }) =
                 <div className="max-w-3xl space-y-4 md:space-y-6 transform translate-y-4 group-hover:translate-y-0 transition-transform duration-700">
                     {/* Badge */}
                     <div className="flex items-center gap-3">
-                        <span className="px-3 py-1 bg-primary text-white text-[10px] md:text-xs font-bold uppercase tracking-wider rounded-sm">
-                            Featured
-                        </span>
                         <span className="px-3 py-1 border border-white/30 text-white text-[10px] md:text-xs font-bold uppercase tracking-wider rounded-sm">
                             {movie.content_type}
+                        </span>
+                        <span className="px-3 py-1 bg-primary text-white text-[10px] md:text-xs font-bold uppercase tracking-wider rounded-sm">
+                            Featured
                         </span>
                     </div>
 
@@ -49,8 +49,18 @@ export const FeaturedMovieHero: React.FC<FeaturedMovieHeroProps> = ({ movie }) =
                     <div className="flex items-center gap-4 text-white/90 text-sm md:text-base font-medium">
                         <span className="text-green-400">98% Match</span>
                         <span>{movie.year}</span>
-                        {/* Fake Rating for feel */}
-                        <span className="border border-white/40 px-2 py-0.5 text-xs rounded-sm">HD</span>
+                        <div className="flex items-center gap-2">
+                            <span className="border border-white/40 px-2 py-0.5 text-xs rounded-sm">HD</span>
+                            <button
+                                onClick={(e) => { e.stopPropagation(); toggleFavorite(movie.imdb_id); }}
+                                className={`transition-colors mt-0.5 ${isFavorite(movie.imdb_id) ? 'text-primary' : 'text-white/40 hover:text-white'}`}
+                                title={isFavorite(movie.imdb_id) ? "Remove from favorite" : "Add to favorite"}
+                            >
+                                <svg className={`w-4 h-4 ${isFavorite(movie.imdb_id) ? 'fill-current' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+                                </svg>
+                            </button>
+                        </div>
                     </div>
 
                     {/* Synopsis */}
@@ -78,15 +88,6 @@ export const FeaturedMovieHero: React.FC<FeaturedMovieHeroProps> = ({ movie }) =
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={isInList(movie.imdb_id) ? 'M5 13l4 4L19 7' : 'M12 4v16m8-8H4'} />
                             </svg>
                             {isInList(movie.imdb_id) ? 'In List' : 'My List'}
-                        </button>
-
-                        <button
-                            onClick={() => toggleFavorite(movie.imdb_id)}
-                            className={`w-12 h-12 flex items-center justify-center border-2 rounded-full transition-colors ${isFavorite(movie.imdb_id) ? 'border-primary text-primary' : 'border-gray-500 hover:border-white text-gray-400'}`}
-                        >
-                            <svg className={`w-5 h-5 ${isFavorite(movie.imdb_id) ? 'fill-current' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
-                            </svg>
                         </button>
                     </div>
                 </div>

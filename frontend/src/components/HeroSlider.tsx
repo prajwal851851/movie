@@ -16,10 +16,6 @@ export const HeroSlider: React.FC<HeroSliderProps> = ({ movies }) => {
         setCurrentIndex((prev) => (prev + 1) % movies.length);
     }, [movies.length]);
 
-    const prevSlide = () => {
-        setCurrentIndex((prev) => (prev - 1 + movies.length) % movies.length);
-    };
-
     useEffect(() => {
         const interval = setInterval(() => {
             nextSlide();
@@ -71,15 +67,15 @@ export const HeroSlider: React.FC<HeroSliderProps> = ({ movies }) => {
             ))}
 
             {/* Content */}
-            <div className="relative z-20 h-full max-w-7xl mx-auto px-6 md:px-12 lg:px-16 flex flex-col justify-end pb-20 md:pb-24">
+            <div className="relative z-20 h-full max-w-7xl mx-auto px-6 md:px-12 lg:px-16 flex flex-col justify-end pb-32 md:pb-40">
                 <div className="max-w-3xl space-y-6 animate-fade-in-up">
                     {/* Badges (Matching FeaturedMovieHero) */}
                     <div className="flex items-center gap-3">
-                        <span className="px-3 py-1 bg-primary text-white text-xs font-bold uppercase tracking-wider rounded-sm">
-                            Trending Now
-                        </span>
                         <span className="px-3 py-1 border border-white/30 text-white text-xs font-bold uppercase tracking-wider rounded-sm">
                             {currentMovie.content_type === 'series' ? 'Series' : 'Movie'}
+                        </span>
+                        <span className="px-3 py-1 bg-primary text-white text-xs font-bold uppercase tracking-wider rounded-sm">
+                            Trending Now
                         </span>
                     </div>
 
@@ -92,7 +88,18 @@ export const HeroSlider: React.FC<HeroSliderProps> = ({ movies }) => {
                     <div className="flex items-center gap-4 text-white/90 text-sm md:text-base font-medium">
                         <span className="text-green-400 font-bold">98% Match</span>
                         {currentMovie.year && <span>{currentMovie.year}</span>}
-                        <span className="border border-white/40 px-2 py-0.5 text-xs rounded-sm">HD</span>
+                        <div className="flex items-center gap-2">
+                            <span className="border border-white/40 px-2 py-0.5 text-xs rounded-sm">HD</span>
+                            <button
+                                onClick={(e) => { e.stopPropagation(); toggleFavorite(currentMovie.imdb_id); }}
+                                className={`transition-colors mt-0.5 ${isFavorite(currentMovie.imdb_id) ? 'text-primary' : 'text-white/40 hover:text-white'}`}
+                                title={isFavorite(currentMovie.imdb_id) ? "Remove from favorite" : "Add to favorite"}
+                            >
+                                <svg className={`w-4 h-4 ${isFavorite(currentMovie.imdb_id) ? 'fill-current' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+                                </svg>
+                            </button>
+                        </div>
                     </div>
 
                     {/* Synopsis */}
@@ -123,49 +130,8 @@ export const HeroSlider: React.FC<HeroSliderProps> = ({ movies }) => {
                             </svg>
                             {isInList(currentMovie.imdb_id) ? 'In List' : 'My List'}
                         </button>
-
-                        <div className="flex gap-2">
-                            <button
-                                onClick={() => toggleFavorite(currentMovie.imdb_id)}
-                                className={`w-12 h-12 flex items-center justify-center border-2 rounded-full transition-colors ${isFavorite(currentMovie.imdb_id) ? 'border-primary text-primary' : 'border-gray-500 hover:border-white text-gray-400'}`}
-                            >
-                                <svg className={`w-5 h-5 ${isFavorite(currentMovie.imdb_id) ? 'fill-current' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
-                                </svg>
-                            </button>
-                        </div>
                     </div>
                 </div>
-            </div>
-
-            {/* Navigation Arrows */}
-            <button
-                onClick={(e) => { e.stopPropagation(); prevSlide(); }}
-                className="absolute left-4 top-1/2 -translate-y-1/2 z-30 w-12 h-12 flex items-center justify-center rounded-full bg-black/30 hover:bg-red-600/80 text-white backdrop-blur-sm transition-all duration-300 opacity-0 group-hover:opacity-100 transform hover:scale-110"
-            >
-                <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-                </svg>
-            </button>
-            <button
-                onClick={(e) => { e.stopPropagation(); nextSlide(); }}
-                className="absolute right-4 top-1/2 -translate-y-1/2 z-30 w-12 h-12 flex items-center justify-center rounded-full bg-black/30 hover:bg-red-600/80 text-white backdrop-blur-sm transition-all duration-300 opacity-0 group-hover:opacity-100 transform hover:scale-110"
-            >
-                <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                </svg>
-            </button>
-
-            {/* Dots Indicators */}
-            <div className="absolute bottom-8 left-1/2 -translate-x-1/2 z-30 flex gap-2">
-                {movies.map((_, index) => (
-                    <button
-                        key={index}
-                        onClick={(e) => { e.stopPropagation(); setCurrentIndex(index); }}
-                        className={`w-3 h-3 rounded-full transition-all duration-300 ${index === currentIndex ? 'bg-red-600 w-8' : 'bg-white/50 hover:bg-white'
-                            }`}
-                    />
-                ))}
             </div>
         </div>
     );

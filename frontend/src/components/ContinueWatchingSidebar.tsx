@@ -12,7 +12,7 @@ export const ContinueWatchingSidebar: React.FC = () => {
         .slice(0, 7);
 
     const formatTime = (seconds?: number) => {
-        if (!seconds) return '';
+        if (!seconds || seconds === 0) return 'Just started';
         const hrs = Math.floor(seconds / 3600);
         const mins = Math.floor((seconds % 3600) / 60);
         const secs = Math.floor(seconds % 60);
@@ -33,13 +33,13 @@ export const ContinueWatchingSidebar: React.FC = () => {
                 <span className="text-dark-400 text-xs font-medium uppercase tracking-wider">Last 7</span>
             </div>
 
-            <div className="space-y-4">
+            <div className="flex md:block overflow-x-auto md:overflow-x-visible hide-scrollbar gap-4 md:space-y-4 pb-2 md:pb-0">
                 {recentHistory.length > 0 ? (
                     recentHistory.map((item) => (
                         <div
                             key={item.imdb_id + item.timestamp}
                             onClick={() => navigate(`/watch/${item.imdb_id}`)}
-                            className="group flex gap-4 p-2 rounded-xl hover:bg-white/5 transition-all cursor-pointer"
+                            className="group flex flex-row md:flex-row gap-4 p-2 rounded-xl hover:bg-white/5 transition-all cursor-pointer min-w-[280px] md:min-w-0"
                         >
                             {/* Mini Poster */}
                             <div className="relative w-20 aspect-[2/3] shrink-0 rounded-lg overflow-hidden shadow-lg">
@@ -70,7 +70,7 @@ export const ContinueWatchingSidebar: React.FC = () => {
                             </div>
 
                             {/* Info */}
-                            <div className="flex flex-col justify-center min-w-0">
+                            <div className="flex flex-col justify-center min-w-0 flex-1">
                                 <h4 className="text-white font-semibold text-sm line-clamp-1 mb-1 group-hover:text-primary transition-colors">
                                     {item.title}
                                 </h4>
@@ -97,7 +97,7 @@ export const ContinueWatchingSidebar: React.FC = () => {
                         </div>
                     ))
                 ) : (
-                    <div className="py-12 px-4 text-center border-2 border-dashed border-white/5 rounded-2xl">
+                    <div className="py-12 px-4 text-center border-2 border-dashed border-white/5 rounded-2xl w-full">
                         <div className="text-3xl mb-3 opacity-30">🍿</div>
                         <p className="text-dark-400 text-xs">Your "Continue Watching" list will appear here once you start a movie!</p>
                     </div>

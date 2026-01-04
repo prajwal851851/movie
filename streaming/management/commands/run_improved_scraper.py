@@ -2,6 +2,15 @@
 import os
 import sys
 import django
+import asyncio
+from twisted.internet import asyncioreactor
+
+# Force AsyncioSelectorReactor for Windows compatibility with Daphne/Channels
+try:
+    asyncioreactor.install(asyncio.get_event_loop())
+except Exception:
+    pass
+
 from django.core.management.base import BaseCommand
 import importlib
 
@@ -51,9 +60,23 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
-        spider_choice = options['spider']
-        limit = options['limit']
-        max_pages = options['max_pages']
+        # Set environment variable to disable Daphne in settings
+        os.environ['IS_SCRAPER'] = 'true'
+        
+        spider_choice = options.get('spider')
+        limit = options.get('limit', 100)
+        max_pages = options.get('max_pages', 5)
+        api_key = options.get('api_key') or '9c179ef2342597bccad54c238061343e'
+
+        settings = get_project_settings()
+        settings.set('ROBOTSTXT_OBEY', False)
+        settings.set('LOG_LEVEL', 'DEBUG') 
+        settings.set('CONCURRENT_REQUESTS', 2)
+        settings.set('DOWNLOAD_DELAY', 2)
+        settings.set('ITEM_PIPELINES', {
+            'scraper.pipelines.DjangoItemPipeline': 300,
+        })
+        process = CrawlerProcess(settings)
 
         self.stdout.write(self.style.SUCCESS(f'Starting {spider_choice} spider(s)...'))
 

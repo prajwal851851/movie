@@ -30,6 +30,10 @@ interface AppContextType extends AppState {
 
     // Preferences
     updatePreferences: (prefs: Partial<UserPreferences>) => void;
+
+    // Page Caching for fast navigation
+    pageCache: Record<string, any>;
+    setPageCacheData: (key: string, data: any) => void;
 }
 
 const defaultPreferences: UserPreferences = {
@@ -47,78 +51,81 @@ const defaultState: AppState = {
     downloads: [],
     watchHistory: [],
     preferences: defaultPreferences,
+    pageCache: {},
 };
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-    const { isAuthenticated } = useAuth();
+    const { isAuthenticated, loading: authLoading } = useAuth();
     const navigate = useNavigate();
     const [state, setState] = useState<AppState>(defaultState);
+    const [isInitialized, setIsInitialized] = useState(false);
 
-    // Initial load from localStorage (only for guest or as temporary fallback)
+    // Initial load logic
     useEffect(() => {
-        const saved = localStorage.getItem('appState');
-        if (saved) {
-            try {
-                setState(prev => ({ ...prev, ...JSON.parse(saved) }));
-            } catch (e) {
-                console.error("Failed to parse appState", e);
-            }
-        }
-    }, []);
+        if (authLoading) return;
 
-    // Fetch user data from backend if authenticated
-    useEffect(() => {
         if (isAuthenticated) {
-            const fetchData = async () => {
-                try {
-                    const [favs, wl, hist] = await Promise.all([
-                        apiService.getFavorites(),
-                        apiService.getWatchlist(),
-                        apiService.getHistory()
-                    ]);
-
-                    setState(prev => ({
-                        ...prev,
-                        favorites: favs.map((f: any) => f.movie),
-                        myList: wl.map((w: any) => w.movie),
-                        watchHistory: hist.map((h: any) => ({
-                            imdb_id: h.movie,
-                            progress: h.progress,
-                            currentTime: h.current_time,
-                            season: h.season,
-                            episode: h.episode,
-                            last_watched: new Date(h.last_watched).getTime(),
-                            title: h.movie_details.title,
-                            poster_url: h.movie_details.poster_url,
-                            contentType: h.movie_details.content_type
-                        }))
-                    }));
-                } catch (err) {
-                    console.error("Failed to fetch user data", err);
-                }
-            };
-            fetchData();
+            // Logged in: Fetch from backend
+            fetchUserData();
         } else {
-            // Restore from localStorage for guests
+            // Guest: Load from localStorage
             const saved = localStorage.getItem('appState');
             if (saved) {
                 try {
                     setState(prev => ({ ...prev, ...JSON.parse(saved) }));
-                } catch (e) { }
-            } else {
-                setState(defaultState);
+                } catch (e) {
+                    console.error("Failed to parse appState", e);
+                }
             }
         }
-    }, [isAuthenticated]);
+        setIsInitialized(true);
+    }, [isAuthenticated, authLoading]);
 
-    // Save to localStorage for guests
+    const fetchUserData = async () => {
+        try {
+            const [favsRes, wlRes, histRes] = await Promise.all([
+                apiService.getFavorites(),
+                apiService.getWatchlist(),
+                apiService.getHistory()
+            ]);
+
+            // Handle potential pagination (DRF results key)
+            const favs = Array.isArray(favsRes) ? favsRes : (favsRes?.results || []);
+            const wl = Array.isArray(wlRes) ? wlRes : (wlRes?.results || []);
+            const hist = Array.isArray(histRes) ? histRes : (histRes?.results || []);
+
+            setState(prev => ({
+                ...prev,
+                favorites: favs.map((f: any) => f.movie),
+                myList: wl.map((w: any) => w.movie),
+                watchHistory: hist.map((h: any) => {
+                    if (!h.movie_details) return null;
+                    return {
+                        imdb_id: h.movie,
+                        progress: h.progress,
+                        currentTime: h.current_time,
+                        season: h.season,
+                        episode: h.episode,
+                        timestamp: h.last_watched ? new Date(h.last_watched).getTime() : Date.now(),
+                        title: h.movie_details.title,
+                        poster_url: h.movie_details.poster_url,
+                        contentType: h.movie_details.content_type
+                    };
+                }).filter((h: any) => h !== null)
+            }));
+        } catch (err) {
+            console.error("Failed to fetch user data", err);
+        }
+    };
+
+    // Save to localStorage only for guests and only after initialization
     useEffect(() => {
-        if (!isAuthenticated) {
+        if (isInitialized && !isAuthenticated && !authLoading) {
             localStorage.setItem('appState', JSON.stringify(state));
         }
-    }, [state, isAuthenticated]);
+    }, [state, isAuthenticated, authLoading, isInitialized]);
 
     const requireAuth = () => {
         if (!isAuthenticated) {
@@ -133,24 +140,36 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         if (!requireAuth()) return;
 
         const isFav = state.favorites.includes(imdbId);
+
+        // Optimistic Update
+        setState(prev => ({
+            ...prev,
+            favorites: isFav
+                ? prev.favorites.filter(id => id !== imdbId)
+                : [...prev.favorites, imdbId],
+        }));
+
         try {
             if (isFav) {
                 // Find internal ID for deletion
-                const favs = await apiService.getFavorites();
+                const res = await apiService.getFavorites();
+                const favs = Array.isArray(res) ? res : (res?.results || []);
                 const favItem = favs.find((f: any) => f.movie === imdbId);
-                if (favItem) await apiService.removeFromFavorites(favItem.id);
+                if (favItem) {
+                    await apiService.removeFromFavorites(favItem.id);
+                }
             } else {
                 await apiService.addToFavorites(imdbId);
             }
-
+        } catch (err) {
+            console.error("Failed to toggle favorite", err);
+            // Revert on error
             setState(prev => ({
                 ...prev,
                 favorites: isFav
-                    ? prev.favorites.filter(id => id !== imdbId)
-                    : [...prev.favorites, imdbId],
+                    ? [...prev.favorites, imdbId]
+                    : prev.favorites.filter(id => id !== imdbId),
             }));
-        } catch (err) {
-            console.error("Failed to toggle favorite", err);
         }
     };
 
@@ -161,11 +180,15 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         if (!requireAuth()) return;
 
         if (!state.myList.includes(imdbId)) {
+            // Optimistic Update
+            setState(prev => ({ ...prev, myList: [...prev.myList, imdbId] }));
+
             try {
                 await apiService.addToWatchlist(imdbId);
-                setState(prev => ({ ...prev, myList: [...prev.myList, imdbId] }));
             } catch (err) {
                 console.error("Failed to add to list", err);
+                // Revert
+                setState(prev => ({ ...prev, myList: prev.myList.filter(id => id !== imdbId) }));
             }
         }
     };
@@ -173,17 +196,24 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     const removeFromList = async (imdbId: string) => {
         if (!requireAuth()) return;
 
-        try {
-            const wl = await apiService.getWatchlist();
-            const wlItem = wl.find((w: any) => w.movie === imdbId);
-            if (wlItem) await apiService.removeFromWatchlist(wlItem.id);
+        // Optimistic Update
+        const originalList = [...state.myList];
+        setState(prev => ({
+            ...prev,
+            myList: prev.myList.filter(id => id !== imdbId),
+        }));
 
-            setState(prev => ({
-                ...prev,
-                myList: prev.myList.filter(id => id !== imdbId),
-            }));
+        try {
+            const res = await apiService.getWatchlist();
+            const wl = Array.isArray(res) ? res : (res?.results || []);
+            const wlItem = wl.find((w: any) => w.movie === imdbId);
+            if (wlItem) {
+                await apiService.removeFromWatchlist(wlItem.id);
+            }
         } catch (err) {
             console.error("Failed to remove from list", err);
+            // Revert
+            setState(prev => ({ ...prev, myList: originalList }));
         }
     };
 
@@ -203,8 +233,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         // Local update first
         const updatedItem: WatchProgress = {
             imdb_id: imdbId,
-            progress,
-            currentTime,
+            progress: progress || 0,
+            currentTime: currentTime || 0,
             season,
             episode,
             contentType,
@@ -249,7 +279,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
         if (isAuthenticated) {
             try {
-                const hist = await apiService.getHistory();
+                const res = await apiService.getHistory();
+                const hist = Array.isArray(res) ? res : (res?.results || []);
                 const item = hist.find((h: any) => h.movie === imdbId);
                 if (item) {
                     await apiService.deleteHistoryItem(item.id);
@@ -327,6 +358,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         removeDownload,
         updateDownloadProgress,
         updatePreferences,
+        pageCache: state.pageCache,
+        setPageCacheData: (key: string, data: any) => setState(prev => ({
+            ...prev,
+            pageCache: { ...prev.pageCache, [key]: data }
+        })),
     };
 
     return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

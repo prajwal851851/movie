@@ -1,56 +1,141 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { MovieCard } from '../components/MovieCard';
-import { SkeletonGrid, SkeletonHero } from '../components/LoadingSpinner';
+import { SkeletonGrid, SkeletonHero, SkeletonCarousel } from '../components/LoadingSpinner';
 import { InstantSearch } from '../components/InstantSearch';
+import { MovieCarousel } from '../components/MovieCarousel';
+import { FilterDropdown } from '../components/FilterDropdown';
 import { apiService } from '../services/api.service';
+import { useAuth } from '../context/AuthContext';
+import { useApp } from '../context/AppContext';
 import type { Movie } from '../types';
 
 const ITEMS_PER_PAGE = 54;
 
 export const Trending: React.FC = () => {
-    const [movies, setMovies] = useState<Movie[]>([]);
-    const [loading, setLoading] = useState(true);
+    const { isAuthenticated } = useAuth();
+    const { watchHistory, favorites, pageCache, setPageCacheData } = useApp();
+
+    const [movies, setMovies] = useState<Movie[]>(pageCache['trending']?.movies || []);
+    const [loading, setLoading] = useState(!pageCache['trending']);
     const [loadingMore, setLoadingMore] = useState(false);
     const [currentPage, setCurrentPage] = useState(1);
-    const [totalCount, setTotalCount] = useState(0);
     const [hasMore, setHasMore] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
     const [localSearchQuery, setLocalSearchQuery] = useState('');
     const [searchOpen, setSearchOpen] = useState(false);
+    const [recommendedMovies, setRecommendedMovies] = useState<Movie[]>([]);
+    const [recsLoading, setRecsLoading] = useState(false);
+    const [genreFilter, setGenreFilter] = useState('');
+    const [yearFilter, setYearFilter] = useState('');
+    const [genres, setGenres] = useState<string[]>([]);
+    const [years, setYears] = useState<number[]>([]);
     const [searchParams, setSearchParams] = useSearchParams();
+
     const navigate = useNavigate();
 
     const MAX_ITEMS = 150;
 
-    // Initial Load
+    // Initial Load + Cache Restoration
     useEffect(() => {
         const urlSearch = searchParams.get('search') || searchParams.get('q') || '';
+        const urlGenre = searchParams.get('genre') || '';
+        const urlYear = searchParams.get('year') || '';
+
+        // Restore from cache if it's the initial empty state
+        if (!urlSearch && !urlGenre && !urlYear && pageCache['trending']) {
+            const cached = pageCache['trending'];
+            setMovies(cached.movies);
+            setLoading(false);
+        }
 
         setSearchQuery(urlSearch);
         setLocalSearchQuery(urlSearch);
+        setGenreFilter(urlGenre);
+        setYearFilter(urlYear);
 
-        setMovies([]);
+        setMovies(prev => (!urlSearch && !urlGenre && !urlYear && pageCache['trending']) ? prev : []);
         setCurrentPage(1);
         setHasMore(true);
-        loadTrending(1, true, urlSearch);
+        loadTrending(1, true, { search: urlSearch, genre: urlGenre, year: urlYear });
     }, [searchParams]);
 
+    useEffect(() => {
+        const init = async () => {
+            await Promise.all([loadYears(), loadGenres()]);
+        };
+        init();
+    }, []);
 
-    // Handle search changes (Debounced)
+    const loadYears = async () => {
+        try {
+            const yearsData = await apiService.getYears();
+            setYears(yearsData);
+        } catch (error) {
+            console.error('Error loading years:', error);
+        }
+    };
+
+    const loadGenres = async () => {
+        try {
+            const genresData = await apiService.getGenres();
+            setGenres(genresData);
+        } catch (error) {
+            console.error('Error loading genres:', error);
+        }
+    };
+
+    // Handle filter changes (Debounced)
     useEffect(() => {
         const timeout = setTimeout(() => {
             const newParams: Record<string, string> = {};
             if (searchQuery) newParams.search = searchQuery;
+            if (genreFilter) newParams.genre = genreFilter;
+            if (yearFilter) newParams.year = yearFilter;
 
-            setSearchParams(newParams, { replace: true });
+            // Only update if params actually changed to prevent infinite loops/flicker
+            const currentParams = Object.fromEntries(searchParams.entries());
+            const hasChanged =
+                (newParams.search || '') !== (currentParams.search || currentParams.q || '') ||
+                (newParams.genre || '') !== (currentParams.genre || '') ||
+                (newParams.year || '') !== (currentParams.year || '');
+
+            if (hasChanged) {
+                setSearchParams(newParams, { replace: true });
+            }
         }, 500);
         return () => clearTimeout(timeout);
-    }, [searchQuery]);
+    }, [searchQuery, genreFilter, yearFilter, setSearchParams]);
 
-    const loadTrending = async (page: number, isReset: boolean = false, overrideSearch?: string) => {
+    // Fetch Recommendations
+    useEffect(() => {
+        const fetchRecs = async () => {
+            if (!isAuthenticated) return;
+            try {
+                setRecsLoading(true);
+                const data = await apiService.getRecommendations();
+                setRecommendedMovies(data.slice(0, 20));
+            } catch (error) {
+                console.error("Failed to fetch trending recommendations", error);
+            } finally {
+                setRecsLoading(false);
+            }
+        };
+
+        fetchRecs();
+    }, [isAuthenticated, watchHistory.length, favorites.length]);
+
+    const loadTrending = async (page: number, isReset: boolean = false, overrides?: { search?: string, genre?: string, year?: string }) => {
+        const currentSearch = overrides?.search !== undefined ? overrides.search : searchQuery;
+        const currentGenre = overrides?.genre !== undefined ? overrides.genre : genreFilter;
+        const currentYear = overrides?.year !== undefined ? overrides.year : yearFilter;
+
         if (isReset) {
-            setLoading(true);
+            if (!currentSearch && !currentGenre && !currentYear && pageCache['trending']) {
+                // Skip flash
+            } else {
+                setLoading(true);
+            }
         } else {
             setLoadingMore(true);
         }
@@ -63,21 +148,39 @@ export const Trending: React.FC = () => {
                 return;
             }
 
-            const currentSearch = overrideSearch !== undefined ? overrideSearch : searchQuery;
-
-            const data = await apiService.getMovies({
-                limit: ITEMS_PER_PAGE,
-                offset: offset,
-                search: currentSearch || undefined,
-                year_min: currentSearch ? undefined : 2011,
-                ordering: currentSearch ? '-year' : 'random'
-            });
+            let data;
+            if (page === 1 && !currentSearch) {
+                // Initial load: Use aggregated discovery mode (now supports year/genre)
+                const discoveryResults = await apiService.getDiscover(
+                    'trending',
+                    'movie',
+                    undefined,
+                    'trending',
+                    currentYear || undefined,
+                    currentGenre || undefined
+                );
+                data = { results: discoveryResults, count: discoveryResults.length };
+            } else {
+                data = await apiService.getMovies({
+                    limit: ITEMS_PER_PAGE,
+                    offset: offset,
+                    search: currentSearch || undefined,
+                    genre: currentGenre || undefined,
+                    year: currentYear ? parseInt(currentYear) : undefined,
+                    year_min: (currentSearch || currentGenre || currentYear) ? undefined : 2011,
+                    ordering: (currentSearch || currentGenre || currentYear) ? '-year' : 'random'
+                });
+            }
 
             if (isReset) {
                 setMovies(data.results);
-                setTotalCount(data.count);
             } else {
                 setMovies(prev => [...prev, ...data.results]);
+            }
+
+            // Cache
+            if (page === 1 && !currentSearch && !currentGenre && !currentYear) {
+                setPageCacheData('trending', { movies: data.results });
             }
 
             const nextOffset = offset + data.results.length;
@@ -105,17 +208,6 @@ export const Trending: React.FC = () => {
         window.addEventListener('scroll', handleScroll);
         return () => window.removeEventListener('scroll', handleScroll);
     }, [loadingMore, hasMore, currentPage]);
-
-    if (loading && !movies.length) {
-        return (
-            <div className="min-h-screen bg-dark-900 pb-20">
-                <SkeletonHero />
-                <div className="max-w-7xl mx-auto px-6 mt-12">
-                    <SkeletonGrid count={12} />
-                </div>
-            </div>
-        );
-    }
 
     return (
         <div className="min-h-screen bg-dark-900 pb-20">
@@ -160,12 +252,28 @@ export const Trending: React.FC = () => {
                 </div>
             )}
 
-            <div className={`max-w-7xl mx-auto px-6 relative z-[60] ${!searchQuery ? '-mt-10' : 'pt-24'}`}>
+            <div className={`max-w-7xl mx-auto px-6 relative z-[60] ${!searchQuery ? '-mt-10' : 'pt-32 md:pt-24'}`}>
                 {/* Search Header */}
                 <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 mb-12">
-                    <div>
-                        <h2 className="text-4xl font-black text-white uppercase tracking-tighter italic">Trending <span className="text-primary italic">Now</span></h2>
-                        <p className="text-gray-500 font-medium mt-1 uppercase tracking-widest text-xs">Live updates from globally popular titles</p>
+                    <div className="flex flex-col md:flex-row md:items-center gap-6">
+                        <div>
+                            <h2 className="text-4xl font-black text-white uppercase tracking-tighter italic">Trending <span className="text-primary italic">Now</span></h2>
+                            <p className="text-gray-500 font-medium mt-1 uppercase tracking-widest text-xs">Live updates from globally popular titles</p>
+                        </div>
+                        <div className="flex items-center gap-3">
+                            <FilterDropdown
+                                label="All Genres"
+                                value={genreFilter}
+                                options={genres}
+                                onChange={setGenreFilter}
+                            />
+                            <FilterDropdown
+                                label="All Years"
+                                value={yearFilter}
+                                options={years.map(String)}
+                                onChange={setYearFilter}
+                            />
+                        </div>
                     </div>
                     <div className="relative flex items-center">
                         {searchOpen ? (
@@ -205,6 +313,24 @@ export const Trending: React.FC = () => {
                     </div>
                 </div>
             </div>
+
+            {/* Recommended Section */}
+            {!searchQuery && (
+                <div className="mt-8 max-w-7xl mx-auto">
+                    {recsLoading ? (
+                        <div className="px-6">
+                            <SkeletonCarousel />
+                        </div>
+                    ) : (
+                        recommendedMovies.length > 0 && (
+                            <MovieCarousel
+                                title="Recommended for You"
+                                movies={recommendedMovies}
+                            />
+                        )
+                    )}
+                </div>
+            )}
 
             <div className="max-w-7xl mx-auto px-6 relative z-10">
                 {/* Advanced Top 10 Ranking - Only on start */}
@@ -248,11 +374,6 @@ export const Trending: React.FC = () => {
                         <h2 className="text-2xl font-black text-white tracking-tight uppercase">
                             {!searchQuery ? 'Fresh Popular Content' : 'Search Results'}
                         </h2>
-                        {totalCount > 0 && (
-                            <span className="text-dark-500 text-sm font-bold bg-white/5 px-3 py-1 rounded-full uppercase tracking-wider">
-                                {totalCount} Items
-                            </span>
-                        )}
                     </div>
 
                     {loading ? (
@@ -281,13 +402,9 @@ export const Trending: React.FC = () => {
                                 )}
 
                                 {!hasMore && movies.length > 0 && (
-                                    <div className="text-center space-y-4 animate-fade-in">
-                                        <div className="text-4xl">🔎</div>
-                                        <p className="text-gray-400 text-lg font-medium">
-                                            You loaded too much.
-                                        </p>
-                                        <p className="text-primary font-bold text-xl uppercase tracking-tighter italic">
-                                            Please use search to find your movie or TV show
+                                    <div className="text-center space-y-2 py-4">
+                                        <p className="text-gray-500 text-sm font-medium tracking-widest uppercase opacity-50">
+                                            End of content. Loading more content may slow down the website; please use the search bar to find your favorite content.
                                         </p>
                                     </div>
                                 )}

@@ -33,14 +33,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }, []);
 
     useEffect(() => {
-        const storedToken = localStorage.getItem('access_token');
-        const storedUser = localStorage.getItem('user_data');
+        const syncAuth = () => {
+            const storedToken = localStorage.getItem('access_token');
+            const storedUser = localStorage.getItem('user_data');
 
-        if (storedToken && storedUser) {
-            setToken(storedToken);
-            setUser(JSON.parse(storedUser));
-        }
-        setLoading(false);
+            if (storedToken && storedUser) {
+                setToken(storedToken);
+                try {
+                    setUser(JSON.parse(storedUser));
+                } catch (e) {
+                    setUser(null);
+                }
+            } else {
+                setToken(null);
+                setUser(null);
+            }
+            setLoading(false);
+        };
+
+        syncAuth();
+
+        window.addEventListener('storage', syncAuth);
+        return () => window.removeEventListener('storage', syncAuth);
     }, []);
 
     const login = (access: string, refresh: string, userData: User) => {

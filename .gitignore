@@ -7,19 +7,19 @@ venv/
 .venv/
 
 # Django
-db.sqlite3
-db.sqlite3-wal
-db.sqlite3-shm
+# db.sqlite3
+# db.sqlite3-wal
+# db.sqlite3-shm
 .env
-*.sqlite3-shm
-*.sqlite3-wal
+# *.sqlite3-shm
+# *.sqlite3-wal
 # OS
 .DS_Store
 Thumbs.db
 
 
 # Django
-*.sqlite3
+# *.sqlite3
 media/
 staticfiles/
 

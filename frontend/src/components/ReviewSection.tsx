@@ -15,6 +15,9 @@ export const ReviewSection: React.FC<ReviewSectionProps> = ({ imdbId, reviews: i
     const [comment, setComment] = useState('');
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [editingReviewId, setEditingReviewId] = useState<number | null>(null);
+    const [editRating, setEditRating] = useState(5);
+    const [editComment, setEditComment] = useState('');
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -35,6 +38,47 @@ export const ReviewSection: React.FC<ReviewSectionProps> = ({ imdbId, reviews: i
             onReviewAdded();
         } catch (err: any) {
             setError(err.message || 'Failed to post review');
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
+    const handleEdit = (review: Review) => {
+        setEditingReviewId(review.id);
+        setEditRating(review.rating);
+        setEditComment(review.comment);
+    };
+
+    const handleUpdate = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!editingReviewId) return;
+
+        try {
+            setSubmitting(true);
+            setError(null);
+            await apiService.updateReview(editingReviewId, {
+                rating: editRating,
+                comment: editComment
+            });
+            setEditingReviewId(null);
+            onReviewAdded();
+        } catch (err: any) {
+            setError(err.message || 'Failed to update review');
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
+    const handleDelete = async (id: number) => {
+        if (!window.confirm('Are you sure you want to delete this review?')) return;
+
+        try {
+            setSubmitting(true);
+            setError(null);
+            await apiService.deleteReview(id);
+            onReviewAdded();
+        } catch (err: any) {
+            setError(err.message || 'Failed to delete review');
         } finally {
             setSubmitting(false);
         }
@@ -151,10 +195,74 @@ export const ReviewSection: React.FC<ReviewSectionProps> = ({ imdbId, reviews: i
                                         </div>
                                     </div>
                                 </div>
+                                {user && (user.id === review.user || user.email === review.user_email) && (
+                                    <div className="flex gap-2">
+                                        <button
+                                            onClick={() => handleEdit(review)}
+                                            className="text-gray-400 hover:text-white transition-colors p-2 bg-white/5 rounded-lg hover:bg-white/10"
+                                            title="Edit Review"
+                                        >
+                                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                            </svg>
+                                        </button>
+                                        <button
+                                            onClick={() => handleDelete(review.id)}
+                                            className="text-gray-400 hover:text-primary transition-colors p-2 bg-white/5 rounded-lg hover:bg-white/10"
+                                            title="Delete Review"
+                                        >
+                                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-4v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                            </svg>
+                                        </button>
+                                    </div>
+                                )}
                             </div>
-                            <p className="text-dark-200 leading-relaxed italic border-l-2 border-primary/30 pl-4 py-1">
-                                "{review.comment}"
-                            </p>
+
+                            {editingReviewId === review.id ? (
+                                <form onSubmit={handleUpdate} className="mt-4 animate-fade-in">
+                                    <div className="flex items-center gap-4 mb-3">
+                                        <div className="flex gap-1">
+                                            {[1, 2, 3, 4, 5].map((star) => (
+                                                <button
+                                                    key={star}
+                                                    type="button"
+                                                    onClick={() => setEditRating(star)}
+                                                    className={`text-xl transition-all hover:scale-125 ${star <= editRating ? 'text-yellow-400' : 'text-dark-500'}`}
+                                                >
+                                                    ★
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                    <textarea
+                                        value={editComment}
+                                        onChange={(e) => setEditComment(e.target.value)}
+                                        className="w-full bg-dark-900/50 border border-primary/30 rounded-xl p-4 text-white placeholder-dark-500 focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all resize-none h-24 mb-3"
+                                        required
+                                    />
+                                    <div className="flex gap-3">
+                                        <button
+                                            type="submit"
+                                            disabled={submitting}
+                                            className="bg-primary hover:bg-primary-hover text-white px-6 py-2 rounded-lg font-bold transition-all text-sm"
+                                        >
+                                            Save Changes
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setEditingReviewId(null)}
+                                            className="bg-white/10 hover:bg-white/20 text-white px-6 py-2 rounded-lg font-bold transition-all text-sm"
+                                        >
+                                            Cancel
+                                        </button>
+                                    </div>
+                                </form>
+                            ) : (
+                                <p className="text-dark-200 leading-relaxed italic border-l-2 border-primary/30 pl-4 py-1">
+                                    "{review.comment}"
+                                </p>
+                            )}
                         </div>
                     ))
                 ) : (
