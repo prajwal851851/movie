@@ -12,6 +12,10 @@ https://docs.djangoproject.com/en/6.0/ref/settings/
 
 from pathlib import Path
 import os
+from dotenv import load_dotenv
+
+# Load environment variables from .env file
+load_dotenv()
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -21,7 +25,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-$#slbpin0@#=h_9#ep#x4h&ci#z3bcfl-2^*$h%rcftl1h*6s1'
+SECRET_KEY = os.getenv('SECRET_KEY', 'django-insecure-$#slbpin0@#=h_9#ep#x4h&ci#z3bcfl-2^*$h%rcftl1h*6s1')
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
@@ -197,12 +201,12 @@ EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
 EMAIL_HOST = 'smtp.gmail.com'
 EMAIL_PORT = 587
 EMAIL_USE_TLS = True
-EMAIL_HOST_USER = 'prajwaldhital851@gmail.com'
-EMAIL_HOST_PASSWORD = 'fbjx bfgm uyoe ysdk'
-DEFAULT_FROM_EMAIL = 'prajwaldhital851@gmail.com'
+EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER')
+EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD')
+DEFAULT_FROM_EMAIL = EMAIL_HOST_USER
 
 CORS_ALLOW_ALL_ORIGINS = True # In production, set this to specific frontend URL
 CORS_ALLOW_CREDENTIALS = True
 
 # Google AI Gemini API Key
-GOOGLE_AI_API_KEY = "AIzaSyCW5U_y-NWB7_Q_t5WjhBap6ynN6ZoRRgQ"
+GOOGLE_AI_API_KEY = os.getenv("GOOGLE_AI_API_KEY")
