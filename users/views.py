@@ -31,14 +31,17 @@ class RegisterView(APIView):
             html_message = render_to_string('emails/otp_email.html', context)
             plain_message = strip_tags(html_message)
             
-            send_mail(
-                'StreamFlix - Your OTP Code',
-                plain_message,
-                settings.DEFAULT_FROM_EMAIL if hasattr(settings, 'DEFAULT_FROM_EMAIL') else 'noreply@streamflix.com',
-                [user.email],
-                html_message=html_message,
-                fail_silently=False,
-            )
+            try:
+                send_mail(
+                    'StreamFlix - Your OTP Code',
+                    plain_message,
+                    settings.DEFAULT_FROM_EMAIL if hasattr(settings, 'DEFAULT_FROM_EMAIL') else 'noreply@streamflix.com',
+                    [user.email],
+                    html_message=html_message,
+                    fail_silently=True,
+                )
+            except Exception as e:
+                print(f"Failed to send registration email: {e}")
             
             return Response({
                 "message": "User registered. Please verify your OTP to activate account.",
@@ -144,14 +147,17 @@ class ForgotPasswordView(APIView):
                 html_message = render_to_string('emails/otp_email.html', context)
                 plain_message = strip_tags(html_message)
 
-                send_mail(
-                    'StreamFlix - Password Reset OTP',
-                    plain_message,
-                    settings.DEFAULT_FROM_EMAIL if hasattr(settings, 'DEFAULT_FROM_EMAIL') else 'noreply@streamflix.com',
-                    [user.email],
-                    html_message=html_message,
-                    fail_silently=False,
-                )
+                try:
+                    send_mail(
+                        'StreamFlix - Password Reset OTP',
+                        plain_message,
+                        settings.DEFAULT_FROM_EMAIL if hasattr(settings, 'DEFAULT_FROM_EMAIL') else 'noreply@streamflix.com',
+                        [user.email],
+                        html_message=html_message,
+                        fail_silently=True,
+                    )
+                except Exception as e:
+                    print(f"Failed to send password reset email: {e}")
                 return Response({"message": "Password reset OTP sent."}, status=status.HTTP_200_OK)
             except CustomUser.DoesNotExist:
                 # We return 200 even if user doesn't exist for security

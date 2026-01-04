@@ -669,6 +669,14 @@ def player_proxy(request, imdb_id, link_id):
             response = requests.get(stream_url, headers=headers, timeout=15)
             embed_html = response.text
             
+            # CRITICAL FIX for relative paths: Inject <base> tag so scripts/styles load correctly
+            if '<head>' in embed_html.lower():
+                base_tag = f'<base href="{stream_url}">'
+                embed_html = embed_html.replace('<head>', f'<head>\n    {base_tag}', 1)
+            elif '<html>' in embed_html.lower():
+                base_tag = f'<base href="{stream_url}">'
+                embed_html = embed_html.replace('<html>', f'<html>\n<head>\n    {base_tag}\n</head>', 1)
+            
             # Detect "Media Unavailable" from provider (e.g. VidSrc)
             # They might return 200 with an error msg, or 404/403
             unavailable_markers = [

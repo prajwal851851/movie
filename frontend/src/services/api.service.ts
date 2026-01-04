@@ -270,24 +270,32 @@ class ApiService {
             options.body = JSON.stringify(body);
         }
 
-        let response = await fetch(`${API_BASE}${path}`, options);
+        const fullUrl = `${API_BASE}${path}`;
+        console.log(`🌐 [ApiService] ${method} ${fullUrl}`);
+
+        let response: Response;
+        try {
+            response = await fetch(fullUrl, options);
+        } catch (fetchError: any) {
+            console.error(`🚨 [ApiService] NETWORK ERROR for ${fullUrl}:`, fetchError);
+            throw new Error(`Cloud connection failed: ${fetchError.message || 'Unknown network error'}`);
+        }
 
         // Handle Token Expiry (401 Unauthorized)
         if (response.status === 401 && auth && !path.includes('/auth/login')) {
+            console.warn(`🔄 [ApiService] Token expired, attempting refresh...`);
             const refreshed = await this.refreshToken();
             if (refreshed) {
-                // Retry request with new token
                 const newToken = localStorage.getItem('access_token');
                 if (newToken) {
                     (options.headers as any)['Authorization'] = `Bearer ${newToken}`;
-                    response = await fetch(`${API_BASE}${path}`, options);
+                    response = await fetch(fullUrl, options);
                 }
             } else {
-                // Refresh failed: Logout
+                console.error(`❌ [ApiService] Refresh failed, logging out.`);
                 localStorage.removeItem('access_token');
                 localStorage.removeItem('refresh_token');
                 localStorage.removeItem('user_data');
-                // Redirect if not already on login or home
                 if (!window.location.pathname.includes('/login') && window.location.pathname !== '/') {
                     window.location.href = '/login';
                 }
@@ -295,26 +303,19 @@ class ApiService {
         }
 
         if (response.status === 204) return null;
+
         if (!response.ok) {
-            let errorMessage = 'Request failed';
+            const errorText = await response.text();
+            console.error(`❌ [ApiService] ERROR ${response.status} for ${fullUrl}:`, errorText);
+
+            let errorMessage = `Server Error (${response.status})`;
             try {
-                const errorData = await response.json();
+                const errorData = JSON.parse(errorText);
                 if (typeof errorData === 'object' && errorData !== null) {
-                    if (errorData.error) errorMessage = errorData.error;
-                    else if (errorData.message) errorMessage = errorData.message;
-                    else if (errorData.detail) errorMessage = errorData.detail;
-                    else {
-                        const firstKey = Object.keys(errorData)[0];
-                        const errors = errorData[firstKey];
-                        if (Array.isArray(errors)) {
-                            errorMessage = `${firstKey}: ${errors[0]}`;
-                        } else if (typeof errors === 'string') {
-                            errorMessage = errors;
-                        }
-                    }
+                    errorMessage = errorData.error || errorData.message || errorData.detail || errorMessage;
                 }
             } catch (e) {
-                console.error("Failed to parse error response", e);
+                // Not JSON
             }
             throw new Error(errorMessage);
         }
