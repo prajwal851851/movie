@@ -2,7 +2,12 @@
 
 import type { Movie, ApiResponse, Stats, MovieFilters, Review } from '../types';
 
-const API_BASE = '/api';
+let API_BASE = import.meta.env.VITE_API_BASE_URL || '';
+if (API_BASE && !API_BASE.endsWith('/api')) {
+    API_BASE = API_BASE.replace(/\/$/, '') + '/api';
+} else if (!API_BASE) {
+    API_BASE = '/api';
+}
 
 class ApiService {
     private cache = new Map<string, any>();
