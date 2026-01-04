@@ -31,16 +31,7 @@ class ApiService {
             params.append('_t', Date.now().toString());
         }
 
-        // Backend expects 'page' and 'page_size', but frontend sends 'limit' and 'offset'
-        // Convert offset to page number
-        if (filters.limit) {
-            params.append('page_size', filters.limit.toString());
-            if (filters.offset !== undefined) {
-                const page = Math.floor(filters.offset / filters.limit) + 1;
-                params.append('page', page.toString());
-            }
-        }
-
+        if (filters.cursor) params.append('cursor', filters.cursor);
         if (filters.content_type) params.append('content_type', filters.content_type);
         if (filters.search) params.append('search', filters.search);
         if (filters.year) params.append('year', filters.year.toString());
@@ -55,7 +46,7 @@ class ApiService {
 
         const url = `/movies/?${params}`;
         console.log(`🔍 Fetching: ${url}`);
-        return this.request(url, 'GET', null, true, !(filters.ordering === 'random'));
+        return this.request(url, 'GET', null, true, !(filters.ordering === 'random' || filters.cursor));
     }
 
     /**

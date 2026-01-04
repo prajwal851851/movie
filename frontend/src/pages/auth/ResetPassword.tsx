@@ -42,7 +42,7 @@ export const ResetPassword: React.FC = () => {
         setError('');
 
         try {
-            await apiService.resetPassword({ email, otp, new_password: newPassword });
+            await apiService.resetPassword({ email, otp_code: otp, new_password: newPassword });
             setSuccess(true);
 
             setTimeout(() => {

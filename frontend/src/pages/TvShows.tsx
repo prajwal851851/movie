@@ -21,7 +21,7 @@ export const TvShows: React.FC = () => {
     const [featuredSeries, setFeaturedSeries] = useState<Movie | null>(pageCache['series']?.featuredSeries || null);
     const [loading, setLoading] = useState(!pageCache['series']);
     const [loadingMore, setLoadingMore] = useState(false);
-    const [currentPage, setCurrentPage] = useState(1);
+    const [nextCursor, setNextCursor] = useState<string | null>(null);
     const [hasMore, setHasMore] = useState(true);
     const [searchOpen, setSearchOpen] = useState(false);
 
@@ -35,8 +35,6 @@ export const TvShows: React.FC = () => {
     const [recsLoading, setRecsLoading] = useState(false);
 
     const [searchParams, setSearchParams] = useSearchParams();
-
-    const MAX_ITEMS = 150;
 
     // Initial Sync from URL + Cache Restoration
     useEffect(() => {
@@ -58,9 +56,9 @@ export const TvShows: React.FC = () => {
         setYearFilter(urlYear);
 
         setSeries(prev => (!urlGenre && !urlSearch && !urlYear && pageCache['series']) ? prev : []);
-        setCurrentPage(1);
+        setNextCursor(null);
         setHasMore(true);
-        loadSeries(1, true, { genre: urlGenre, search: urlSearch, year: urlYear });
+        loadSeries(true, { genre: urlGenre, search: urlSearch, year: urlYear });
     }, [searchParams]);
 
     // Initial Load & Genres
@@ -132,7 +130,7 @@ export const TvShows: React.FC = () => {
         }
     };
 
-    const loadSeries = async (page: number, isReset: boolean = false, overrides?: { search?: string, genre?: string, year?: string }) => {
+    const loadSeries = async (isReset: boolean = false, overrides?: { search?: string, genre?: string, year?: string }) => {
         const currentSearch = overrides?.search !== undefined ? overrides.search : searchQuery;
         const currentGenre = overrides?.genre !== undefined ? overrides.genre : genreFilter;
         const currentYear = overrides?.year !== undefined ? overrides.year : yearFilter;
@@ -148,15 +146,8 @@ export const TvShows: React.FC = () => {
         }
 
         try {
-            const offset = (page - 1) * ITEMS_PER_PAGE;
-
-            if (offset >= MAX_ITEMS) {
-                setHasMore(false);
-                return;
-            }
-
             let data;
-            if (page === 1 && !currentSearch) {
+            if (isReset && !currentSearch) {
                 // Initial Smart Discovery Grid (Prioritizes History/Favorites + TMDB Hits)
                 const discovery = await apiService.getDiscover(
                     'trending',
@@ -166,12 +157,11 @@ export const TvShows: React.FC = () => {
                     currentYear || undefined,
                     currentGenre || undefined
                 );
-                data = { results: discovery, count: discovery.length };
+                data = { results: discovery, count: discovery.length, next: null };
             } else {
                 data = await apiService.getMovies({
                     content_type: 'series',
-                    limit: ITEMS_PER_PAGE,
-                    offset: offset,
+                    cursor: isReset ? undefined : nextCursor || undefined,
                     search: currentSearch || undefined,
                     genre: currentGenre || undefined,
                     year: currentYear ? parseInt(currentYear) : undefined,
@@ -192,16 +182,22 @@ export const TvShows: React.FC = () => {
             }
 
             // Cache discovery results
-            if (page === 1 && !currentSearch && !currentGenre && !currentYear) {
+            if (isReset && !currentSearch && !currentGenre && !currentYear) {
                 setPageCacheData('series', {
                     series: data.results,
                     featuredSeries: newFeaturedSeries
                 });
             }
 
-            const nextOffset = offset + data.results.length;
-            setHasMore(data.results.length === ITEMS_PER_PAGE && nextOffset < MAX_ITEMS);
-            setCurrentPage(page);
+            // Extract the cursor from the "next" URL
+            if (data.next) {
+                const url = new URL(data.next, window.location.origin);
+                setNextCursor(url.searchParams.get('cursor'));
+                setHasMore(true);
+            } else {
+                setNextCursor(null);
+                setHasMore(false);
+            }
         } catch (err) {
             console.error('Error loading series:', err);
         } finally {
@@ -211,8 +207,8 @@ export const TvShows: React.FC = () => {
     };
 
     const loadMore = () => {
-        if (loadingMore || !hasMore) return;
-        loadSeries(currentPage + 1);
+        if (loadingMore || !hasMore || !nextCursor) return;
+        loadSeries();
     };
 
     useEffect(() => {
@@ -223,7 +219,7 @@ export const TvShows: React.FC = () => {
 
         window.addEventListener('scroll', handleScroll);
         return () => window.removeEventListener('scroll', handleScroll);
-    }, [loadingMore, hasMore, currentPage]);
+    }, [loadingMore, hasMore, nextCursor]);
 
     return (
         <div className="min-h-screen bg-dark-900 pb-20">

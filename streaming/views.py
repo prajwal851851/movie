@@ -6,7 +6,7 @@ from django.core.cache import cache
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .pagination import CursorPaginationExample
+from .pagination import StandardCursorPagination
 from django.core.management import call_command
 from django.shortcuts import get_object_or_404, render
 from django.http import HttpResponse, JsonResponse
@@ -160,17 +160,15 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = Movie.objects.all().prefetch_related('links', 'reviews')
     serializer_class = MovieSerializer
     lookup_field = 'imdb_id'
-    pagination_class = CursorPaginationExample
+    pagination_class = StandardCursorPagination
 
     def list(self, request, *args, **kwargs):
         ordering = request.query_params.get('ordering')
-        page = request.query_params.get('page')
-        offset_param = request.query_params.get('offset')
+        cursor = request.query_params.get('cursor')
         
         # Only use the "random slice" optimization for initial/single-page loads 
-        # (like carousels or home page hero) where no specific page/offset is requested.
-        # This prevents the "stuck on page 1" bug in paginated grids.
-        if ordering == 'random' and (not page or page == '1') and (not offset_param or offset_param == '0'):
+        # (like carousels or home page hero) where no specific offset/cursor is requested.
+        if ordering == 'random' and not cursor:
             queryset = self.filter_queryset(self.get_queryset())
             
             # Count caching to avoid heavy database scans on every refresh
@@ -212,6 +210,17 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
                     'previous': None,
                     'results': []
                 })
+            
+        # Return only up to 100 movies/TV shows as requested for performance
+        # We handle this by limiting the queryset if no cursor is present (initial load)
+        if not cursor:
+            queryset = self.filter_queryset(self.get_queryset())
+            # For standard listing pages, limit to 100 total
+            # Cursor pagination will naturally handle the rest if users keep scrolling,
+            # but we want to encourage search for deeper results.
+            # However, the user specifically asked for "return only 100 movies and tv-shows"
+            # so we will limit the base queryset.
+            self.queryset = queryset[:100]
             
         return super().list(request, *args, **kwargs)
 

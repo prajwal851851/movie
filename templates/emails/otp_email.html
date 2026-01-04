@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StreamFlix Verification Code</title>
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background-color: #0d0d12;
+            margin: 0;
+            padding: 0;
+            -webkit-font-smoothing: antialiased;
+        }
+        .container {
+            max-width: 600px;
+            margin: 40px auto;
+            background-color: #16161e;
+            border-radius: 24px;
+            overflow: hidden;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+        .header {
+            padding: 40px 0;
+            text-align: center;
+            background: linear-gradient(135deg, #e50914 0%, #b20710 100%);
+        }
+        .logo {
+            font-size: 32px;
+            font-weight: 900;
+            color: #ffffff;
+            letter-spacing: -2px;
+            text-decoration: none;
+            text-transform: uppercase;
+        }
+        .content {
+            padding: 40px;
+            text-align: center;
+            color: #ffffff;
+        }
+        h1 {
+            font-size: 24px;
+            font-weight: 800;
+            margin-bottom: 16px;
+            color: #ffffff;
+            letter-spacing: -0.5px;
+        }
+        p {
+            font-size: 16px;
+            color: #a0a0ab;
+            line-height: 1.6;
+            margin-bottom: 32px;
+        }
+        .otp-container {
+            background-color: rgba(255,255,255,0.05);
+            border: 1px dashed rgba(229, 9, 20, 0.3);
+            border-radius: 16px;
+            padding: 30px;
+            margin-bottom: 32px;
+        }
+        .otp-code {
+            font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+            font-size: 48px;
+            font-weight: 900;
+            color: #e50914;
+            letter-spacing: 12px;
+            margin: 0;
+            padding-left: 12px; /* Offset the letter spacing for center alignment */
+        }
+        .footer {
+            padding: 30px;
+            text-align: center;
+            font-size: 12px;
+            color: #60606a;
+            border-top: 1px solid rgba(255,255,255,0.05);
+        }
+        .timer {
+            display: inline-block;
+            padding: 6px 12px;
+            background-color: rgba(229, 9, 20, 0.1);
+            color: #e50914;
+            border-radius: 100px;
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="logo">StreamFlix</div>
+        </div>
+        <div class="content">
+            <div class="timer">Available for 10 minutes</div>
+            <h1>{{ title }}</h1>
+            <p>{{ message }}</p>
+            
+            <div class="otp-container">
+                <div class="otp-code">{{ otp }}</div>
+            </div>
+            
+            <p style="font-size: 14px;">If you didn't request this code, you can safely ignore this email.</p>
+        </div>
+        <div class="footer">
+            &copy; 2026 StreamFlix. All rights reserved.<br>
+            Powered by Advanced Streaming Technology.
+        </div>
+    </div>
+</body>
+</html>

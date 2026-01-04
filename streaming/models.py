@@ -10,7 +10,7 @@ class Movie(models.Model):
         ('series', 'Series'),
     ]
     
-    imdb_id = models.CharField(max_length=20, unique=True, primary_key=True, help_text="e.g., tt0468569")
+    imdb_id = models.CharField(max_length=100, unique=True, primary_key=True, help_text="e.g., tt0468569")
     title = models.CharField(max_length=255, db_index=True)
     year = models.IntegerField(null=True, blank=True, db_index=True)
     synopsis = models.TextField(blank=True)

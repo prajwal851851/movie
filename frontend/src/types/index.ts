@@ -151,6 +151,7 @@ export interface MovieFilters {
     source_site?: string;
     limit?: number;
     offset?: number;
+    cursor?: string;
     ordering?: string;
     genre?: string;
     imdb_ids?: string;

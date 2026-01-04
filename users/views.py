@@ -4,6 +4,8 @@ from rest_framework.views import APIView
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.core.mail import send_mail
+from django.template.loader import render_to_string
+from django.utils.html import strip_tags
 from django.conf import settings
 from .serializers import (
     RegisterSerializer, OTPSerializer, UserSerializer, 
@@ -20,12 +22,21 @@ class RegisterView(APIView):
             user = serializer.save()
             otp = user.generate_otp()
             
-            # Send Email
+            # Send HTML Email
+            context = {
+                'title': 'Welcome to StreamFlix!',
+                'message': 'Thank you for joining us. Please use the following verification code to activate your account.',
+                'otp': otp
+            }
+            html_message = render_to_string('emails/otp_email.html', context)
+            plain_message = strip_tags(html_message)
+            
             send_mail(
                 'StreamFlix - Your OTP Code',
-                f'Your verification code is: {otp}. It expires in 10 minutes.',
+                plain_message,
                 settings.DEFAULT_FROM_EMAIL if hasattr(settings, 'DEFAULT_FROM_EMAIL') else 'noreply@streamflix.com',
                 [user.email],
+                html_message=html_message,
                 fail_silently=False,
             )
             
@@ -68,11 +79,22 @@ class ResendOTPView(APIView):
                     return Response({"message": "Account already active."}, status=status.HTTP_400_BAD_REQUEST)
                 
                 otp = user.generate_otp()
+                
+                # Send HTML Email
+                context = {
+                    'title': 'New Verification Code',
+                    'message': 'You requested a new verification code. Please use the following code to activate your account.',
+                    'otp': otp
+                }
+                html_message = render_to_string('emails/otp_email.html', context)
+                plain_message = strip_tags(html_message)
+
                 send_mail(
                     'StreamFlix - Your New OTP Code',
-                    f'Your new verification code is: {otp}.',
+                    plain_message,
                     settings.DEFAULT_FROM_EMAIL if hasattr(settings, 'DEFAULT_FROM_EMAIL') else 'noreply@streamflix.com',
                     [user.email],
+                    html_message=html_message,
                     fail_silently=False,
                 )
                 return Response({"message": "OTP resent successfully."}, status=status.HTTP_200_OK)
@@ -112,11 +134,22 @@ class ForgotPasswordView(APIView):
             try:
                 user = CustomUser.objects.get(email=serializer.validated_data['email'])
                 otp = user.generate_otp()
+                
+                # Send HTML Email
+                context = {
+                    'title': 'Password Reset Request',
+                    'message': 'We received a request to reset your password. Use the following code to proceed. If you did not request this, please ignore this email.',
+                    'otp': otp
+                }
+                html_message = render_to_string('emails/otp_email.html', context)
+                plain_message = strip_tags(html_message)
+
                 send_mail(
                     'StreamFlix - Password Reset OTP',
-                    f'Your password reset code is: {otp}.',
+                    plain_message,
                     settings.DEFAULT_FROM_EMAIL if hasattr(settings, 'DEFAULT_FROM_EMAIL') else 'noreply@streamflix.com',
                     [user.email],
+                    html_message=html_message,
                     fail_silently=False,
                 )
                 return Response({"message": "Password reset OTP sent."}, status=status.HTTP_200_OK)
