@@ -72,7 +72,7 @@ class ApiService {
      * Get streaming links for a movie
      */
     async getStreamingLinks(imdbId: string): Promise<Movie> {
-        return this.request(`/watch/${imdbId}/`, 'GET', null, true, true);
+        return this.request(`/watch/${imdbId}/?_t=${Date.now()}`, 'GET', null, true, true);
     }
 
     /**

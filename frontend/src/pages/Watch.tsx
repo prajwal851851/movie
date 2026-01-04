@@ -87,6 +87,11 @@ export const Watch: React.FC = () => {
             setError(null);
             setRelatedMovies([]); // Clear previous recommendations
             const data = await apiService.getStreamingLinks(imdbId!);
+            console.log("🎬 Watch Data Response:", {
+                title: data.title,
+                linksCount: data.links?.length,
+                links: data.links
+            });
             setMovie(data);
             setLikesCount(data.likes_count || 0);
             setDislikesCount(data.dislikes_count || 0);

@@ -539,20 +539,24 @@ class MovieWatchView(APIView):
     """Enhanced watch view that marks problematic servers for proxy usage"""
     
     def get(self, request, imdb_id):
-        movie = get_object_or_404(Movie, imdb_id=imdb_id)
+        # Optimization: Use the same annotation as MovieViewSet for consistency
+        movie = get_object_or_404(
+            Movie.objects.annotate(
+                likes_count=Count('interactions', filter=Q(interactions__interaction_type='like')),
+                dislikes_count=Count('interactions', filter=Q(interactions__interaction_type='dislike')),
+                average_rating=Avg('reviews__rating')
+            ).prefetch_related('links', 'reviews'), 
+            imdb_id=imdb_id
+        )
+        
         serializer = MovieSerializer(movie)
         data = serializer.data
         
         # Domains that MUST use proxy due to X-Frame-Options or other restrictions
+        # Synced with StreamingLinkSerializer list
         PROXY_DOMAINS = [
-            'luluvdo.com',
-            'dood',
-            'mixdrop',
-            'upstream',
-            'myvidplay.com',
-            'vidplay',
-            # NOTE: sysmeasuring removed - URLs in DB are incomplete (just domain, no path)
-            # Need to re-scrape to get full embed URLs
+            'luluvdo.com', 'dood', 'mixdrop', 'upstream', 
+            'myvidplay.com', 'vidplay', 'vidsrc', 'vidcloud'
         ]
         
         print(f"\n{'='*60}")
