@@ -554,7 +554,7 @@ class MovieWatchView(APIView):
         
         # Domains that MUST use proxy due to X-Frame-Options or other restrictions
         # Synced with StreamingLinkSerializer list
-        PROXY_DOMAINS = ['vidsrc.me', 'vidsrc.xyz']
+        PROXY_DOMAINS = []
         
         print(f"\n{'='*60}")
         print(f"Processing movie: {movie.title}")
@@ -562,8 +562,8 @@ class MovieWatchView(APIView):
         
         # Priority mapping for servers (higher = better)
         SERVER_PRIORITY = {
-            'vidsrc me': 100,
-            'vidsrc to': 90,
+            'vidsrc to': 100,
+            'vidsrc me': 90,
             'vidcloud': 80,
             'doodstream': 10
         }
