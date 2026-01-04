@@ -421,22 +421,25 @@ export const Watch: React.FC = () => {
         setTimeout(() => {
             if (!iframeRef.current) return;
 
-            // Use the player proxy for all iframe-based servers to strip ads safely
-            // Direct links are and often cause popups/redirects on standard browsers
-            const baseUrl = apiService.getProxyUrl(imdbId!, link.link_id || link.id);
-            const params = new URLSearchParams();
-            if (movie?.content_type === 'series') {
-                params.append('s', selectedSeason.toString());
-                params.append('e', selectedEpisode.toString());
-            }
-
-            const proxyUrl = `${baseUrl}${params.toString() ? '?' + params.toString() : ''}`;
-
-            // Check for known servers that block embedding entirely
+            // Check if server blocks embedding via standard methods
             if (url.includes('1flix.to')) {
                 setError('This server blocks embedding. Please try another server.');
-            } else {
+                return;
+            }
+
+            if (link.needs_proxy) {
+                // Use the player proxy for problematic servers to strip ads safely
+                const baseUrl = apiService.getProxyUrl(imdbId!, link.link_id || link.id);
+                const params = new URLSearchParams();
+                if (movie?.content_type === 'series') {
+                    params.append('s', selectedSeason.toString());
+                    params.append('e', selectedEpisode.toString());
+                }
+                const proxyUrl = `${baseUrl}${params.toString() ? '?' + params.toString() : ''}`;
                 iframeRef.current.src = proxyUrl;
+            } else {
+                // Load directly in the iframe - best for high-security providers like VidSrc.to
+                iframeRef.current.src = url;
             }
         }, 0);
     };
