@@ -172,7 +172,8 @@ AUTH_USER_MODEL = 'users.CustomUser'
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/6.0/howto/static-files/
 
-# Keep a single STATIC_URL definition
+STATIC_URL = '/static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 # Allow iframe embedding for proxy player
 X_FRAME_OPTIONS = 'SAMEORIGIN'

@@ -1,13 +1,13 @@
-# movie_scrape/urls.py
-from django.contrib import admin
-from django.urls import path, include
-from django.views.generic import TemplateView
+from django.http import JsonResponse
+
+def health_check(request):
+    return JsonResponse({"status": "healthy", "message": "StreamFlix Backend is Live", "database": "Supabase PostgreSQL"})
 
 urlpatterns = [
     path('admin/', admin.site.urls),
     
-    # Main app - React StreamFlix UI
-    path('', TemplateView.as_view(template_name='index.html'), name='home'),
+    # Root API info / Health Check
+    path('', health_check, name='health_check'),
     
     # Include all streaming URLs (API + player proxy)
     path('', include('streaming.urls')),
