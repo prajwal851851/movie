@@ -1,9 +1,22 @@
+import os
 from django.contrib import admin
 from django.urls import path, include
 from django.http import JsonResponse
+from django.db import connection
 
 def health_check(request):
-    return JsonResponse({"status": "healthy", "message": "StreamFlix Backend is Live", "database": "Supabase PostgreSQL"})
+    db_ok = False
+    try:
+        connection.ensure_connection()
+        db_ok = True
+    except Exception as e:
+        print(f"DATABASE ERROR: {e}")
+
+    return JsonResponse({
+        "status": "online",
+        "database": "connected" if db_ok else "failed",
+        "environment": "production" if not os.getenv('DEBUG') == 'True' else "development"
+    })
 
 urlpatterns = [
     path('admin/', admin.site.urls),
