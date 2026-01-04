@@ -554,12 +554,21 @@ class MovieWatchView(APIView):
         
         # Domains that MUST use proxy due to X-Frame-Options or other restrictions
         # Synced with StreamingLinkSerializer list
-        PROXY_DOMAINS = []
+        PROXY_DOMAINS = ['vidsrc.me', 'vidsrc.xyz']
         
         print(f"\n{'='*60}")
         print(f"Processing movie: {movie.title}")
         print(f"{'='*60}")
         
+        # Priority mapping for servers (higher = better)
+        SERVER_PRIORITY = {
+            'vidsrc me': 100,
+            'vidsrc to': 90,
+            'vidcloud': 80,
+            'doodstream': 10
+        }
+        
+        processed_links = []
         for link in data.get('links', []):
             stream_url = link.get('stream_url', '').lower()
             server_name = link.get('server_name', '').lower()
@@ -579,6 +588,14 @@ class MovieWatchView(APIView):
             
             link['needs_proxy'] = needs_proxy
             
+            # Add priority for sorting
+            prio = 0
+            for name, p in SERVER_PRIORITY.items():
+                if name in server_name:
+                    prio = p
+                    break
+            link['priority'] = prio
+            
             # Debug logging
             print(f"\nServer: {link.get('server_name')}")
             print(f"   URL: {link.get('stream_url')[:60]}...")
@@ -590,6 +607,12 @@ class MovieWatchView(APIView):
                 print(f"   Proxy URL: {proxy_url}")
             else:
                 print(f"   Direct embed (may fail)")
+            
+            processed_links.append(link)
+        
+        # Sort links: Priority High to Low
+        processed_links.sort(key=lambda x: x.get('priority', 0), reverse=True)
+        data['links'] = processed_links
         
         print(f"{'='*60}\n")
 
@@ -733,7 +756,9 @@ def player_proxy(request, imdb_id, link_id):
             ad_domains = [
                 'doubleclick', 'googlesyndication', 'adservice', 'adsense',
                 'topworkredbay', 'popads', 'popcash', 'adnxs', 'advertising',
-                'propellerads', 'exoclick', 'onclickads', 'adsterra'
+                'propellerads', 'exoclick', 'onclickads', 'adsterra',
+                'mobiads', 'adform', 'adbrighthub', 'adtrue', 'admaven',
+                'a-ads', 'adiquity', 'adrecover', 'adskeeper', 'popunder'
             ]
             
             # Find all script tags with src
