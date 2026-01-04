@@ -28,7 +28,7 @@ class UserWatchlistViewSet(viewsets.ModelViewSet):
     serializer_class = UserWatchlistSerializer
 
     def get_queryset(self):
-        return UserWatchlist.objects.filter(user=self.request.user)
+        return UserWatchlist.objects.filter(user=self.request.user).select_related('movie')
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
@@ -38,7 +38,7 @@ class UserFavoriteViewSet(viewsets.ModelViewSet):
     serializer_class = UserFavoriteSerializer
 
     def get_queryset(self):
-        return UserFavorite.objects.filter(user=self.request.user)
+        return UserFavorite.objects.filter(user=self.request.user).select_related('movie')
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
@@ -48,7 +48,7 @@ class WatchHistoryViewSet(viewsets.ModelViewSet):
     serializer_class = WatchHistorySerializer
 
     def get_queryset(self):
-        return WatchHistory.objects.filter(user=self.request.user)
+        return WatchHistory.objects.filter(user=self.request.user).select_related('movie').order_by('-last_watched')
 
     @action(detail=False, methods=['delete'])
     def clear_all(self, request):

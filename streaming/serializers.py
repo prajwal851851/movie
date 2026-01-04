@@ -72,21 +72,21 @@ class MovieSerializer(serializers.ModelSerializer):
         ]
 
 class UserWatchlistSerializer(serializers.ModelSerializer):
-    movie_details = MovieSerializer(source='movie', read_only=True)
+    movie_details = MovieListSerializer(source='movie', read_only=True)
     
     class Meta:
         model = UserWatchlist
         fields = ['id', 'movie', 'movie_details', 'added_at']
 
 class UserFavoriteSerializer(serializers.ModelSerializer):
-    movie_details = MovieSerializer(source='movie', read_only=True)
+    movie_details = MovieListSerializer(source='movie', read_only=True)
 
     class Meta:
         model = UserFavorite
         fields = ['id', 'movie', 'movie_details', 'added_at']
 
 class WatchHistorySerializer(serializers.ModelSerializer):
-    movie_details = MovieSerializer(source='movie', read_only=True)
+    movie_details = MovieListSerializer(source='movie', read_only=True)
 
     class Meta:
         model = WatchHistory
