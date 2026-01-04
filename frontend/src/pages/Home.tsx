@@ -17,8 +17,6 @@ export const Home: React.FC = () => {
     const homeData = pageCache['home'] || {};
 
     const [loading, setLoading] = useState(!pageCache['home']);
-    const [stage2Loading, setStage2Loading] = useState(!pageCache['home']);
-    const [stage3Loading, setStage3Loading] = useState(!pageCache['home']);
     const [heroMovies, setHeroMovies] = useState<Movie[]>(homeData.heroMovies || []);
     const [trendingMovies, setTrendingMovies] = useState<Movie[]>(homeData.trendingMovies || []);
     const [newReleases, setNewReleases] = useState<Movie[]>(homeData.newReleases || []);
@@ -87,7 +85,6 @@ export const Home: React.FC = () => {
             setNewReleases(newReleasesData);
             setPopularSeries(seriesData);
             setPopularMovies(popularMoviesData);
-            setStage2Loading(false);
 
             // STAGE 3: Specialized Content (Kids, Animation)
             const [
@@ -100,7 +97,6 @@ export const Home: React.FC = () => {
 
             setKidsMovies(kidsData);
             setAnimationContent(animationContentData);
-            setStage3Loading(false);
 
             // Save to Context for persistent state during navigation
             setPageCacheData('home', {
@@ -116,8 +112,6 @@ export const Home: React.FC = () => {
         } catch (error) {
             console.error('Error loading home content:', error);
             setLoading(false);
-            setStage2Loading(false);
-            setStage3Loading(false);
         }
     };
 

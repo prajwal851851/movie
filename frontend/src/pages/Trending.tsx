@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { MovieCard } from '../components/MovieCard';
-import { SkeletonGrid, SkeletonHero, SkeletonCarousel } from '../components/LoadingSpinner';
+import { SkeletonGrid, SkeletonCarousel } from '../components/LoadingSpinner';
 import { InstantSearch } from '../components/InstantSearch';
 import { MovieCarousel } from '../components/MovieCarousel';
 import { FilterDropdown } from '../components/FilterDropdown';
