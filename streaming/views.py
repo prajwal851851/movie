@@ -562,8 +562,8 @@ class MovieWatchView(APIView):
         
         # Priority mapping for servers (higher = better)
         SERVER_PRIORITY = {
-            'vidsrc to': 100,
-            'vidsrc me': 90,
+            'vidsrc me': 100,
+            'vidsrc to': 90,
             'vidcloud': 80,
             'doodstream': 10
         }
