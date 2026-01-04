@@ -13,7 +13,7 @@ class StreamingLinkSerializer(serializers.ModelSerializer):
     def get_needs_proxy(self, obj):
         PROXY_DOMAINS = [
             'luluvdo.com', 'dood', 'mixdrop', 'upstream', 
-            'myvidplay.com', 'vidplay', 'vidsrc', 'vidcloud'
+            'myvidplay.com', 'vidplay'
         ]
         url = obj.stream_url.lower()
         return any(domain in url for domain in PROXY_DOMAINS)

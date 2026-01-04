@@ -556,7 +556,7 @@ class MovieWatchView(APIView):
         # Synced with StreamingLinkSerializer list
         PROXY_DOMAINS = [
             'luluvdo.com', 'dood', 'mixdrop', 'upstream', 
-            'myvidplay.com', 'vidplay', 'vidsrc', 'vidcloud'
+            'myvidplay.com', 'vidplay'
         ]
         
         print(f"\n{'='*60}")
