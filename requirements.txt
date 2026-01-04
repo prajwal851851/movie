@@ -13,3 +13,9 @@ selenium
 webdriver-manager
 itemadapter
 lxml
+daphne
+channels
+whitenoise
+django-cors-headers
+djangorestframework-simplejwt
+google-generativeai
