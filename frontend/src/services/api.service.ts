@@ -354,9 +354,11 @@ class ApiService {
 
     /**
      * Build proxy URL for problematic servers
+     * Returns absolute URL to backend player proxy
      */
     getProxyUrl(imdbId: string, linkId: number): string {
-        return `/player/${imdbId}/${linkId}/`;
+        const backendBase = API_BASE.replace(/\/api$/, '');
+        return `${backendBase}/player/${imdbId}/${linkId}/`;
     }
 
     /**

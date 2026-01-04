@@ -181,7 +181,7 @@ class RecommendationViewSet(viewsets.ViewSet):
         # but better yet, we cache the "base" discovery list and then inject personal results.
         # For simplicity, let's cache the whole thing if guest, and cache the "discovery pool" if user.
         
-        discover_cache_key = f"discover_pool:{media_type}:{genre_id}:{year}:{mode}"
+        discover_cache_key = f"discover_pool:{category}:{media_type}:{genre_id}:{year}:{mode}"
         cached_discovery = None if personal and request.user.is_authenticated else cache.get(discover_cache_key)
         
         if cached_discovery:
