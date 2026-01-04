@@ -3,9 +3,16 @@
 import type { Movie, ApiResponse, Stats, MovieFilters, Review } from '../types';
 
 let API_BASE = import.meta.env.VITE_API_BASE_URL || '';
-if (API_BASE && !API_BASE.endsWith('/api')) {
-    API_BASE = API_BASE.replace(/\/$/, '') + '/api';
-} else if (!API_BASE) {
+// Remove any trailing slashes first
+API_BASE = API_BASE.replace(/\/+$/, '');
+
+if (API_BASE) {
+    // If it doesn't already end with /api, add it
+    if (!API_BASE.endsWith('/api')) {
+        API_BASE += '/api';
+    }
+} else {
+    // Fallback for local development if env var is missing
     API_BASE = '/api';
 }
 
