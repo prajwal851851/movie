@@ -22,6 +22,7 @@ class Movie(models.Model):
     status = models.CharField(max_length=50, default='Released', db_index=True, help_text="e.g., Released, Upcoming, Post Production")
     metadata = models.JSONField(default=dict, blank=True, help_text="Extra data like season counts e.g. {'seasons': [{'season_number': 1, 'episode_count': 10}]}")
     genre_list = models.CharField(max_length=500, blank=True, db_index=True, help_text="Comma-separated genres for fast filtering")
+    popularity = models.FloatField(default=0, db_index=True, help_text="Popularity score from TMDB or local interactions")
 
     def save(self, *args, **kwargs):
         # Automatically populate genre_list from metadata for fast searching
@@ -30,6 +31,11 @@ class Movie(models.Model):
             if isinstance(genres, list):
                 self.genre_list = ','.join(genres)
         super().save(*args, **kwargs)
+
+    @property
+    def is_kids(self):
+        """Strictly cartoons/animation only."""
+        return 'Animation' in self.genre_list
 
     def __str__(self):
         return f"{self.title} ({self.year})"
@@ -100,3 +106,20 @@ class Review(models.Model):
 
     def __str__(self):
         return f"Review by {self.user.email} for {self.movie.title} - {self.rating} stars"
+
+class MovieInteraction(models.Model):
+    INTERACTION_TYPES = [
+        ('like', 'Like'),
+        ('dislike', 'Dislike'),
+    ]
+    
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='movie_interactions')
+    movie = models.ForeignKey(Movie, on_delete=models.CASCADE, related_name='interactions')
+    interaction_type = models.CharField(max_length=10, choices=INTERACTION_TYPES)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('user', 'movie')
+
+    def __str__(self):
+        return f"{self.user.email} {self.interaction_type}d {self.movie.title}"

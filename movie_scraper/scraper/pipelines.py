@@ -73,6 +73,7 @@ class DjangoItemPipeline:
             'source_site': adapter.get('source_site'),
             'content_type': adapter.get('content_type', 'movie'),
             'metadata': adapter.get('metadata', {}),
+            'popularity': adapter.get('popularity', 0),
         }
         
         # Use get_or_create instead of update_or_create to reduce database locks

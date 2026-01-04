@@ -1,0 +1,307 @@
+from rest_framework import viewsets, status
+from rest_framework.decorators import action
+from rest_framework.response import Response
+from rest_framework.permissions import IsAuthenticated, AllowAny
+from django.core.cache import cache
+from streaming.models import Movie, WatchHistory, UserFavorite
+from streaming.serializers import MovieSerializer
+from .utils import get_tmdb_recommendations, get_imdb_id_for_tmdb
+from django.db.models import Q
+import random
+
+GENRE_MAP = {
+    "Action": "28",
+    "Adventure": "12",
+    "Animation": "16",
+    "Comedy": "35",
+    "Crime": "80",
+    "Documentary": "99",
+    "Drama": "18",
+    "Family": "10751",
+    "Fantasy": "14",
+    "History": "36",
+    "Horror": "27",
+    "Music": "10402",
+    "Mystery": "9648",
+    "Romance": "10749",
+    "Science Fiction": "878",
+    "TV Movie": "10770",
+    "Thriller": "53",
+    "War": "10752",
+    "Western": "37",
+    "Action & Adventure": "10759",
+    "Kids": "10762",
+    "Sci-Fi & Fantasy": "10765",
+    "Soap": "10766",
+    "Talk": "10767",
+    "War & Politics": "10768"
+}
+
+def get_random_movies(limit=15, content_type=None, is_kids=False, genre_name=None, year=None, exclude_ids=None):
+    # Efficiently get random movies with active links, supporting filters and multi-stage fallback to hit the limit.
+    query = Q(links__is_active=True)
+    if content_type:
+        query &= Q(content_type=content_type)
+    if is_kids:
+        query &= Q(genre_list__icontains='Animation')
+    if genre_name:
+        query &= Q(genre_list__icontains=genre_name)
+    if year:
+        query &= Q(year=year)
+    if exclude_ids:
+        query &= ~Q(imdb_id__in=exclude_ids)
+        
+    # Get a pool of IDs (use distinct to avoid duplicates from multiple links)
+    id_pool = list(Movie.objects.filter(query).values_list('imdb_id', flat=True).distinct()[:1000])
+    
+    # Sample from current pool
+    count = min(len(id_pool), limit)
+    selected_ids = random.sample(id_pool, count) if id_pool else []
+    results = list(Movie.objects.filter(imdb_id__in=selected_ids))
+    
+    # If we need more, fall back to less strict filters
+    if len(results) < limit:
+        needed = limit - len(results)
+        new_exclude = (exclude_ids or []) + [m.imdb_id for m in results]
+        
+        fallback_results = []
+        if year or genre_name:
+            # Stage 1: Try without filters
+            fallback_results = list(get_random_movies(needed, content_type, is_kids, exclude_ids=new_exclude))
+        
+        results += fallback_results
+        
+    return results[:limit]
+
+class RecommendationViewSet(viewsets.ViewSet):
+    permission_classes = [AllowAny]
+
+    @action(detail=False, methods=['get'])
+    def suggested(self, request):
+        user = request.user
+        content_type = request.query_params.get('content_type') # 'movie' or 'series'
+        is_kids = request.query_params.get('is_kids', 'false').lower() == 'true'
+        
+        # 0. Handle Guests
+        if not user.is_authenticated:
+            try:
+                movies = get_random_movies(15, content_type=content_type, is_kids=is_kids)
+                return Response(MovieSerializer(movies, many=True).data)
+            except Exception as e:
+                print(f"Error in guest recommendations: {e}")
+                return Response([])
+        
+        # 1. Get user's recent interests
+        recent_watches = WatchHistory.objects.filter(user=user).order_by('-last_watched')[:3]
+        favorites = UserFavorite.objects.filter(user=user).order_by('-added_at')[:3]
+        
+        base_movies = []
+        for wh in recent_watches:
+            base_movies.append(wh.movie)
+        for fav in favorites:
+            if fav.movie not in base_movies:
+                base_movies.append(fav.movie)
+        
+        if not base_movies:
+            try:
+                movies = get_random_movies(15, content_type=content_type, is_kids=is_kids)
+                return Response(MovieSerializer(movies, many=True).data)
+            except Exception as e:
+                print(f"Error in fallback recommendations: {e}")
+                return Response([])
+
+        # 2. Fetch recommendations for each base movie
+        all_recs = []
+        seen_tmdb_ids = set()
+        
+        # To avoid being too slow, we'll pick recommendations from a subset of base movies
+        sampled_base = random.sample(list(base_movies), min(len(base_movies), 3))
+        
+        for movie in sampled_base:
+            tmdb_recs = get_tmdb_recommendations(movie.imdb_id)
+            for rec in tmdb_recs:
+                if rec['tmdb_id'] not in seen_tmdb_ids:
+                    all_recs.append(rec)
+                    seen_tmdb_ids.add(rec['tmdb_id'])
+
+        # 3. Filter against our local database
+        # Proactively fetch IMDb IDs for the top 8 recommendations for better matching
+        for rec in all_recs[:8]:
+            rec['imdb_id'] = get_imdb_id_for_tmdb(rec['tmdb_id'], rec['media_type'])
+
+        imdb_ids = [r['imdb_id'] for r in all_recs if r.get('imdb_id')]
+        titles = [r['title'] for r in all_recs]
+        
+        # Match movies we actually have links for
+        q_filter = (Q(imdb_id__in=imdb_ids) | Q(title__in=titles)) & Q(links__is_active=True)
+        if content_type:
+            q_filter &= Q(content_type=content_type)
+        if is_kids:
+            q_filter &= Q(genre_list__icontains='Animation')
+            
+        local_matches = Movie.objects.filter(q_filter).distinct()[:20]
+        
+        # If no specific matches found, return random active movies as fallback
+        if not local_matches:
+            try:
+                local_matches = get_random_movies(15, content_type=content_type, is_kids=is_kids)
+            except Exception as e:
+                print(f"Error in match fallback: {e}")
+                local_matches = []
+        
+        serializer = MovieSerializer(local_matches, many=True)
+        return Response(serializer.data)
+
+    @action(detail=False, methods=['get'])
+    def discover(self, request):
+        """
+        Personalized discovery grid.
+        1. Personal matches (History/Favorites/Watchlist) matching filters.
+        2. TMDB Top Rated/Popular/New matching filters.
+        """
+        from streaming.models import UserWatchlist
+        import random
+        
+        media_type = request.query_params.get('media_type', 'movie')
+        genre_name = request.query_params.get('genre') # for local matching
+        genre_id = request.query_params.get('genre_id')
+        
+        # Resolve genre_id from genre_name if missing (for frontend convenience)
+        if not genre_id and genre_name and genre_name in GENRE_MAP:
+            genre_id = GENRE_MAP[genre_name]
+
+        year = request.query_params.get('year')
+        mode = request.query_params.get('mode') # kids, trending
+        limit = int(request.query_params.get('limit', 150))
+        personal = request.query_params.get('personal', 'true').lower() == 'true'
+        
+        # View-level cache for discovery (exclude personal results from cache)
+        # We only cache if 'personal' is false or if the user is a guest, 
+        # but better yet, we cache the "base" discovery list and then inject personal results.
+        # For simplicity, let's cache the whole thing if guest, and cache the "discovery pool" if user.
+        
+        discover_cache_key = f"discover_pool:{media_type}:{genre_id}:{year}:{mode}"
+        cached_discovery = None if personal and request.user.is_authenticated else cache.get(discover_cache_key)
+        
+        if cached_discovery:
+            return Response(cached_discovery)
+
+        from .utils import get_tmdb_list
+        all_tmdb_items = []
+        personal_matches = []
+
+        # 1. PERSONALIZATION: Inject user's history/favorites if they match filters
+        if personal and request.user.is_authenticated:
+            user = request.user
+            history_ids = WatchHistory.objects.filter(user=user).values_list('movie_id', flat=True)
+            favorite_ids = UserFavorite.objects.filter(user=user).values_list('movie_id', flat=True)
+            from streaming.models import UserWatchlist
+            watchlist_ids = UserWatchlist.objects.filter(user=user).values_list('movie_id', flat=True)
+            
+            interacted_ids = list(set(list(history_ids) + list(favorite_ids) + list(watchlist_ids)))
+            
+            if interacted_ids:
+                p_query = Q(imdb_id__in=interacted_ids, links__is_active=True)
+                if media_type: p_query &= Q(content_type=media_type)
+                if year: p_query &= Q(year=year)
+                if genre_name: p_query &= Q(genre_list__icontains=genre_name)
+                if mode == 'kids': p_query &= Q(genre_list__icontains='Animation')
+                
+                personal_matches = list(Movie.objects.filter(p_query).distinct()[:30])
+                random.shuffle(personal_matches)
+
+        # 2. TMDB POOL: Fetch curated hits
+        if mode == 'kids':
+            # Aggregate strictly Animation (16) across categories for "Cartoons only" experience
+            genres = ['16']
+            categories = ['trending', 'popular', 'top_rated', 'new']
+            m_types = ['movie', 'series'] if not media_type or media_type == 'all' else [media_type]
+            
+            for g in genres:
+                for cat in categories:
+                    for m_type in m_types:
+                        # Fetch multiple pages for better coverage
+                        pages = [1, 2] # Reduced from 3
+                        for page in pages:
+                            items = get_tmdb_list(cat, m_type, g, page=page)
+                            all_tmdb_items.extend(items)
+        elif mode == 'trending':
+            # High-energy mix of worldwide hits
+            categories = ['trending', 'popular', 'top_rated', 'new']
+            for cat in categories:
+                for m_type in ['movie', 'series']:
+                    # Multiple pages for trending to ensure large pool
+                    for page in [1, 2]: # Reduced from 3
+                        items = get_tmdb_list(cat, m_type, page=page)
+                        all_tmdb_items.extend(items)
+        elif year or genre_id:
+            # Smart Filtered Discovery - Fetch deeper to hit 150
+            sortings = ['popularity.desc', 'vote_average.desc']
+            for sort in sortings:
+                for page in [1, 2]: # Reduced from 4
+                    items = get_tmdb_list('discover', media_type, genre_id, page=page, year=year)
+                    all_tmdb_items.extend(items)
+        else:
+            # Default Discovery (Trending/Popular mix)
+            categories = ['trending', 'popular', 'top_rated', 'new']
+            for cat in categories:
+                for page in [1, 2]: # Reduced from 3
+                    items = get_tmdb_list(cat, media_type, genre_id, page=page)
+                    all_tmdb_items.extend(items)
+            
+        if not all_tmdb_items:
+            movies = get_random_movies(limit, content_type=media_type, is_kids=(mode == 'kids'), genre_name=genre_name, year=year)
+            data = MovieSerializer(movies, many=True).data
+            if not personal or not request.user.is_authenticated:
+                cache.set(discover_cache_key, data, 3600)
+            return Response(data)
+            
+        # 3. COMBINE: Personal matches first, then discovery pool
+        seen_ids = set([m.imdb_id for m in personal_matches])
+        titles = list(set([item['title'] for item in all_tmdb_items])) # Distinct titles pool
+        
+        # Filter discovery pool against local DB
+        db_query = Q(title__in=titles, links__is_active=True)
+        if mode == 'kids':
+            db_query &= Q(genre_list__icontains='Animation')
+        elif genre_name:
+            db_query &= Q(genre_list__icontains=genre_name)
+        if year:
+            db_query &= Q(year=year)
+        if media_type and media_type != 'all':
+            db_query &= Q(content_type=media_type)
+
+        local_discovery = list(Movie.objects.filter(db_query).exclude(imdb_id__in=seen_ids).distinct()[:limit])
+        random.shuffle(local_discovery)
+        
+        final_list = personal_matches + local_discovery
+        
+        # 4. PADDING: Guaranteed 150 results
+        if len(final_list) < limit:
+            needed = limit - len(final_list)
+            exclude_ids = [m.imdb_id for m in final_list]
+            padding = list(get_random_movies(
+                needed, 
+                content_type=media_type if media_type != 'all' else None,
+                is_kids=(mode == 'kids'),
+                genre_name=genre_name,
+                year=year,
+                exclude_ids=exclude_ids
+            ))
+            final_list += padding
+            
+        # Final safety shuffle and slice
+        if len(final_list) > limit:
+            # Keep personal matches at top if any, then shuffle rest
+            p_count = len(personal_matches)
+            rest = final_list[p_count:]
+            random.shuffle(rest)
+            final_list = personal_matches + rest
+            final_list = final_list[:limit]
+            
+        data = MovieSerializer(final_list, many=True).data
+        # Only cache if not personalized or if guest
+        if not personal or not request.user.is_authenticated:
+            cache.set(discover_cache_key, data, 3600) # Cache for 1 hour
+            
+        return Response(data)

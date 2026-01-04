@@ -1,86 +1,123 @@
 // Home page - Hero section + multiple carousels
 
 import React, { useState, useEffect } from 'react';
-import { FeaturedMovieHero } from '../components/FeaturedMovieHero';
+import { HeroSlider } from '../components/HeroSlider';
 import { MovieCarousel } from '../components/MovieCarousel';
 import { ContinueWatchingSidebar } from '../components/ContinueWatchingSidebar';
 import { SkeletonHero, SkeletonCarousel } from '../components/LoadingSpinner';
 import { apiService } from '../services/api.service';
+import { useAuth } from '../context/AuthContext';
 import { useApp } from '../context/AppContext';
+import { AIChatBot } from '../components/AIChatBot';
 import type { Movie } from '../types';
 
 export const Home: React.FC = () => {
-    const [loading, setLoading] = useState(true);
-    const [heroMovie, setHeroMovie] = useState<Movie | null>(null);
-    const [trendingMovies, setTrendingMovies] = useState<Movie[]>([]);
-    const [newReleases, setNewReleases] = useState<Movie[]>([]);
-    const [popularMovies, setPopularMovies] = useState<Movie[]>([]);
-    const [popularSeries, setPopularSeries] = useState<Movie[]>([]);
-    const [kidsMovies, setKidsMovies] = useState<Movie[]>([]);
-    const [animationContent, setAnimationContent] = useState<Movie[]>([]);
+    const { isAuthenticated } = useAuth();
+    const { watchHistory, favorites, pageCache, setPageCacheData } = useApp();
+    const homeData = pageCache['home'] || {};
 
-    useApp();
+    const [loading, setLoading] = useState(!pageCache['home']);
+    const [stage2Loading, setStage2Loading] = useState(!pageCache['home']);
+    const [stage3Loading, setStage3Loading] = useState(!pageCache['home']);
+    const [heroMovies, setHeroMovies] = useState<Movie[]>(homeData.heroMovies || []);
+    const [trendingMovies, setTrendingMovies] = useState<Movie[]>(homeData.trendingMovies || []);
+    const [newReleases, setNewReleases] = useState<Movie[]>(homeData.newReleases || []);
+    const [popularMovies, setPopularMovies] = useState<Movie[]>(homeData.popularMovies || []);
+    const [popularSeries, setPopularSeries] = useState<Movie[]>(homeData.popularSeries || []);
+    const [kidsMovies, setKidsMovies] = useState<Movie[]>(homeData.kidsMovies || []);
+    const [animationContent, setAnimationContent] = useState<Movie[]>(homeData.animationContent || []);
+    const [recommendedMovies, setRecommendedMovies] = useState<Movie[]>([]);
+    const [recsLoading, setRecsLoading] = useState(false);
 
     useEffect(() => {
         loadContent();
     }, []);
 
+    // Unified Recommendation fetch logic
+    useEffect(() => {
+        const fetchRecs = async () => {
+            try {
+                setRecsLoading(true);
+                const res = await apiService.getRecommendations();
+                setRecommendedMovies(res);
+            } catch (error) {
+                console.error("Failed to fetch recommendations", error);
+                // Keep previous state or set to empty if we really failed
+            } finally {
+                setRecsLoading(false);
+            }
+        };
+
+        fetchRecs();
+    }, [isAuthenticated, watchHistory.length, favorites.length]);
+
     const loadContent = async () => {
         try {
-            setLoading(true);
-
-            // STAGE 1: Top priority content (Hero + First 3 Carousels)
+            // STAGE 1: Ultra-Fast Content (Hero + Trending) - The core visual experience
             const [
                 heroData,
-                trendingData,
-                newReleasesData,
-                seriesData
+                trendingData
             ] = await Promise.all([
-                apiService.getMovies({ content_type: 'movie', year: 2025, limit: 30, ordering: 'random' }),
-                apiService.getMovies({ content_type: 'movie', year_min: 2023, year_max: 2025, limit: 20, ordering: 'random' }),
-                apiService.getMovies({ content_type: 'movie', year: 2025, limit: 20, ordering: 'random' }),
-                apiService.getMovies({ content_type: 'series', year_min: 2017, year_max: 2025, limit: 20, ordering: 'random' })
+                apiService.getMovies({ content_type: 'movie', year_max: 2025, limit: 20, ordering: '-popularity' }),
+                apiService.getDiscover('trending')
             ]);
 
             // Set Stage 1 State
-            setTrendingMovies(trendingData.results);
-            setNewReleases(newReleasesData.results);
-            setPopularSeries(seriesData.results);
-
-            // Set Hero Slider
             const validHeroMovies = [
-                ...heroData.results.filter(m => m.poster_url).slice(0, 10),
-                ...seriesData.results.filter(m => m.poster_url).slice(0, 5)
+                ...heroData.results.filter(m => !!m.poster_url).slice(0, 10)
             ].sort(() => Math.random() - 0.5);
 
-            if (validHeroMovies.length > 0) {
-                setHeroMovie(validHeroMovies[0]);
-            } else if (heroData.results.length > 0) {
-                setHeroMovie(heroData.results[0]);
-            }
+            setHeroMovies(validHeroMovies);
+            setTrendingMovies(trendingData);
 
-            // Immediately show first stage
+            // Immediately show Hero and Trending
             setLoading(false);
 
-            // STAGE 2: Secondary content (Lower carousels)
-            // We run this separately so the user can see the top content instantly
+            // STAGE 2: Primary Horizontal Carousels
             const [
-                popularData,
+                newReleasesData,
+                seriesData,
+                popularMoviesData
+            ] = await Promise.all([
+                apiService.getDiscover('new', 'movie'),
+                apiService.getDiscover('popular', 'tv'),
+                apiService.getDiscover('popular', 'movie')
+            ]);
+
+            setNewReleases(newReleasesData);
+            setPopularSeries(seriesData);
+            setPopularMovies(popularMoviesData);
+            setStage2Loading(false);
+
+            // STAGE 3: Specialized Content (Kids, Animation)
+            const [
                 kidsData,
                 animationContentData
             ] = await Promise.all([
-                apiService.getMovies({ content_type: 'movie', year_min: 2017, year_max: 2025, limit: 20, ordering: 'random' }),
-                apiService.getMovies({ is_kids: true, year_min: 2017, year_max: 2025, limit: 20, ordering: 'random' }),
-                apiService.getMovies({ genre: 'Animation', year_min: 2017, year_max: 2025, limit: 20, ordering: 'random' })
+                apiService.getDiscover('popular', 'movie', undefined, 'kids', undefined, undefined, false),
+                apiService.getDiscover('discover', 'movie', undefined, 'kids', undefined, undefined, false)
             ]);
 
-            setPopularMovies(popularData.results);
-            setKidsMovies(kidsData.results);
-            setAnimationContent(animationContentData.results);
+            setKidsMovies(kidsData);
+            setAnimationContent(animationContentData);
+            setStage3Loading(false);
+
+            // Save to Context for persistent state during navigation
+            setPageCacheData('home', {
+                heroMovies: validHeroMovies,
+                trendingMovies: trendingData,
+                newReleases: newReleasesData,
+                popularMovies: popularMoviesData,
+                popularSeries: seriesData,
+                kidsMovies: kidsData,
+                animationContent: animationContentData
+            });
 
         } catch (error) {
             console.error('Error loading home content:', error);
             setLoading(false);
+            setStage2Loading(false);
+            setStage3Loading(false);
         }
     };
 
@@ -107,13 +144,23 @@ export const Home: React.FC = () => {
     return (
         <div className="min-h-screen bg-dark-900 pb-20">
             {/* Hero Slider */}
-            {heroMovie && <FeaturedMovieHero movie={heroMovie} />}
+            {heroMovies.length > 0 && <HeroSlider movies={heroMovies} />}
 
             {/* Content Sections */}
             <div className="relative z-20 -mt-20 px-6 md:px-12">
                 <div className="flex flex-col md:flex-row gap-8">
                     {/* Main Content (Carousels) */}
-                    <div className="flex-1 space-y-12 min-w-0">
+                    <div className="flex-1 space-y-12 min-w-0 order-2 md:order-1">
+                        {/* Recommended for You */}
+                        {recsLoading ? (
+                            <SkeletonCarousel title={true} />
+                        ) : recommendedMovies.length > 0 ? (
+                            <MovieCarousel
+                                title={isAuthenticated ? "✨ Recommended for You" : "🔥 Popular Picks"}
+                                movies={recommendedMovies}
+                            />
+                        ) : null}
+
                         {/* New Releases */}
                         <MovieCarousel
                             title="New Releases"
@@ -137,7 +184,7 @@ export const Home: React.FC = () => {
                     </div>
 
                     {/* Sidebar */}
-                    <aside className="md:w-72 lg:w-80 shrink-0">
+                    <aside className="md:w-72 lg:w-80 shrink-0 order-1 md:order-2">
                         <ContinueWatchingSidebar />
                     </aside>
                 </div>
@@ -170,6 +217,8 @@ export const Home: React.FC = () => {
                     )}
                 </div>
             </div>
+            {/* AI ChatBot */}
+            <AIChatBot />
         </div>
     );
 };

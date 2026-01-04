@@ -1,18 +1,7 @@
-# scraper/spiders/tmdb_vidsrc_spider.py
-"""
-TMDB-VidSrc Spider
-Fetches popular movies from TMDB API and generates VidSrc embed links
-No scraping needed - uses clean REST API
-"""
 import scrapy
 from scrapy import signals
 import json
 import os
-import django
-
-os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'movie_scrape.settings')
-django.setup()
-
 from scraper.items import MovieItem
 from streaming.models import Movie
 
@@ -22,8 +11,12 @@ class TmdbVidsrcSpiderV2(scrapy.Spider):
     
     custom_settings = {
         'ROBOTSTXT_OBEY': False,
-        'DOWNLOAD_DELAY': 0.5,
-        'CONCURRENT_REQUESTS': 5,
+        'DOWNLOAD_DELAY': 0.1,  # TMDB API is fast
+        'CONCURRENT_REQUESTS': 32,
+        'AUTOTHROTTLE_ENABLED': True,
+        'AUTOTHROTTLE_START_DELAY': 0.1,
+        'AUTOTHROTTLE_MAX_DELAY': 2.0,
+        'AUTOTHROTTLE_TARGET_CONCURRENCY': 16.0,
         'USER_AGENT': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
     }
     
@@ -70,89 +63,178 @@ class TmdbVidsrcSpiderV2(scrapy.Spider):
         self.logger.info('='*70 + '\n')
     
     def _load_existing_movies(self):
-        """Load existing IMDb IDs to avoid duplicates"""
+        """Load existing IMDb IDs and TMDB IDs to avoid duplicates"""
+        import re
         try:
+            # Load IMDb IDs
             movies = Movie.objects.filter(imdb_id__startswith='tt').values_list('imdb_id', flat=True)
             self.existing_imdb_ids = set(movies)
-            self.logger.info(f'📚 Loaded {len(self.existing_imdb_ids)} existing movies with IMDb IDs')
+            
+            # Load TMDB IDs from source_url
+            self.existing_tmdb_ids = set()
+            urls = Movie.objects.filter(source_url__contains='themoviedb.org/movie/').values_list('source_url', flat=True)
+            for url in urls:
+                match = re.search(r'/movie/(\d+)', url)
+                if match:
+                    self.existing_tmdb_ids.add(int(match.group(1)))
+            
+            self.logger.info(f'📚 Loaded {len(self.existing_imdb_ids)} IMDb IDs and {len(self.existing_tmdb_ids)} TMDB IDs from DB')
         except Exception as e:
             self.logger.warning(f'⚠️  Could not load existing movies: {e}')
     
     def start_requests(self):
-        """Fetch MOVIES ONLY using Yearly Discovery to bypass TMDB limits"""
-        self.logger.info('🚀 Starting TMDB-VidSrc Spider V2 (DEEP SCRAPE MODE)')
-        self.logger.info(f'📊 Target: {self.limit} items per session')
+        """Lean Start: Yield only page 1 for each period/sort, subsequent pages handled by callback"""
+        self.logger.info('--- SPIDER STARTING: MOVIES DEEP CRAWL MODE (1990-2026) ---')
         
-        # Iterate through years to bypass the 500-page limit (10k items)
         import datetime
-        # Create a list of years and shuffle it for randomness
-        import random
-        current_year = datetime.datetime.now().year
-        years = list(range(2002, current_year + 1))
-        random.shuffle(years)
+        now = datetime.datetime.now()
+        current_year = now.year
         
-        discovery_pool = []
+        sort_options = [
+            'popularity.desc',
+            'vote_average.desc',
+            'primary_release_date.desc',
+            'vote_count.desc',
+            'revenue.desc',
+            'popularity.asc',
+            'vote_average.asc',
+        ]
         
-        for year in years:
-            # Randomize sorting for this year
-            sort_options = ['popularity.desc', 'vote_average.desc', 'revenue.desc', 'primary_release_date.desc']
-            selected_sort = random.choice(sort_options)
-            
-            # Fetch pages for each year
-            pages_to_fetch = min(40, self.max_pages) # Reduced per year to increase "spread"
-            for page in range(1, pages_to_fetch + 1):
-                discovery_pool.append({
-                    'year': year,
-                    'page': page,
-                    'sort': selected_sort
-                })
-
-        # Shuffle the entire pool for total randomness
-        random.shuffle(discovery_pool)
-        
-        self.logger.info(f'🎲 Hyper-Discovery Mode: Interleaving {len(discovery_pool)} movie requests across all years')
-        
-        for task in discovery_pool:
-            if self.count >= self.limit:
-                break
+        # 1. High-Volume: Monthly (2026 down to 2010)
+        for year in range(2025 + 1, 2009, -1):
+            for month in range(12, 0, -1):
+                startDate = f"{year}-{month:02d}-01"
+                import calendar
+                try:
+                    last_day = calendar.monthrange(year, month)[1]
+                except:
+                    last_day = 30
+                endDate = f"{year}-{month:02d}-{last_day}"
                 
-            url = (
-                f'https://api.themoviedb.org/3/discover/movie?'
-                f'api_key={self.api_key}&'
-                f'primary_release_year={task["year"]}&'
-                f'include_adult=true&'
-                f'page={task["page"]}&'
-                f'sort_by={task["sort"]}'
-            )
-            yield scrapy.Request(
-                url, 
-                callback=self.parse_popular_movies,
-                meta={'page': task['page'], 'year': task['year']}
-            )
+                for sort_method in sort_options:
+                    # ONLY yield page 1
+                    url = (
+                        f'https://api.themoviedb.org/3/discover/movie?'
+                        f'api_key={self.api_key}&'
+                        f'primary_release_date.gte={startDate}&'
+                        f'primary_release_date.lte={endDate}&'
+                        f'include_adult=true&'
+                        f'page=1&'
+                        f'sort_by={sort_method}'
+                    )
+                    yield scrapy.Request(
+                        url, 
+                        callback=self.parse_popular_movies,
+                        meta={
+                            'page': 1, 
+                            'period': f'{year}-{month:02d}', 
+                            'sort': sort_method,
+                            'is_monthly': True,
+                            'year': year,
+                            'month': month
+                        },
+                        priority=1 # Lowest priority: Discovery
+                    )
+
+        # 2. Moderate-Volume: Yearly (2009 down to 1990)
+        for year in range(2009, 1989, -1):
+            for sort_method in sort_options:
+                url = (
+                    f'https://api.themoviedb.org/3/discover/movie?'
+                    f'api_key={self.api_key}&'
+                    f'primary_release_year={year}&'
+                    f'include_adult=true&'
+                    f'page=1&'
+                    f'sort_by={sort_method}'
+                )
+                yield scrapy.Request(
+                    url, 
+                    callback=self.parse_popular_movies,
+                    meta={
+                        'page': 1, 
+                        'period': str(year), 
+                        'sort': sort_method,
+                        'is_monthly': False,
+                        'year': year
+                    },
+                    priority=1
+                )
     
     def parse_popular_movies(self, response):
-        """Parse discovered movies list for a specific year"""
-        page = response.meta.get('page')
-        year = response.meta.get('year')
+        """Parse discovered movies list with incremental paging"""
+        page = response.meta.get('page', 1)
+        period = response.meta.get('period')
+        sort = response.meta.get('sort', 'unknown')
+        
         try:
             data = json.loads(response.text)
             movies = data.get('results', [])
+            total_pages = data.get('total_pages', 1)
             
             if not movies:
-                return # No more movies for this year
+                return # No more movies for this period
 
-            self.logger.info(f'📅 {year} | Page {page}: Found {len(movies)} items')
+            self.logger.info(f'📅 Movie {period} | Page {page}/{min(500, total_pages)} ({sort}): Found {len(movies)} items')
             
             for movie in movies:
                 if self.count >= self.limit: return
                 
                 movie_id = movie.get('id')
                 if not movie_id: continue
+
+                # EARLY SKIP
+                if movie_id in getattr(self, 'existing_tmdb_ids', set()):
+                    self.stats['skipped_existing'] += 1
+                    continue
                 
                 detail_url = f'https://api.themoviedb.org/3/movie/{movie_id}?api_key={self.api_key}&append_to_response=external_ids,credits,keywords'
-                yield scrapy.Request(detail_url, callback=self.parse_movie_detail, meta={'tmdb_id': movie_id})
+                yield scrapy.Request(
+                    detail_url, 
+                    callback=self.parse_movie_detail, 
+                    meta={'tmdb_id': movie_id},
+                    priority=5 # Higher priority than discovery
+                )
+
+            # INCREMENTAL PAGING: If there are more results, yield next page
+            max_p = 500 if 'popularity' in sort else 50
+            if page < total_pages and page < max_p:
+                next_page = page + 1
+                
+                # Reconstruct URL
+                if response.meta.get('is_monthly'):
+                    year = response.meta['year']
+                    month = response.meta['month']
+                    import calendar
+                    try: last_day = calendar.monthrange(year, month)[1]
+                    except: last_day = 30
+                    url = (
+                        f'https://api.themoviedb.org/3/discover/movie?'
+                        f'api_key={self.api_key}&'
+                        f'primary_release_date.gte={year}-{month:02d}-01&'
+                        f'primary_release_date.lte={year}-{month:02d}-{last_day}&'
+                        f'include_adult=true&'
+                        f'page={next_page}&'
+                        f'sort_by={sort}'
+                    )
+                else:
+                    year = response.meta['year']
+                    url = (
+                        f'https://api.themoviedb.org/3/discover/movie?'
+                        f'api_key={self.api_key}&'
+                        f'primary_release_year={year}&'
+                        f'include_adult=true&'
+                        f'page={next_page}&'
+                        f'sort_by={sort}'
+                    )
+                
+                yield scrapy.Request(
+                    url, 
+                    callback=self.parse_popular_movies,
+                    meta=response.meta | {'page': next_page},
+                    priority=1 # Keep discovery priority low
+                )
         except Exception as e:
-            self.logger.error(f'❌ Error parsing movies for {year} Page {page}: {e}')
+            self.logger.error(f'❌ Error parsing movies for {period} Page {page}: {e}')
 
     def parse_movie_detail(self, response):
         """Parse individual movie details with extended metadata"""
@@ -161,7 +243,15 @@ class TmdbVidsrcSpiderV2(scrapy.Spider):
             imdb_id = data.get('external_ids', {}).get('imdb_id')
             
             if not imdb_id:
+                self.stats['skipped_no_imdb'] += 1
                 return
+
+            # IMDB ID SKIP: Check if already in database (handles items with no TMDB ID mapped)
+            if imdb_id in self.existing_imdb_ids:
+                self.stats['skipped_existing'] += 1
+                return
+            
+            self.stats['attempted'] += 1
 
             # Determine Status
             tmdb_status = data.get('status', 'Unknown')
@@ -222,7 +312,8 @@ class TmdbVidsrcSpiderV2(scrapy.Spider):
                 'original_language': data.get('original_language'),
                 'budget': data.get('budget'),
                 'revenue': data.get('revenue'),
-                'keywords': keywords
+                'keywords': keywords,
+                'runtime': data.get('runtime')
             }
 
             # Instead of yielding immediately, we validate the link first

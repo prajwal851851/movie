@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useParams, useNavigate } from 'react-router-dom';
 import Hls from 'hls.js';
 import { apiService } from '../services/api.service';
 import { useApp } from '../context/AppContext';
+import { useAuth } from '../context/AuthContext';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { MovieCarousel } from '../components/MovieCarousel';
 import { ReviewSection } from '../components/ReviewSection';
@@ -11,6 +13,7 @@ import type { Movie, StreamingLink } from '../types';
 export const Watch: React.FC = () => {
     const { imdbId } = useParams<{ imdbId: string }>();
     const navigate = useNavigate();
+    const { user } = useAuth();
     const iframeRef = useRef<HTMLIFrameElement>(null);
     const videoRef = useRef<HTMLVideoElement>(null);
     const reviewSectionRef = useRef<HTMLDivElement>(null);
@@ -31,6 +34,13 @@ export const Watch: React.FC = () => {
 
     // AdBlock Modal State
     const [showAdBlockModal, setShowAdBlockModal] = useState(true);
+    const [, setEstimatedTime] = useState(0);
+    const estimatedTimeRef = useRef(0);
+
+    // Lik/Dislike State
+    const [userInteraction, setUserInteraction] = useState<'like' | 'dislike' | null>(null);
+    const [likesCount, setLikesCount] = useState(0);
+    const [dislikesCount, setDislikesCount] = useState(0);
 
     const { addToList, isInList, isFavorite, setProgress, getWatchItem } = useApp();
     const saveTimeoutRef = useRef<any>(null);
@@ -59,6 +69,18 @@ export const Watch: React.FC = () => {
         }
     }, [showAdBlockModal, selectedLink]);
 
+    // Lock body scroll when modal is active to prevent background scrolling
+    useEffect(() => {
+        if (showAdBlockModal) {
+            document.body.style.overflow = 'hidden';
+        } else {
+            document.body.style.overflow = 'unset';
+        }
+        return () => {
+            document.body.style.overflow = 'unset';
+        };
+    }, [showAdBlockModal]);
+
     const loadMovie = async () => {
         try {
             setLoading(true);
@@ -66,15 +88,31 @@ export const Watch: React.FC = () => {
             setRelatedMovies([]); // Clear previous recommendations
             const data = await apiService.getStreamingLinks(imdbId!);
             setMovie(data);
+            setLikesCount(data.likes_count || 0);
+            setDislikesCount(data.dislikes_count || 0);
             setMatchPercentage(Math.floor(Math.random() * (95 - 70 + 1)) + 70);
+
+            // Fetch user specific status (watchlist, favorite, interaction)
+            if (imdbId) {
+                apiService.getUserStatus(imdbId).then(status => {
+                    setUserInteraction(status.interaction_type || null);
+                }).catch(err => console.error("Error fetching user status:", err));
+            }
 
             // Check for previous progress
             const history = getWatchItem(imdbId!);
             if (history) {
+                if (history.currentTime) {
+                    setEstimatedTime(history.currentTime);
+                    estimatedTimeRef.current = history.currentTime;
+                }
                 if (data.content_type === 'series') {
                     if (history.season) setSelectedSeason(history.season);
                     if (history.episode) setSelectedEpisode(history.episode);
                 }
+            } else {
+                setEstimatedTime(0);
+                estimatedTimeRef.current = 0;
             }
 
             // Select first active link
@@ -113,7 +151,7 @@ export const Watch: React.FC = () => {
                         content_type: contentType,
                         genre: g,
                         limit: 12,
-                        ordering: 'random'
+                        ordering: '-year'
                     })
                 );
 
@@ -197,12 +235,33 @@ export const Watch: React.FC = () => {
         selectedLink.stream_url.toLowerCase().endsWith('.webm')
     );
 
+    // Shadow timer for iframes
+    useEffect(() => {
+        if (isHlsOrDirect || showAdBlockModal || !movie) return;
+
+        const interval = setInterval(() => {
+            if (document.visibilityState === 'visible') {
+                setEstimatedTime(prev => {
+                    const next = prev + 1;
+                    estimatedTimeRef.current = next;
+                    return next;
+                });
+            }
+        }, 1000);
+
+        return () => clearInterval(interval);
+    }, [isHlsOrDirect, showAdBlockModal, movie, selectedSeason, selectedEpisode]);
+
     const handleProgressUpdate = () => {
         if (!movie) return;
 
         const existingHistory = getWatchItem(movie.imdb_id);
         let progress = existingHistory?.progress || 0;
         let currentTime = existingHistory?.currentTime || 0;
+
+        // Metadata runtime in minutes
+        const runtimeMinutes = (movie.metadata as any)?.runtime || 0;
+        const runtimeSeconds = runtimeMinutes * 60;
 
         // Only update from videoRef if it has valid duration and has actually started or moved
         if (videoRef.current && videoRef.current.duration > 0) {
@@ -214,6 +273,11 @@ export const Watch: React.FC = () => {
                 currentTime = v.currentTime;
                 progress = (currentTime / v.duration) * 100;
             }
+        }
+        // Case 2: Iframe (Estimated)
+        else if (!isHlsOrDirect && runtimeSeconds > 0) {
+            currentTime = estimatedTimeRef.current;
+            progress = Math.min((currentTime / runtimeSeconds) * 100, 100);
         }
 
         setProgress(
@@ -270,8 +334,8 @@ export const Watch: React.FC = () => {
             video.addEventListener('loadedmetadata', handleLoadedMetadata);
         } else {
             // If it's an iframe (VidSrc etc), we can't track time, 
-            // so we just save the fact that it's open every 30 seconds
-            timeUpdateInterval = setInterval(handleProgressUpdate, 30000);
+            // so we just save the fact that it's open every 10 seconds
+            timeUpdateInterval = setInterval(handleProgressUpdate, 10000);
             // And save immediately on load
             handleProgressUpdate();
         }
@@ -383,8 +447,61 @@ export const Watch: React.FC = () => {
         // useEffect will pick up the change and mount the video
     };
 
+    const handleInteraction = async (type: 'like' | 'dislike') => {
+        if (!movie) return;
+        try {
+            const res = await apiService.toggleInteraction(movie.imdb_id, type);
+
+            // Optimistic update or just refresh counts?
+            // Let's do a smart update based on the response
+            if (res.status === 'added') {
+                if (type === 'like') {
+                    setLikesCount(prev => prev + 1);
+                    setUserInteraction('like');
+                } else {
+                    setDislikesCount(prev => prev + 1);
+                    setUserInteraction('dislike');
+                }
+            } else if (res.status === 'removed') {
+                if (type === 'like') {
+                    setLikesCount(prev => prev - 1);
+                } else {
+                    setDislikesCount(prev => prev - 1);
+                }
+                setUserInteraction(null);
+            } else if (res.status === 'switched') {
+                if (type === 'like') {
+                    setLikesCount(prev => prev + 1);
+                    setDislikesCount(prev => prev - 1);
+                    setUserInteraction('like');
+                } else {
+                    setLikesCount(prev => prev - 1);
+                    setDislikesCount(prev => prev + 1);
+                    setUserInteraction('dislike');
+                }
+            }
+        } catch (err) {
+            console.error("Error toggling interaction:", err);
+        }
+    };
+
     const scrollToReviews = () => {
         reviewSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
+    };
+
+    const handleCreateWatchParty = async () => {
+        if (!user) {
+            navigate('/login');
+            return;
+        }
+        if (!movie) return;
+        try {
+            const res = await apiService.createRoom(movie.imdb_id);
+            navigate(`/watch-party/${res.code}`);
+        } catch (err) {
+            console.error("Error creating watch party:", err);
+            alert("Failed to create watch party. Please try again.");
+        }
     };
 
     if (loading) return <div className="min-h-screen bg-black flex items-center justify-center"><LoadingSpinner size="lg" /></div>;
@@ -396,7 +513,7 @@ export const Watch: React.FC = () => {
     return (
         <div className="min-h-screen bg-dark-900 text-white font-sans flex flex-col">
             {/* Back Button */}
-            <div className="fixed top-4 left-4 z-50">
+            <div className="fixed top-28 md:top-4 left-4 z-50 transition-all">
                 <button
                     onClick={() => navigate(-1)}
                     className="flex items-center gap-2 bg-dark-800/90 text-white px-4 py-2 rounded-full hover:bg-dark-700 transition-colors shadow-lg border border-white/10"
@@ -409,93 +526,98 @@ export const Watch: React.FC = () => {
             </div>
 
             {/* Container for Centered Player */}
-            <div className="flex-1 flex flex-col items-center justify-center pt-20 pb-8 px-4 bg-gradient-to-b from-dark-900 to-black">
+            <div className="flex-1 flex flex-col items-center justify-center pt-48 md:pt-20 pb-8 px-4 bg-gradient-to-b from-dark-900 to-black">
 
                 {/* Player Box - Reduced Width */}
                 <div className="relative w-full max-w-4xl aspect-video bg-black rounded-2xl overflow-hidden shadow-[0_0_50px_rgba(0,0,0,0.5)] ring-1 ring-white/10 group">
 
-                    {/* Cool Ad Block Modal */}
-                    {showAdBlockModal && (
-                        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 backdrop-blur-md p-4 sm:p-6 animate-fade-in text-center overflow-y-auto">
-                            <div className="bg-gradient-to-br from-gray-900 to-black border border-white/10 p-6 sm:p-10 max-w-lg w-full shadow-2xl rounded-3xl relative animate-fade-in transform transition-all scale-100 hover:scale-[1.01] duration-300 my-auto">
+                    {/* Cool Ad Block Modal - Moved to Portal to fix centering and scroll issues */}
+                    {showAdBlockModal && createPortal(
+                        <div className="fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-black/95 backdrop-blur-xl p-4 sm:p-8 animate-fade-in overflow-y-auto overflow-x-hidden">
+                            {/* Modal Overlay / Backdrop click fallback area */}
+                            <div className="min-h-full w-full flex items-center justify-center py-8">
+                                <div className="bg-gradient-to-br from-gray-900 to-black border border-white/10 p-6 sm:p-12 max-w-xl w-full shadow-[0_0_100px_rgba(0,0,0,0.8)] rounded-3xl relative animate-fade-in transform transition-all scale-100 ring-1 ring-white/5">
 
-                                {/* Close Button for Mobile/General */}
-                                <button
-                                    onClick={handleModalDismiss}
-                                    className="absolute top-4 right-4 text-white/40 hover:text-white p-3 z-20 transition-all hover:scale-110 active:scale-90 bg-white/5 hover:bg-white/10 rounded-full"
-                                    aria-label="Close"
-                                >
-                                    <svg className="w-6 h-6 sm:w-8 sm:h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />
-                                    </svg>
-                                </button>
-
-                                {/* Decorative Glow */}
-                                <div className="absolute top-0 left-1/2 -translate-x-1/2 w-32 h-1 bg-primary blur-lg opacity-70"></div>
-
-                                {/* Icon */}
-                                <div className="mx-auto w-16 h-16 bg-primary/20 rounded-full flex items-center justify-center mb-6">
-                                    <svg className="w-8 h-8 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                                    </svg>
-                                </div>
-
-                                <h3 className="text-2xl sm:text-3xl font-bold text-white mb-3">Enhance Your Experience</h3>
-                                <p className="text-gray-400 mb-6 sm:mb-8 leading-relaxed text-xs sm:text-sm">
-                                    We want you to have the best possible movie night. <br className="hidden sm:block" />
-                                    For a smoother, safer, and ad-free experience, we recommend switching to a secure browser.
-                                </p>
-
-                                <div className="space-y-4">
-                                    <a href="https://brave.com/download/" target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-3 w-full px-4 sm:px-6 py-3 sm:py-4 bg-gradient-to-r from-[#FF5500] to-[#FF3300] hover:from-[#FF6600] hover:to-[#FF4400] text-white font-bold rounded-xl transition-all shadow-lg shadow-orange-500/20 group-hover:shadow-orange-500/30 text-sm sm:text-base">
-                                        <img src="https://brave.com/static-assets/images/brave-logo-sans-text.svg" alt="Brave" className="w-5 h-5 sm:w-6 sm:h-6 invert" />
-                                        <span>Download Brave Browser</span>
-                                    </a>
-
-                                    <div className="grid grid-cols-2 gap-3">
-                                        <button
-                                            onClick={(e) => {
-                                                navigator.clipboard.writeText(window.location.href);
-                                                const btn = e.currentTarget;
-                                                const originalContent = btn.innerHTML;
-
-                                                // Change button state
-                                                btn.innerHTML = `
-                                                    <div class="flex items-center gap-2 text-green-400">
-                                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-                                                        <span>Copied!</span>
-                                                    </div>
-                                                `;
-                                                btn.classList.add('bg-green-500/10', 'border-green-500/50');
-                                                btn.classList.remove('bg-white/5', 'hover:bg-white/10');
-
-                                                setTimeout(() => {
-                                                    btn.innerHTML = originalContent;
-                                                    btn.classList.remove('bg-green-500/10', 'border-green-500/50');
-                                                    btn.classList.add('bg-white/5', 'hover:bg-white/10');
-                                                }, 2000);
-                                            }}
-                                            className="flex items-center justify-center gap-2 px-4 py-3 bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 font-semibold rounded-lg transition-all"
-                                        >
-                                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
-                                            <span>Copy Link</span>
-                                        </button>
-
-                                        <a href="https://ublockorigin.com/" target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 px-4 py-3 bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 font-semibold rounded-lg transition-all">
-                                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
-                                            <span>Ad Blocker</span>
-                                        </a>
-                                    </div>
-
+                                    {/* Close Button */}
                                     <button
                                         onClick={handleModalDismiss}
-                                        className="w-full py-3 mt-4 text-gray-500 hover:text-white text-sm font-medium transition-colors"
+                                        className="absolute top-4 right-4 text-white/40 hover:text-white p-3 z-20 transition-all hover:scale-110 active:scale-95 bg-white/5 hover:bg-white/10 rounded-full"
+                                        aria-label="Close"
                                     >
-                                        No thanks, I'll watch with ads
+                                        <svg className="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />
+                                        </svg>
                                     </button>
+
+                                    {/* Decorative Top Line */}
+                                    <div className="absolute top-0 left-1/2 -translate-x-1/2 w-48 h-1 bg-primary blur-md opacity-40"></div>
+
+                                    {/* Icon Wrapper */}
+                                    <div className="mx-auto w-20 h-20 bg-primary/10 rounded-2xl rotate-3 flex items-center justify-center mb-8 border border-primary/20 shadow-lg shadow-primary/5">
+                                        <svg className="w-10 h-10 text-primary -rotate-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                                        </svg>
+                                    </div>
+
+                                    <div className="text-center">
+                                        <h3 className="text-3xl sm:text-4xl font-black text-white mb-4 tracking-tight">Enhance Your Experience</h3>
+                                        <p className="text-gray-400 mb-8 leading-relaxed text-sm sm:text-base max-w-md mx-auto">
+                                            Enjoy a smoother, safer, and completely <span className="text-primary font-bold">ad-free</span> movie night. We recommend using a secure browser or extension.
+                                        </p>
+
+                                        <div className="space-y-4">
+                                            <a
+                                                href="https://brave.com/download/"
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="flex items-center justify-center gap-3 w-full px-8 py-4 bg-gradient-to-r from-[#FF5500] to-[#E50914] hover:from-[#FF6600] hover:to-[#FF3300] text-white font-black rounded-2xl transition-all shadow-xl shadow-red-500/10 hover:shadow-red-500/20 active:scale-[0.98] text-base"
+                                            >
+                                                <img src="https://brave.com/static-assets/images/brave-logo-sans-text.svg" alt="Brave" className="w-6 h-6 invert" />
+                                                <span>Switch to Brave Browser</span>
+                                            </a>
+
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                <button
+                                                    onClick={(e) => {
+                                                        navigator.clipboard.writeText(window.location.href);
+                                                        const btn = e.currentTarget;
+                                                        const originalContent = btn.innerHTML;
+                                                        btn.innerHTML = `<div class="flex items-center gap-2 text-green-400 font-bold"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg><span>Copied!</span></div>`;
+                                                        btn.classList.add('bg-green-500/10', 'border-green-500/40');
+                                                        setTimeout(() => {
+                                                            btn.innerHTML = originalContent;
+                                                            btn.classList.remove('bg-green-500/10', 'border-green-500/40');
+                                                        }, 2000);
+                                                    }}
+                                                    className="flex items-center justify-center gap-2 px-6 py-4 bg-white/5 hover:bg-white/10 border border-white/5 text-gray-300 font-bold rounded-xl transition-all active:scale-[0.98]"
+                                                >
+                                                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+                                                    <span>Copy Link</span>
+                                                </button>
+
+                                                <a
+                                                    href="https://ublockorigin.com/"
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="flex items-center justify-center gap-2 px-6 py-4 bg-white/5 hover:bg-white/10 border border-white/5 text-gray-300 font-bold rounded-xl transition-all active:scale-[0.98]"
+                                                >
+                                                    <svg className="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+                                                    <span>uBlock Origin</span>
+                                                </a>
+                                            </div>
+
+                                            <button
+                                                onClick={handleModalDismiss}
+                                                className="w-full py-4 mt-2 text-gray-500 hover:text-white text-sm font-bold uppercase tracking-widest transition-colors hover:bg-white/5 rounded-xl block"
+                                            >
+                                                I'll continue with ads
+                                            </button>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
-                        </div>
+                        </div>,
+                        document.body
                     )}
 
                     {/* Video Container */}
@@ -596,6 +718,45 @@ export const Watch: React.FC = () => {
                                         </svg>
                                     </div>
                                     <span className="text-xs font-bold uppercase tracking-wider">Rate</span>
+                                </button>
+
+                                {/* Like Button */}
+                                <button
+                                    onClick={() => handleInteraction('like')}
+                                    className="flex flex-col items-center gap-1 group text-gray-400 hover:text-white transition-all active:scale-90"
+                                >
+                                    <div className={`w-8 h-8 flex items-center justify-center border-2 rounded-full transition-all group-hover:scale-110 ${userInteraction === 'like' ? 'border-primary text-primary bg-primary/10' : 'border-gray-500 group-hover:border-white'}`}>
+                                        <svg className="w-4 h-4" viewBox="0 0 24 24" fill={userInteraction === 'like' ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2">
+                                            <path d="M14 9V5a3 3 0 00-3-3l-4 9v11h11.28a2 2 0 002-1.7l1.38-9a2 2 0 00-2-2.3zM7 22H4a2 2 0 01-2-2v-7a2 2 0 012-2h3" />
+                                        </svg>
+                                    </div>
+                                    <span className="text-[10px] font-bold uppercase tracking-wider">{likesCount} Liked</span>
+                                </button>
+
+                                {/* Dislike Button */}
+                                <button
+                                    onClick={() => handleInteraction('dislike')}
+                                    className="flex flex-col items-center gap-1 group text-gray-400 hover:text-white transition-all active:scale-90"
+                                >
+                                    <div className={`w-8 h-8 flex items-center justify-center border-2 rounded-full transition-all group-hover:scale-110 ${userInteraction === 'dislike' ? 'border-primary text-primary bg-primary/10' : 'border-gray-500 group-hover:border-white'}`}>
+                                        <svg className="w-4 h-4" viewBox="0 0 24 24" fill={userInteraction === 'dislike' ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2">
+                                            <path d="M10 15v4a3 3 0 003 3l4-9V2H5.72a2 2 0 00-2 1.7l-1.38 9a2 2 0 002 2.3zm7-13h3a2 2 0 012 2v7a2 2 0 01-2 2h-3" />
+                                        </svg>
+                                    </div>
+                                    <span className="text-[10px] font-bold uppercase tracking-wider">{dislikesCount} Disliked</span>
+                                </button>
+
+                                {/* Watch Party Button */}
+                                <button
+                                    onClick={handleCreateWatchParty}
+                                    className="flex flex-col items-center gap-1 group text-gray-400 hover:text-primary transition-all active:scale-95 ml-auto"
+                                >
+                                    <div className="w-12 h-12 flex items-center justify-center bg-primary/10 border-2 border-primary/30 rounded-2xl group-hover:border-primary group-hover:bg-primary/20 transition-all shadow-[0_0_15px_rgba(229,9,20,0.1)] group-hover:shadow-[0_0_20px_rgba(229,9,20,0.3)]">
+                                        <svg className="w-6 h-6 text-primary group-hover:scale-110 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                                        </svg>
+                                    </div>
+                                    <span className="text-[10px] font-black uppercase tracking-widest text-primary drop-shadow-sm">Watch Together</span>
                                 </button>
                             </div>
 
