@@ -25,7 +25,9 @@ media/
 staticfiles/
 
 # Dumps & Scripts
-*.json
+db_backup.json
+api_response.json
+failed_items.json
 *.dump
 export_data.py
 load_data_prod*.py
