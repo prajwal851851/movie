@@ -554,10 +554,7 @@ class MovieWatchView(APIView):
         
         # Domains that MUST use proxy due to X-Frame-Options or other restrictions
         # Synced with StreamingLinkSerializer list
-        PROXY_DOMAINS = [
-            'luluvdo.com', 'dood', 'mixdrop', 'upstream', 
-            'myvidplay.com', 'vidsrc.me', 'vidsrc.xyz'
-        ]
+        PROXY_DOMAINS = []
         
         print(f"\n{'='*60}")
         print(f"Processing movie: {movie.title}")
