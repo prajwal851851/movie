@@ -18,4 +18,5 @@ channels
 whitenoise
 django-cors-headers
 djangorestframework-simplejwt
-google-generativeairesend==2.1.0
+google-generativeai
+resend==2.1.0
