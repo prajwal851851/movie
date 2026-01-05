@@ -97,12 +97,15 @@ class ChatBotView(APIView):
                 User's Question: {user_message}
                 """
             
-            # Configure Gemini
-            genai.configure(api_key=settings.GOOGLE_AI_API_KEY)
-            model = genai.GenerativeModel('gemini-flash-latest')
+            # Configure Gemini (Contemporary google-genai library)
+            from google import genai
+            client = genai.Client(api_key=settings.GOOGLE_AI_API_KEY)
             
             # Generate Response
-            response = model.generate_content(system_prompt)
+            response = client.models.generate_content(
+                model='gemini-2.0-flash-exp',
+                contents=system_prompt
+            )
             
             return Response({
                 "reply": response.text,
