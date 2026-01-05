@@ -15,8 +15,19 @@ from .models import CustomUser
 import threading
 
 def send_async_mail(*args, **kwargs):
-    kwargs['fail_silently'] = True
-    threading.Thread(target=send_mail, args=args, kwargs=kwargs).start()
+    def send_with_logging():
+        try:
+            print(f"📧 Starting async email sending to: {args[3] if len(args) > 3 else 'unknown'}")
+            # Ensure fail_silently is False in the background thread so we catch errors
+            kwargs['fail_silently'] = False
+            result = send_mail(*args, **kwargs)
+            print(f"✅ Async email sent successfully! Result: {result}")
+        except Exception as e:
+            print(f"❌ CRITICAL ERROR in async email sending: {str(e)}")
+            import traceback
+            traceback.print_exc()
+
+    threading.Thread(target=send_with_logging).start()
 
 class RegisterView(APIView):
     permission_classes = [AllowAny]
