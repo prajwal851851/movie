@@ -195,8 +195,8 @@ SIMPLE_JWT = {
 }
 
 # Email Backend Settings
-# For production (Gmail)
-EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+# For production (Gmail) - Force IPv4 to resolve Render network issues
+EMAIL_BACKEND = 'movie_scrape.email_backend.IPv4EmailBackend'
 EMAIL_HOST = 'smtp.gmail.com'
 EMAIL_PORT = 587
 EMAIL_USE_TLS = True
