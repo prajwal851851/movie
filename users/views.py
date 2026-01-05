@@ -17,13 +17,13 @@ import threading
 def send_async_mail(*args, **kwargs):
     def send_with_logging():
         try:
-            print(f"📧 Starting async email sending to: {args[3] if len(args) > 3 else 'unknown'}")
+            print(f"📧 Starting async email sending to: {args[3] if len(args) > 3 else 'unknown'}", flush=True)
             # Ensure fail_silently is False in the background thread so we catch errors
             kwargs['fail_silently'] = False
             result = send_mail(*args, **kwargs)
-            print(f"✅ Async email sent successfully! Result: {result}")
+            print(f"✅ Async email sent successfully! Result: {result}", flush=True)
         except Exception as e:
-            print(f"❌ CRITICAL ERROR in async email sending: {str(e)}")
+            print(f"❌ CRITICAL ERROR in async email sending: {str(e)}", flush=True)
             import traceback
             traceback.print_exc()
 
