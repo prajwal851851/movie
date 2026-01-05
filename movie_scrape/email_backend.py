@@ -7,8 +7,26 @@ class ForcedIPv4SMTP(smtplib.SMTP):
     SMTP subclass that forces AF_INET (IPv4)
     """
     def _get_socket(self, host, port, timeout):
-        # Force IPv4 (socket.AF_INET)
-        return socket.create_connection((host, port), timeout, self.source_address, gaisocktype=socket.SOCK_STREAM)
+        # Correctly force IPv4 (socket.AF_INET)
+        # socket.create_connection doesn't take gaisocktype, so we do it manually or via getaddrinfo
+        err = None
+        for res in socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM):
+            af, socktype, proto, canonname, sa = res
+            sock = None
+            try:
+                sock = socket.socket(af, socktype, proto)
+                if timeout is not None:
+                    sock.settimeout(timeout)
+                sock.connect(sa)
+                return sock
+            except OSError as _:
+                err = _
+                if sock is not None:
+                    sock.close()
+        if err is not None:
+            raise err
+        else:
+            raise OSError("getaddrinfo returns an empty list")
 
 class IPv4EmailBackend(EmailBackend):
     """
