@@ -41,21 +41,16 @@ class IPv4EmailBackend(EmailBackend):
         if self.connection:
             return False
         try:
-            # Dynamically select the forced-IPv4 class based on SSL setting
-            if self.use_ssl:
-                self.connection_class = ForcedIPv4SMTP_SSL
-            else:
-                self.connection_class = ForcedIPv4SMTP
+            # Manually select and instantiate the connection class
+            # We don't assign to self.connection_class because it's a @property in some Django versions
+            connection_class = ForcedIPv4SMTP_SSL if self.use_ssl else ForcedIPv4SMTP
             
-            # Initialize connection with a reasonable timeout
             connection_params = {'timeout': self.timeout} if self.timeout else {}
-            self.connection = self.connection_class(self.host, self.port, **connection_params)
+            self.connection = connection_class(self.host, self.port, **connection_params)
             
-            # Handle STARTTLS for port 587
             if not self.use_ssl and self.use_tls:
                 self.connection.starttls()
             
-            # Login
             if self.username and self.password:
                 self.connection.login(self.username, self.password)
             return True
