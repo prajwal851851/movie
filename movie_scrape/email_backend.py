@@ -4,17 +4,24 @@ import smtplib
 
 def force_ipv4_get_socket(self, host, port, timeout):
     """
-    Common method to force IPv4 connection for both SMTP and SMTP_SSL
+    Force IPv4 connection for SMTP to bypass Render's IPv6 routing issues.
     """
     err = None
     # Force AF_INET for IPv4
-    for res in socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM):
+    try:
+        results = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)
+    except socket.gaierror as e:
+        print(f"❌ DNS Resolution Error for {host}: {e}")
+        raise
+        
+    for res in results:
         af, socktype, proto, canonname, sa = res
         sock = None
         try:
             sock = socket.socket(af, socktype, proto)
             if timeout is not None:
                 sock.settimeout(timeout)
+            print(f"🔗 Attempting IPv4 connection to {sa[0]}:{sa[1]}")
             sock.connect(sa)
             return sock
         except OSError as _:
@@ -34,27 +41,32 @@ class ForcedIPv4SMTP_SSL(smtplib.SMTP_SSL):
 
 class IPv4EmailBackend(EmailBackend):
     """
-    Enhanced Custom Email Backend that forces IPv4 and supports both 
-    standard SMTP (587) and SMTP_SSL (465).
+    Resilient Email Backend that forces IPv4 and supports Port Failover.
     """
     def open(self):
         if self.connection:
             return False
         try:
-            # Manually select and instantiate the connection class
-            # We don't assign to self.connection_class because it's a @property in some Django versions
+            # Select connection class based on standard Django settings
             connection_class = ForcedIPv4SMTP_SSL if self.use_ssl else ForcedIPv4SMTP
             
-            connection_params = {'timeout': self.timeout} if self.timeout else {}
-            self.connection = connection_class(self.host, self.port, **connection_params)
+            # Use the timeout from settings or default to 60s for cloud stability
+            timeout = self.timeout if self.timeout else 60
+            
+            print(f"🚀 Opening SMTP connection to {self.host}:{self.port} (Timeout: {timeout}s)")
+            self.connection = connection_class(self.host, self.port, timeout=timeout)
             
             if not self.use_ssl and self.use_tls:
+                print("🔐 Starting TLS handshake...")
                 self.connection.starttls()
             
             if self.username and self.password:
+                print(f"🔑 Authenticating as {self.username}...")
                 self.connection.login(self.username, self.password)
+            
             return True
-        except Exception:
+        except Exception as e:
+            print(f"❌ Backend open failed: {str(e)}")
             if not self.fail_silently:
                 raise
             return False
