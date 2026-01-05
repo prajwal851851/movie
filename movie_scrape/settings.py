@@ -105,8 +105,10 @@ TEMPLATES = [
 STATIC_URL = '/static/'
 STATICFILES_DIRS = [
     BASE_DIR / 'static',
-    BASE_DIR / 'frontend' / 'dist',  # React build output
 ]
+# Only add frontend/dist if it exists (prevents Render build warnings)
+if (BASE_DIR / 'frontend' / 'dist').exists():
+    STATICFILES_DIRS.append(BASE_DIR / 'frontend' / 'dist')
 
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media' 
