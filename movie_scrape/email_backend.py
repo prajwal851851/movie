@@ -1,86 +1,49 @@
-import socket
-from django.core.mail.backends.smtp import EmailBackend
-import smtplib
-import ssl
+import resend
+from django.core.mail.backends.base import BaseEmailBackend
+from django.conf import settings
+import logging
 
-def force_ipv4_get_socket(self, host, port, timeout):
-    """
-    Force IPv4 connection for SMTP to bypass Render's IPv6 routing issues.
-    """
-    err = None
-    try:
-        # Explicitly search for IPv4 addresses only
-        results = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)
-    except socket.gaierror as e:
-        print(f"❌ DNS Resolution Error for {host}: {e}", flush=True)
-        raise
-        
-    for res in results:
-        af, socktype, proto, canonname, sa = res
-        sock = None
-        try:
-            print(f"🔗 Attempting IPv4 connection to {sa[0]}:{sa[1]} (Timeout: {timeout}s)", flush=True)
-            sock = socket.socket(af, socktype, proto)
-            if timeout is not None:
-                sock.settimeout(timeout)
-            sock.connect(sa)
-            print(f"✅ Low-level TCP connection established to {sa[0]}", flush=True)
-            return sock
-        except OSError as _:
-            err = _
-            print(f"⚠️ Connection attempt to {sa[0]} failed: {str(_)}", flush=True)
-            if sock is not None:
-                sock.close()
-    if err is not None:
-        raise err
-    else:
-        raise OSError("getaddrinfo returned no results for IPv4")
+logger = logging.getLogger(__name__)
 
-class ForcedIPv4SMTP(smtplib.SMTP):
-    _get_socket = force_ipv4_get_socket
-
-class ForcedIPv4SMTP_SSL(smtplib.SMTP_SSL):
-    _get_socket = force_ipv4_get_socket
-
-class IPv4EmailBackend(EmailBackend):
+class ResendEmailBackend(BaseEmailBackend):
     """
-    The "Omega" Custom Email Backend:
-    - Forces IPv4
-    - Supports SSL (465) and TLS (587)
-    - High-resilience timeouts (120s)
-    - Detailed step-by-step logging
+    Custom Email Backend that sending emails via Resend's HTTP API.
+    This bypasses Render's SMTP port blocks.
     """
-    def open(self):
-        if self.connection:
-            return False
-        try:
-            connection_class = ForcedIPv4SMTP_SSL if self.use_ssl else ForcedIPv4SMTP
-            
-            # 120 second timeout for deep cloud network stability
-            timeout = self.timeout if self.timeout else 120
-            
-            print(f"🚀 Opening SMTP connection to {self.host}:{self.port}...", flush=True)
-            
-            # We don't use host/port in constructor to gain more control
-            self.connection = connection_class(timeout=timeout)
-            
-            # Manual connect
-            self.connection.connect(self.host, self.port)
-            print("✅ SMTP Greeting received from server", flush=True)
-            
-            if not self.use_ssl and self.use_tls:
-                print("🔐 Starting TLS handshake (STARTTLS)...", flush=True)
-                self.connection.starttls()
-                print("✅ TLS encrypted connection ready", flush=True)
-            
-            if self.username and self.password:
-                print(f"🔑 Authenticating user: {self.username}...", flush=True)
-                self.connection.login(self.username, self.password)
-                print("✅ Authentication successful!", flush=True)
-            
-            return True
-        except Exception as e:
-            print(f"❌ SMTP Backend Error: {str(e)}", flush=True)
-            if not self.fail_silently:
-                raise
-            return False
+    def __init__(self, fail_silently=False, **kwargs):
+        super().__init__(fail_silently=fail_silently)
+        resend.api_key = getattr(settings, 'RESEND_API_KEY', None)
+
+    def send_messages(self, email_messages):
+        if not email_messages:
+            return 0
+
+        sent_count = 0
+        for message in email_messages:
+            try:
+                # IMPORTANT: Resend free tier requires the 'from' email to be 
+                # 'onboarding@resend.dev' unless a custom domain is verified.
+                # We use settings.DEFAULT_FROM_EMAIL which should be set to that.
+                
+                params = {
+                    "from": message.from_email,
+                    "to": message.to,
+                    "subject": message.subject,
+                    "html": message.body if message.content_subtype == 'html' else None,
+                    "text": message.body if message.content_subtype != 'html' else None,
+                }
+                
+                # If it's a multipart message (HTML + Plain text)
+                if hasattr(message, 'alternatives') and message.alternatives:
+                    for content, mimetype in message.alternatives:
+                        if mimetype == 'text/html':
+                            params["html"] = content
+
+                r = resend.Emails.send(params)
+                print(f"✅ Resend API Response: {r}", flush=True)
+                sent_count += 1
+            except Exception as e:
+                print(f"❌ Resend API Error: {str(e)}", flush=True)
+                if not self.fail_silently:
+                    raise
+        return sent_count
