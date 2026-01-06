@@ -288,7 +288,9 @@ class ApiService {
         const options: RequestInit = {
             method,
             headers,
-            credentials: 'include', // Essential for cross-origin cookies (CSRF token, session)
+            // Removed credentials: 'include' because we are using JWT in the Authorization header.
+            // Including credentials (cookies) in cross-origin requests requires strict CORS settings 
+            // that are often blocked in production environments.
         };
 
         if (body) {

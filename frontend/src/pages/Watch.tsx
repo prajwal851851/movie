@@ -506,9 +506,9 @@ export const Watch: React.FC = () => {
         try {
             const res = await apiService.createRoom(movie.imdb_id);
             navigate(`/watch-party/${res.code}`);
-        } catch (err) {
+        } catch (err: any) {
             console.error("Error creating watch party:", err);
-            alert("Failed to create watch party. Please try again.");
+            alert(`Failed to create watch party: ${err.message || 'Please try again.'}`);
         }
     };
 

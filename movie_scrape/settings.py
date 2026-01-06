@@ -214,12 +214,25 @@ CSRF_TRUSTED_ORIGINS = os.getenv('CSRF_TRUSTED_ORIGINS', 'https://streammux.netl
 
 CORS_ALLOW_CREDENTIALS = True
 
-# CSRF Cookie Settings for Production Cross-Origin Requests
-# These are essential for POST requests (like creating watch parties) to work from the frontend
-CSRF_COOKIE_SECURE = not DEBUG  # Use secure cookies in production
-CSRF_COOKIE_HTTPONLY = False  # Must be False so JavaScript can read it
-CSRF_COOKIE_SAMESITE = 'None' if not DEBUG else 'Lax'  # 'None' required for cross-origin in production
-CSRF_COOKIE_NAME = 'csrftoken'
+# Explicitly allow headers for cross-origin JWT auth
+CORS_ALLOW_HEADERS = [
+    'accept',
+    'accept-encoding',
+    'authorization',
+    'content-type',
+    'dnt',
+    'origin',
+    'user-agent',
+    'x-csrftoken',
+    'x-requested-with',
+]
+
+# CSRF Cookie Settings
+# Since we are using csrf_exempt on critical API views and JWT for auth, 
+# these are less critical but still good for security on other views.
+CSRF_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_HTTPONLY = False
+CSRF_COOKIE_SAMESITE = 'None' if not DEBUG else 'Lax'
 SESSION_COOKIE_SECURE = not DEBUG
 SESSION_COOKIE_SAMESITE = 'None' if not DEBUG else 'Lax'
 
