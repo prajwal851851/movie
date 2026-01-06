@@ -18,11 +18,8 @@ export const Home: React.FC = () => {
 
     const [loading, setLoading] = useState(!pageCache['home']);
     const [heroMovies, setHeroMovies] = useState<Movie[]>(homeData.heroMovies || []);
-    const [trendingMovies, setTrendingMovies] = useState<Movie[]>(homeData.trendingMovies || []);
     const [newReleases, setNewReleases] = useState<Movie[]>(homeData.newReleases || []);
-    const [popularMovies, setPopularMovies] = useState<Movie[]>(homeData.popularMovies || []);
     const [popularSeries, setPopularSeries] = useState<Movie[]>(homeData.popularSeries || []);
-    const [kidsMovies, setKidsMovies] = useState<Movie[]>(homeData.kidsMovies || []);
     const [animationContent, setAnimationContent] = useState<Movie[]>(homeData.animationContent || []);
     const [recommendedMovies, setRecommendedMovies] = useState<Movie[]>([]);
     const [recsLoading, setRecsLoading] = useState(false);
@@ -51,14 +48,13 @@ export const Home: React.FC = () => {
 
     const loadContent = async () => {
         try {
-            // STAGE 1: Ultra-Fast Content (Hero + Trending) - The core visual experience
-            const [
-                heroData,
-                trendingData
-            ] = await Promise.all([
-                apiService.getMovies({ content_type: 'movie', year_max: 2025, limit: 20, ordering: '-popularity' }),
-                apiService.getDiscover('trending')
-            ]);
+            // STAGE 1: Hero Content - The core visual experience
+            const heroData = await apiService.getMovies({
+                content_type: 'movie',
+                year_max: 2025,
+                limit: 20,
+                ordering: '-popularity'
+            });
 
             // Set Stage 1 State
             const validHeroMovies = [
@@ -66,46 +62,50 @@ export const Home: React.FC = () => {
             ].sort(() => Math.random() - 0.5);
 
             setHeroMovies(validHeroMovies);
-            setTrendingMovies(trendingData);
 
-            // Immediately show Hero and Trending
+            // Immediately show Hero
             setLoading(false);
 
             // STAGE 2: Primary Horizontal Carousels
             const [
-                newReleasesData,
-                seriesData,
-                popularMoviesData
+                newMovies2025,
+                newSeries2025,
+                seriesData
             ] = await Promise.all([
-                apiService.getDiscover('new', 'movie'),
-                apiService.getDiscover('popular', 'tv'),
-                apiService.getDiscover('popular', 'movie')
+                apiService.getDiscover('new', 'movie', undefined, undefined, '2025'),
+                apiService.getDiscover('new', 'tv', undefined, undefined, '2025'),
+                apiService.getDiscover('popular', 'tv')
             ]);
 
-            setNewReleases(newReleasesData);
+            // Mix 2025 movies and TV shows 50-50
+            const mixedNewReleases = [];
+            const maxItems = Math.max(newMovies2025.length, newSeries2025.length);
+            for (let i = 0; i < maxItems && mixedNewReleases.length < 20; i++) {
+                if (i < newMovies2025.length) mixedNewReleases.push(newMovies2025[i]);
+                if (i < newSeries2025.length) mixedNewReleases.push(newSeries2025[i]);
+            }
+
+            setNewReleases(mixedNewReleases);
             setPopularSeries(seriesData);
-            setPopularMovies(popularMoviesData);
 
-            // STAGE 3: Specialized Content (Kids, Animation)
-            const [
-                kidsData,
-                animationContentData
-            ] = await Promise.all([
-                apiService.getDiscover('popular', 'movie', undefined, 'kids', undefined, undefined, false),
-                apiService.getDiscover('discover', 'movie', undefined, 'kids', undefined, undefined, false)
-            ]);
+            // STAGE 3: Animation Content Only
+            const animationContentData = await apiService.getDiscover(
+                'discover',
+                'movie',
+                undefined,
+                'kids',
+                undefined,
+                undefined,
+                false
+            );
 
-            setKidsMovies(kidsData);
             setAnimationContent(animationContentData);
 
             // Save to Context for persistent state during navigation
             setPageCacheData('home', {
                 heroMovies: validHeroMovies,
-                trendingMovies: trendingData,
-                newReleases: newReleasesData,
-                popularMovies: popularMoviesData,
+                newReleases: mixedNewReleases,
                 popularSeries: seriesData,
-                kidsMovies: kidsData,
                 animationContent: animationContentData
             });
 
@@ -162,19 +162,23 @@ export const Home: React.FC = () => {
                             viewAllLink="/movies"
                         />
 
-                        {/* Trending Now */}
-                        <MovieCarousel
-                            title="Trending Now"
-                            movies={trendingMovies}
-                            viewAllLink="/trending"
-                        />
-
                         {/* Popular TV Shows */}
                         <MovieCarousel
                             title="Popular TV Shows"
                             movies={popularSeries}
                             viewAllLink="/tv-shows"
                         />
+
+                        {/* Animation Section */}
+                        {animationContent.length > 0 && (
+                            <MovieCarousel
+                                title="🎨 Animation"
+                                movies={animationContent}
+                                viewAllLink="/movies?genre=Animation"
+                            />
+                        )}
+
+
                     </div>
 
                     {/* Sidebar */}
@@ -183,33 +187,7 @@ export const Home: React.FC = () => {
                     </aside>
                 </div>
 
-                {/* Full Width Sections - Filling vacant space below sidebar */}
-                <div className="mt-12 space-y-12">
-                    {/* Popular Movies */}
-                    <MovieCarousel
-                        title="Popular Movies"
-                        movies={popularMovies}
-                        viewAllLink="/movies"
-                    />
 
-                    {/* Kids Choice Section */}
-                    {kidsMovies.length > 0 && (
-                        <MovieCarousel
-                            title="🧸 Kids Choice"
-                            movies={kidsMovies}
-                            viewAllLink="/kids"
-                        />
-                    )}
-
-                    {/* Animation Section */}
-                    {animationContent.length > 0 && (
-                        <MovieCarousel
-                            title="🎨 Animation"
-                            movies={animationContent}
-                            viewAllLink="/movies?genre=Animation"
-                        />
-                    )}
-                </div>
             </div>
             {/* AI ChatBot */}
             <AIChatBot />

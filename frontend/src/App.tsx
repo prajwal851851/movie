@@ -19,11 +19,15 @@ import { Kids } from './pages/Kids';
 import { Profile } from './pages/Profile';
 import { Shuffle } from './pages/Shuffle';
 import { Upcoming } from './pages/Upcoming';
+import { FAQ } from './pages/FAQ';
+import { Terms } from './pages/Terms';
+import { Contact } from './pages/Contact';
 import { Login } from './pages/auth/Login';
 import { Signup } from './pages/auth/Signup';
 import { VerifyOTP } from './pages/auth/VerifyOTP';
 import { ForgotPassword } from './pages/auth/ForgotPassword';
 import { ResetPassword } from './pages/auth/ResetPassword';
+import { Footer } from './components/Footer';
 
 function App() {
     const location = useLocation();
@@ -51,6 +55,11 @@ function App() {
                             <Route path="/upcoming" element={<Upcoming />} />
                             <Route path="/profile" element={<Profile />} />
 
+                            {/* Info Pages */}
+                            <Route path="/faq" element={<FAQ />} />
+                            <Route path="/terms" element={<Terms />} />
+                            <Route path="/contact" element={<Contact />} />
+
                             {/* Auth Routes */}
                             <Route path="/login" element={<Login />} />
                             <Route path="/signup" element={<Signup />} />
@@ -58,6 +67,7 @@ function App() {
                             <Route path="/forgot-password" element={<ForgotPassword />} />
                             <Route path="/reset-password" element={<ResetPassword />} />
                         </Routes>
+                        <Footer />
                     </main>
                 </div>
             </AppProvider>

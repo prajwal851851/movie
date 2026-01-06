@@ -1,24 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { MovieCard } from '../components/MovieCard';
-import { SkeletonGrid, SkeletonCarousel } from '../components/LoadingSpinner';
+import { SkeletonGrid } from '../components/LoadingSpinner';
 import { apiService } from '../services/api.service';
-import { FeaturedMovieHero } from '../components/FeaturedMovieHero';
-import { MovieCarousel } from '../components/MovieCarousel';
 import { FilterDropdown } from '../components/FilterDropdown';
 import { InstantSearch } from '../components/InstantSearch';
-import { useAuth } from '../context/AuthContext';
 import { useApp } from '../context/AppContext';
 import type { Movie } from '../types';
 
 const ITEMS_PER_PAGE = 54;
 
 export const Kids: React.FC = () => {
-    const { isAuthenticated } = useAuth();
-    const { watchHistory, favorites, pageCache, setPageCacheData } = useApp();
+    const { pageCache, setPageCacheData } = useApp();
 
     const [movies, setMovies] = useState<Movie[]>(pageCache['kids']?.movies || []);
-    const [featuredMovie, setFeaturedMovie] = useState<Movie | null>(pageCache['kids']?.featuredMovie || null);
     const [loading, setLoading] = useState(!pageCache['kids']);
     const [loadingMore, setLoadingMore] = useState(false);
     const [currentPage, setCurrentPage] = useState(1);
@@ -30,9 +25,6 @@ export const Kids: React.FC = () => {
     const [years, setYears] = useState<number[]>([]);
     const [localSearchQuery, setLocalSearchQuery] = useState('');
     const [searchOpen, setSearchOpen] = useState(false);
-    const [recommendedMovies, setRecommendedMovies] = useState<Movie[]>([]);
-    const [allTimeLegends, setAllTimeLegends] = useState<Movie[]>([]);
-    const [recsLoading, setRecsLoading] = useState(false);
     const [searchParams, setSearchParams] = useSearchParams();
 
     const MAX_ITEMS = 150;
@@ -47,7 +39,6 @@ export const Kids: React.FC = () => {
         if (!urlGenre && !urlSearch && !urlYear && pageCache['kids']) {
             const cached = pageCache['kids'];
             setMovies(cached.movies);
-            setFeaturedMovie(cached.featuredMovie);
             setLoading(false);
         }
 
@@ -69,34 +60,6 @@ export const Kids: React.FC = () => {
         };
         init();
     }, []);
-
-    // Fetch Recommendations & Legends
-    useEffect(() => {
-        const fetchData = async () => {
-            try {
-                setRecsLoading(true);
-
-                const recsTask = isAuthenticated
-                    ? apiService.getRecommendations(undefined, true)
-                    : Promise.resolve([]);
-
-                // Fetch All-Time Legends (Aggregated Animation, No Personalization)
-                const legendsTask = apiService.getDiscover('top_rated', 'all', undefined, 'kids', undefined, undefined, false);
-
-                const [recs, legends] = await Promise.all([recsTask, legendsTask]);
-
-                // Filter recs for kids if authenticated
-                setRecommendedMovies(recs.filter(m => m.is_kids).slice(0, 20));
-                setAllTimeLegends(legends.slice(0, 20));
-            } catch (error) {
-                console.error("Failed to fetch kids content", error);
-            } finally {
-                setRecsLoading(false);
-            }
-        };
-
-        fetchData();
-    }, [isAuthenticated, watchHistory.length, favorites.length]);
 
 
     const loadGenres = async () => {
@@ -188,13 +151,8 @@ export const Kids: React.FC = () => {
                 });
             }
 
-            let newFeaturedMovie = featuredMovie;
             if (isReset) {
                 setMovies(data.results);
-                if (data.results.length > 0) {
-                    newFeaturedMovie = data.results[0];
-                    setFeaturedMovie(newFeaturedMovie);
-                }
             } else {
                 setMovies(prev => [...prev, ...data.results]);
             }
@@ -202,8 +160,7 @@ export const Kids: React.FC = () => {
             // Cache discovery results
             if (page === 1 && !currentSearch && !currentGenre && !currentYear) {
                 setPageCacheData('kids', {
-                    movies: data.results,
-                    featuredMovie: newFeaturedMovie
+                    movies: data.results
                 });
             }
 
@@ -235,9 +192,6 @@ export const Kids: React.FC = () => {
 
     return (
         <div className="min-h-screen bg-dark-900 pb-20">
-            {/* Hero Section */}
-            {!searchQuery && !genreFilter && !yearFilter && featuredMovie && <FeaturedMovieHero movie={featuredMovie} />}
-
             {/* Sticky Filter Bar */}
             <div className="sticky top-[104px] md:top-[72px] z-40 px-6 py-4 flex flex-wrap items-center justify-between gap-4 bg-dark-900/95 backdrop-blur-md border-b border-white/5 shadow-lg transition-all duration-300">
                 <div className="flex items-baseline gap-4">
@@ -305,39 +259,13 @@ export const Kids: React.FC = () => {
                 </div>
             </div>
 
-            {/* Recommended & Legends Sections */}
-            {!searchQuery && !genreFilter && !yearFilter && (
-                <div className="space-y-8 mt-8">
-                    {recsLoading ? (
-                        <div className="px-6 md:px-12 space-y-12">
-                            <SkeletonCarousel />
-                            <SkeletonCarousel />
-                        </div>
-                    ) : (
-                        <>
-                            {allTimeLegends.length > 0 && (
-                                <MovieCarousel
-                                    title="Recommended for my Little Star"
-                                    movies={allTimeLegends}
-                                />
-                            )}
-
-                            {recommendedMovies.length > 0 && (
-                                <MovieCarousel
-                                    title="Picked Just for You"
-                                    movies={recommendedMovies}
-                                />
-                            )}
-                        </>
-                    )}
-                </div>
-            )}
-
             {/* Results Info or Grid Header */}
             <div className="px-6 md:px-12 pt-12">
                 {(!searchQuery && !genreFilter && !yearFilter) ? (
                     <div className="flex items-center gap-4 mb-2">
-                        <h2 className="text-3xl font-black text-white uppercase tracking-tighter italic">Cartoon <span className="text-yellow-400 italic">Universe</span></h2>
+                        <h2 className="text-3xl font-black text-white uppercase tracking-wide italic leading-relaxed py-5 pr-6 pl-1 inline-block">
+                            Cartoon <span className="text-yellow-400">Universe</span>
+                        </h2>
                         <div className="h-[2px] flex-1 bg-gradient-to-r from-yellow-400 to-transparent opacity-50" />
                     </div>
                 ) : (

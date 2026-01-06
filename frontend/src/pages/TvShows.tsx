@@ -1,24 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { MovieCard } from '../components/MovieCard';
-import { SkeletonGrid, SkeletonCarousel } from '../components/LoadingSpinner';
+import { SkeletonGrid } from '../components/LoadingSpinner';
 import { apiService } from '../services/api.service';
-import { MovieCarousel } from '../components/MovieCarousel';
-import { FeaturedMovieHero } from '../components/FeaturedMovieHero';
 import { FilterDropdown } from '../components/FilterDropdown';
 import { InstantSearch } from '../components/InstantSearch';
-import { useAuth } from '../context/AuthContext';
 import { useApp } from '../context/AppContext';
 import type { Movie } from '../types';
 
 const ITEMS_PER_PAGE = 54;
 
 export const TvShows: React.FC = () => {
-    const { isAuthenticated } = useAuth();
-    const { watchHistory, favorites, pageCache, setPageCacheData } = useApp();
+    const { pageCache, setPageCacheData } = useApp();
 
     const [series, setSeries] = useState<Movie[]>(pageCache['series']?.series || []);
-    const [featuredSeries, setFeaturedSeries] = useState<Movie | null>(pageCache['series']?.featuredSeries || null);
     const [loading, setLoading] = useState(!pageCache['series']);
     const [loadingMore, setLoadingMore] = useState(false);
     const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -26,13 +21,11 @@ export const TvShows: React.FC = () => {
     const [searchOpen, setSearchOpen] = useState(false);
 
     const [searchQuery, setSearchQuery] = useState('');
-    const [recommendedSeries, setRecommendedSeries] = useState<Movie[]>([]);
     const [genreFilter, setGenreFilter] = useState('');
     const [genres, setGenres] = useState<string[]>([]);
     const [yearFilter, setYearFilter] = useState('');
     const [years, setYears] = useState<number[]>([]);
     const [localSearchQuery, setLocalSearchQuery] = useState('');
-    const [recsLoading, setRecsLoading] = useState(false);
 
     const [searchParams, setSearchParams] = useSearchParams();
 
@@ -46,7 +39,6 @@ export const TvShows: React.FC = () => {
         if (!urlGenre && !urlSearch && !urlYear && pageCache['series']) {
             const cached = pageCache['series'];
             setSeries(cached.series);
-            setFeaturedSeries(cached.featuredSeries);
             setLoading(false);
         }
 
@@ -68,23 +60,6 @@ export const TvShows: React.FC = () => {
         };
         init();
     }, []);
-
-    // Reactive Recommendations
-    useEffect(() => {
-        loadRecommendations();
-    }, [isAuthenticated, watchHistory.length, favorites.length]);
-
-    const loadRecommendations = async () => {
-        try {
-            setRecsLoading(true);
-            const data = await apiService.getRecommendations('series');
-            setRecommendedSeries(data);
-        } catch (error) {
-            console.error('Error loading series recommendations:', error);
-        } finally {
-            setRecsLoading(false);
-        }
-    };
 
     // Filter Changes (Debounced)
     useEffect(() => {
@@ -170,13 +145,8 @@ export const TvShows: React.FC = () => {
                 });
             }
 
-            let newFeaturedSeries = featuredSeries;
             if (isReset) {
                 setSeries(data.results);
-                if (data.results.length > 0) {
-                    newFeaturedSeries = data.results[Math.floor(Math.random() * Math.min(data.results.length, 10))];
-                    setFeaturedSeries(newFeaturedSeries);
-                }
             } else {
                 setSeries(prev => [...prev, ...data.results]);
             }
@@ -184,8 +154,7 @@ export const TvShows: React.FC = () => {
             // Cache discovery results
             if (isReset && !currentSearch && !currentGenre && !currentYear) {
                 setPageCacheData('series', {
-                    series: data.results,
-                    featuredSeries: newFeaturedSeries
+                    series: data.results
                 });
             }
 
@@ -223,9 +192,6 @@ export const TvShows: React.FC = () => {
 
     return (
         <div className="min-h-screen bg-dark-900 pb-20">
-            {/* Hero Section */}
-            {!searchQuery && !genreFilter && !yearFilter && featuredSeries && <FeaturedMovieHero movie={featuredSeries} />}
-
             {/* Filter Bar */}
             <div className="sticky top-[104px] md:top-[72px] z-40 px-6 py-4 flex flex-wrap items-center justify-between gap-4 bg-dark-900/95 backdrop-blur-md border-b border-white/5 shadow-lg transition-all duration-300">
                 <div className="flex items-baseline gap-4">
@@ -293,21 +259,7 @@ export const TvShows: React.FC = () => {
             </div>
 
             {/* Content Grid */}
-            <div className={`px-6 md:px-12 space-y-8 ${!searchQuery && !genreFilter && !yearFilter ? 'mt-4' : 'pt-10'}`}>
-                {/* Recommended Carousel */}
-                {!searchQuery && !genreFilter && !yearFilter && (
-                    <div className="-mx-6 md:-mx-12">
-                        {recsLoading ? (
-                            <SkeletonCarousel title={true} />
-                        ) : recommendedSeries.length > 0 ? (
-                            <MovieCarousel
-                                title={isAuthenticated ? "✨ Recommended for You" : "🔥 Popular Picks"}
-                                movies={recommendedSeries}
-                            />
-                        ) : null}
-                    </div>
-                )}
-
+            <div className={`px-6 md:px-12 space-y-8 pt-10`}>
                 {/* Main Grid Header */}
                 <div className="flex items-center justify-between border-b border-white/10 pb-2">
                     <h3 className="text-xl font-semibold text-gray-200 uppercase tracking-wider">

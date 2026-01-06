@@ -1,20 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { MovieCard } from '../components/MovieCard';
-import { SkeletonGrid, SkeletonCarousel } from '../components/LoadingSpinner';
+import { SkeletonGrid } from '../components/LoadingSpinner';
 import { InstantSearch } from '../components/InstantSearch';
-import { MovieCarousel } from '../components/MovieCarousel';
 import { FilterDropdown } from '../components/FilterDropdown';
 import { apiService } from '../services/api.service';
-import { useAuth } from '../context/AuthContext';
 import { useApp } from '../context/AppContext';
 import type { Movie } from '../types';
 
 const ITEMS_PER_PAGE = 54;
 
 export const Trending: React.FC = () => {
-    const { isAuthenticated } = useAuth();
-    const { watchHistory, favorites, pageCache, setPageCacheData } = useApp();
+    const { pageCache, setPageCacheData } = useApp();
 
     const [movies, setMovies] = useState<Movie[]>(pageCache['trending']?.movies || []);
     const [loading, setLoading] = useState(!pageCache['trending']);
@@ -24,8 +21,6 @@ export const Trending: React.FC = () => {
     const [searchQuery, setSearchQuery] = useState('');
     const [localSearchQuery, setLocalSearchQuery] = useState('');
     const [searchOpen, setSearchOpen] = useState(false);
-    const [recommendedMovies, setRecommendedMovies] = useState<Movie[]>([]);
-    const [recsLoading, setRecsLoading] = useState(false);
     const [genreFilter, setGenreFilter] = useState('');
     const [yearFilter, setYearFilter] = useState('');
     const [genres, setGenres] = useState<string[]>([]);
@@ -106,24 +101,6 @@ export const Trending: React.FC = () => {
         }, 500);
         return () => clearTimeout(timeout);
     }, [searchQuery, genreFilter, yearFilter, setSearchParams]);
-
-    // Fetch Recommendations
-    useEffect(() => {
-        const fetchRecs = async () => {
-            if (!isAuthenticated) return;
-            try {
-                setRecsLoading(true);
-                const data = await apiService.getRecommendations();
-                setRecommendedMovies(data.slice(0, 20));
-            } catch (error) {
-                console.error("Failed to fetch trending recommendations", error);
-            } finally {
-                setRecsLoading(false);
-            }
-        };
-
-        fetchRecs();
-    }, [isAuthenticated, watchHistory.length, favorites.length]);
 
     const loadTrending = async (page: number, isReset: boolean = false, overrides?: { search?: string, genre?: string, year?: string }) => {
         const currentSearch = overrides?.search !== undefined ? overrides.search : searchQuery;
@@ -313,24 +290,6 @@ export const Trending: React.FC = () => {
                     </div>
                 </div>
             </div>
-
-            {/* Recommended Section */}
-            {!searchQuery && (
-                <div className="mt-8 max-w-7xl mx-auto">
-                    {recsLoading ? (
-                        <div className="px-6">
-                            <SkeletonCarousel />
-                        </div>
-                    ) : (
-                        recommendedMovies.length > 0 && (
-                            <MovieCarousel
-                                title="Recommended for You"
-                                movies={recommendedMovies}
-                            />
-                        )
-                    )}
-                </div>
-            )}
 
             <div className="max-w-7xl mx-auto px-6 relative z-10">
                 {/* Advanced Top 10 Ranking - Only on start */}
