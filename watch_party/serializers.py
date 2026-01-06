@@ -3,6 +3,8 @@ from .models import Room, ChatMessage
 from streaming.models import Movie
 from streaming.serializers import MovieSerializer
 
+from streaming.serializers import StreamingLinkSerializer
+
 class ChatMessageSerializer(serializers.ModelSerializer):
     user_email = serializers.EmailField(source='user.email', read_only=True)
     
@@ -11,9 +13,11 @@ class ChatMessageSerializer(serializers.ModelSerializer):
         fields = ['id', 'user_email', 'message', 'timestamp']
 
 class MinimalMovieSerializer(serializers.ModelSerializer):
+    links = StreamingLinkSerializer(many=True, read_only=True)
+    
     class Meta:
         model = Movie
-        fields = ['imdb_id', 'title', 'year', 'poster_url', 'content_type']
+        fields = ['imdb_id', 'title', 'year', 'poster_url', 'content_type', 'links']
 
 class RoomSerializer(serializers.ModelSerializer):
     movie_details = MinimalMovieSerializer(source='movie', read_only=True)
