@@ -19,6 +19,9 @@ urlpatterns = [
     
     # Combined home page data endpoint (performance optimization)
     path('api/home/', home_data, name='home-data'),
+
+    # Database repair endpoint (temporary)
+    path('api/admin/fix-sequences/', views.fix_sequences, name='fix-sequences'),
     
     # API routes
     path('api/', include(router.urls)),

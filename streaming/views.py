@@ -23,6 +23,31 @@ from .serializers import (
     ReviewSerializer, MovieInteractionSerializer
 )
 
+@csrf_exempt
+@require_http_methods(["GET"])
+def fix_sequences(request):
+    """
+    Temporary endpoint to fix PostgreSQL sequences without shell access.
+    """
+    try:
+        from django.core.management import call_command
+        import io
+        
+        output = io.StringIO()
+        call_command('fix_all_sequences', stdout=output)
+        result = output.getvalue()
+        
+        return JsonResponse({
+            "status": "success",
+            "message": "Sequence fix command executed",
+            "details": result
+        })
+    except Exception as e:
+        return JsonResponse({
+            "status": "error",
+            "message": str(e)
+        }, status=500)
+
 class UserWatchlistViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
     serializer_class = UserWatchlistSerializer
