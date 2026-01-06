@@ -19,7 +19,12 @@ class Room(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.code:
-            self.code = uuid.uuid4().hex[:4].upper()
+            # Generate a 6-character code and ensure it's unique
+            while True:
+                new_code = uuid.uuid4().hex[:6].upper()
+                if not Room.objects.filter(code=new_code).exists():
+                    self.code = new_code
+                    break
         super().save(*args, **kwargs)
 
     def __str__(self):
