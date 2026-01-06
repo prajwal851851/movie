@@ -99,6 +99,19 @@ class ApiService {
     }
 
     /**
+     * Get combined home page data (optimized single endpoint)
+     */
+    async getHomeData(): Promise<{
+        hero: Movie[];
+        new_releases: Movie[];
+        popular_series: Movie[];
+        animation: Movie[];
+        trending: Movie[];
+    }> {
+        return this.request(`/home/`, 'GET', null, false, true);
+    }
+
+    /**
      * Get available years for filtering
      */
     async getYears(): Promise<number[]> {

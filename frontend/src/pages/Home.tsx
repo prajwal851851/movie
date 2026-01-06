@@ -19,7 +19,6 @@ export const Home: React.FC = () => {
     const [loading, setLoading] = useState(!pageCache['home']);
     const [heroMovies, setHeroMovies] = useState<Movie[]>(homeData.heroMovies || []);
     const [newReleases, setNewReleases] = useState<Movie[]>(homeData.newReleases || []);
-    const [popularSeries, setPopularSeries] = useState<Movie[]>(homeData.popularSeries || []);
     const [animationContent, setAnimationContent] = useState<Movie[]>(homeData.animationContent || []);
     const [recommendedMovies, setRecommendedMovies] = useState<Movie[]>([]);
     const [recsLoading, setRecsLoading] = useState(false);
