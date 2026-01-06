@@ -21,7 +21,7 @@ class Room(models.Model):
         if not self.code:
             # Generate a 6-character code and ensure it's unique
             while True:
-                new_code = uuid.uuid4().hex[:6].upper()
+                new_code = uuid.uuid4().hex[:8].upper()
                 if not Room.objects.filter(code=new_code).exists():
                     self.code = new_code
                     break
