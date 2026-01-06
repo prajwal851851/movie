@@ -5,7 +5,7 @@ from .models import Movie
 from .serializers import MovieListSerializer
 import random
 
-@api_view(['GET'])
+@api_view(['GET', 'HEAD'])
 def home_data(request):
     """
     Combined endpoint for all home page data.
