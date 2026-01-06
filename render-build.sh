@@ -13,3 +13,6 @@ python manage.py collectstatic --no-input
 
 # Run migrations
 python manage.py migrate --no-input
+
+# Fix database sequence desync (Fixes 500 error on Review creation)
+python manage.py fix_review_sequence
