@@ -27,6 +27,22 @@ class ApiService {
     }
 
     /**
+     * Initialize CSRF token by fetching it from the backend
+     * Should be called when the app loads
+     */
+    async initCSRF() {
+        try {
+            await fetch(`${API_BASE}/auth/csrf-token/`, {
+                method: 'GET',
+                credentials: 'include', // Essential to receive the cookie
+            });
+            console.log('✅ CSRF token initialized');
+        } catch (err) {
+            console.warn('⚠️ Failed to initialize CSRF token:', err);
+        }
+    }
+
+    /**
      * Check if a request is cached
      */
     hasCache(path: string, auth: boolean = true): boolean {
@@ -261,9 +277,18 @@ class ApiService {
             }
         }
 
+        // Add CSRF token for state-changing requests
+        if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+            const csrfToken = this.getCsrfToken();
+            if (csrfToken) {
+                headers['X-CSRFToken'] = csrfToken;
+            }
+        }
+
         const options: RequestInit = {
             method,
             headers,
+            credentials: 'include', // Essential for cross-origin cookies (CSRF token, session)
         };
 
         if (body) {

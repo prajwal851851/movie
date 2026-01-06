@@ -199,3 +199,14 @@ class UserProfileView(APIView):
         return Response(serializer.data)
 
 from django.utils import timezone
+from django.views.decorators.csrf import ensure_csrf_cookie
+from django.utils.decorators import method_decorator
+from django.http import JsonResponse
+
+@method_decorator(ensure_csrf_cookie, name='dispatch')
+class GetCSRFToken(APIView):
+    permission_classes = [AllowAny]
+    
+    def get(self, request):
+        return JsonResponse({'detail': 'CSRF cookie set'})
+

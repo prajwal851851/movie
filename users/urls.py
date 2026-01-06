@@ -2,7 +2,8 @@ from django.urls import path
 from rest_framework_simplejwt.views import TokenRefreshView, TokenVerifyView
 from .views import (
     RegisterView, VerifyOTPView, ResendOTPView, 
-    LoginView, ForgotPasswordView, ResetPasswordView, UserProfileView
+    LoginView, ForgotPasswordView, ResetPasswordView, UserProfileView,
+    GetCSRFToken
 )
 
 urlpatterns = [
@@ -15,4 +16,5 @@ urlpatterns = [
     path('forgot-password/', ForgotPasswordView.as_view(), name='forgot-password'),
     path('reset-password/', ResetPasswordView.as_view(), name='reset-password'),
     path('profile/', UserProfileView.as_view(), name='profile'),
+    path('csrf-token/', GetCSRFToken.as_view(), name='csrf-token'),
 ]

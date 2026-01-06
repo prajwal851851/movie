@@ -1,10 +1,12 @@
 // Main App component with routing
 
 import { Routes, Route, useLocation } from 'react-router-dom';
+import { useEffect } from 'react';
 import { AppProvider } from './context/AppContext';
 import { AuthProvider } from './context/AuthContext';
 import { Navigation } from './components/Navigation';
 import { PageTransition } from './components/PageTransition';
+import { apiService } from './services/api.service';
 import { Home } from './pages/Home';
 import { Movies } from './pages/Movies';
 import { TvShows } from './pages/TvShows';
@@ -31,6 +33,11 @@ import { Footer } from './components/Footer';
 
 function App() {
     const location = useLocation();
+
+    // Initialize CSRF token on app mount
+    useEffect(() => {
+        apiService.initCSRF();
+    }, []);
 
     return (
         <AuthProvider>
