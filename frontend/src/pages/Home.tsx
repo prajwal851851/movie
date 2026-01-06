@@ -53,7 +53,6 @@ export const Home: React.FC = () => {
             // Set all state at once
             setHeroMovies(homeData.hero || []);
             setNewReleases(homeData.new_releases || []);
-            setPopularSeries(homeData.popular_series || []);
             setAnimationContent(homeData.animation || []);
 
             // Immediately show content
@@ -63,7 +62,6 @@ export const Home: React.FC = () => {
             setPageCacheData('home', {
                 heroMovies: homeData.hero,
                 newReleases: homeData.new_releases,
-                popularSeries: homeData.popular_series,
                 animationContent: homeData.animation
             });
 
