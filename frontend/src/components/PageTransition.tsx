@@ -3,14 +3,41 @@ import { useLocation } from 'react-router-dom';
 
 export const PageTransition: React.FC = () => {
     const location = useLocation();
-    const [isLoading, setIsLoading] = useState(false);
+    const [isLoading, setIsLoading] = useState(true); // Start with loading on initial mount
     const [progress, setProgress] = useState(0);
     const previousLocation = useRef(location.pathname);
     const progressInterval = useRef<number | null>(null);
     const hideTimeout = useRef<number | null>(null);
+    const isInitialLoad = useRef(true); // Track if this is the first load
 
     useEffect(() => {
-        // Check if location actually changed
+        // Handle initial page load
+        if (isInitialLoad.current) {
+            setIsLoading(true);
+            setProgress(10);
+
+            // Start progress animation
+            progressInterval.current = setInterval(() => {
+                setProgress((prev) => {
+                    if (prev >= 95) {
+                        return 95;
+                    } else if (prev >= 80) {
+                        return prev + 1;
+                    } else if (prev >= 60) {
+                        return prev + 3;
+                    } else if (prev >= 30) {
+                        return prev + 5;
+                    } else {
+                        return prev + 8;
+                    }
+                });
+            }, 150);
+
+            isInitialLoad.current = false;
+            return;
+        }
+
+        // Check if location actually changed (subsequent navigations)
         if (previousLocation.current !== location.pathname) {
             // IMMEDIATELY show loading overlay
             setIsLoading(true);
@@ -51,23 +78,70 @@ export const PageTransition: React.FC = () => {
     // This effect runs AFTER the new page component mounts
     useEffect(() => {
         if (isLoading) {
-            // Small delay to ensure DOM is ready
-            const completeTimer = setTimeout(() => {
-                // Jump to 100%
-                setProgress(100);
+            let checkCount = 0;
+            const maxChecks = 50; // Check up to 50 times (5 seconds)
 
-                // Hide overlay after showing 100% briefly
-                hideTimeout.current = setTimeout(() => {
-                    setIsLoading(false);
-                    setProgress(0);
-                    if (progressInterval.current) {
-                        clearInterval(progressInterval.current);
+            // Wait for images and content to load
+            const checkContentLoaded = () => {
+                checkCount++;
+
+                // Check if main content exists (movie cards, page content, etc.)
+                const movieCards = document.querySelectorAll('.movie-card');
+                const heroSlider = document.querySelector('.hero-slider');
+                const carousels = document.querySelectorAll('[class*="carousel"]');
+                // Get all poster images (these are the critical ones)
+                const images = document.querySelectorAll('img[src*="tmdb"], img[src*="image"]');
+
+                // Count loaded images with actual dimensions (means they've loaded)
+                let loadedImages = 0;
+                images.forEach((img) => {
+                    const htmlImg = img as HTMLImageElement;
+                    // Image is truly loaded if it has naturalWidth > 0
+                    if (htmlImg.complete && htmlImg.naturalWidth > 0) {
+                        loadedImages++;
                     }
-                }, 500); // Show 100% for 500ms before hiding
-            }, 100);
+                });
+
+                // Content is ready if:
+                // 1. We have movie cards OR hero slider OR carousels
+                // 2. At least 70% of poster images are fully loaded with actual image data
+                const hasContent = movieCards.length > 0 || heroSlider || carousels.length > 0;
+                const imagePercent = images.length > 0 ? (loadedImages / images.length) : 1;
+                const imagesReady = images.length === 0 || imagePercent >= 0.7 || checkCount >= 20;
+
+                if (hasContent && imagesReady) {
+                    // Jump to 100%
+                    setProgress(100);
+
+                    // Hide overlay after showing 100% briefly
+                    hideTimeout.current = setTimeout(() => {
+                        setIsLoading(false);
+                        setProgress(0);
+                        if (progressInterval.current) {
+                            clearInterval(progressInterval.current);
+                        }
+                    }, 500); // Show 100% for 500ms before hiding
+                } else if (checkCount < maxChecks) {
+                    // Keep checking every 100ms
+                    setTimeout(checkContentLoaded, 100);
+                } else {
+                    // Force complete after max checks
+                    setProgress(100);
+                    hideTimeout.current = setTimeout(() => {
+                        setIsLoading(false);
+                        setProgress(0);
+                        if (progressInterval.current) {
+                            clearInterval(progressInterval.current);
+                        }
+                    }, 500);
+                }
+            };
+
+            // Start checking after a small delay
+            const startCheckTimer = setTimeout(checkContentLoaded, 300);
 
             return () => {
-                clearTimeout(completeTimer);
+                clearTimeout(startCheckTimer);
                 if (hideTimeout.current) clearTimeout(hideTimeout.current);
             };
         }
@@ -93,10 +167,10 @@ export const PageTransition: React.FC = () => {
                         <div className="spinner-ring"></div>
                         <div className="spinner-ring-2"></div>
 
-                        {/* StreamFlix Logo in center */}
+                        {/* StreamMux Logo in center */}
                         <div className="logo-center">
                             <span className="text-primary text-3xl md:text-5xl font-black">
-                                StreamFlix
+                                StreamMux
                             </span>
                         </div>
                     </div>

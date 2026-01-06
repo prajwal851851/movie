@@ -48,65 +48,24 @@ export const Home: React.FC = () => {
 
     const loadContent = async () => {
         try {
-            // STAGE 1: Hero Content - The core visual experience
-            const heroData = await apiService.getMovies({
-                content_type: 'movie',
-                year_max: 2025,
-                limit: 20,
-                ordering: '-popularity'
-            });
+            // OPTIMIZED: Single API call instead of 5 separate calls
+            const homeData = await apiService.getHomeData();
 
-            // Set Stage 1 State
-            const validHeroMovies = [
-                ...heroData.results.filter(m => !!m.poster_url).slice(0, 10)
-            ].sort(() => Math.random() - 0.5);
+            // Set all state at once
+            setHeroMovies(homeData.hero || []);
+            setNewReleases(homeData.new_releases || []);
+            setPopularSeries(homeData.popular_series || []);
+            setAnimationContent(homeData.animation || []);
 
-            setHeroMovies(validHeroMovies);
-
-            // Immediately show Hero
+            // Immediately show content
             setLoading(false);
-
-            // STAGE 2: Primary Horizontal Carousels
-            const [
-                newMovies2025,
-                newSeries2025,
-                seriesData
-            ] = await Promise.all([
-                apiService.getDiscover('new', 'movie', undefined, undefined, '2025'),
-                apiService.getDiscover('new', 'tv', undefined, undefined, '2025'),
-                apiService.getDiscover('popular', 'tv')
-            ]);
-
-            // Mix 2025 movies and TV shows 50-50
-            const mixedNewReleases = [];
-            const maxItems = Math.max(newMovies2025.length, newSeries2025.length);
-            for (let i = 0; i < maxItems && mixedNewReleases.length < 20; i++) {
-                if (i < newMovies2025.length) mixedNewReleases.push(newMovies2025[i]);
-                if (i < newSeries2025.length) mixedNewReleases.push(newSeries2025[i]);
-            }
-
-            setNewReleases(mixedNewReleases);
-            setPopularSeries(seriesData);
-
-            // STAGE 3: Animation Content Only
-            const animationContentData = await apiService.getDiscover(
-                'discover',
-                'movie',
-                undefined,
-                'kids',
-                undefined,
-                undefined,
-                false
-            );
-
-            setAnimationContent(animationContentData);
 
             // Save to Context for persistent state during navigation
             setPageCacheData('home', {
-                heroMovies: validHeroMovies,
-                newReleases: mixedNewReleases,
-                popularSeries: seriesData,
-                animationContent: animationContentData
+                heroMovies: homeData.hero,
+                newReleases: homeData.new_releases,
+                popularSeries: homeData.popular_series,
+                animationContent: homeData.animation
             });
 
         } catch (error) {
@@ -160,13 +119,6 @@ export const Home: React.FC = () => {
                             title="New Releases"
                             movies={newReleases}
                             viewAllLink="/movies"
-                        />
-
-                        {/* Popular TV Shows */}
-                        <MovieCarousel
-                            title="Popular TV Shows"
-                            movies={popularSeries}
-                            viewAllLink="/tv-shows"
                         />
 
                         {/* Animation Section */}

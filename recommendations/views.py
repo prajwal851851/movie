@@ -82,11 +82,38 @@ class RecommendationViewSet(viewsets.ViewSet):
         content_type = request.query_params.get('content_type') # 'movie' or 'series'
         is_kids = request.query_params.get('is_kids', 'false').lower() == 'true'
         
-        # 0. Handle Guests
+        # 0. Handle Guests - Show "Popular Picks" with 50/50 mix of recent movies and TV shows
         if not user.is_authenticated:
             try:
-                movies = get_random_movies(15, content_type=content_type, is_kids=is_kids)
-                return Response(MovieListSerializer(movies, many=True).data)
+                # Get recent popular movies (2020+)
+                recent_movies = Movie.objects.filter(
+                    content_type='movie',
+                    year__gte=2020,
+                    poster_url__isnull=False,
+                    links__is_active=True
+                ).order_by('-popularity').distinct()[:10]
+                
+                # Get recent popular TV shows (2020+)
+                recent_series = Movie.objects.filter(
+                    content_type='series',
+                    year__gte=2020,
+                    poster_url__isnull=False,
+                    links__is_active=True
+                ).order_by('-popularity').distinct()[:10]
+                
+                # Mix them 50/50
+                popular_picks = []
+                for i in range(max(len(recent_movies), len(recent_series))):
+                    if i < len(recent_movies):
+                        popular_picks.append(recent_movies[i])
+                    if i < len(recent_series):
+                        popular_picks.append(recent_series[i])
+                
+                # Shuffle for variety and limit to 20
+                random.shuffle(popular_picks)
+                popular_picks = popular_picks[:20]
+                
+                return Response(MovieListSerializer(popular_picks, many=True).data)
             except Exception as e:
                 print(f"Error in guest recommendations: {e}")
                 return Response([])
