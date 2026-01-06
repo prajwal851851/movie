@@ -4,6 +4,7 @@ import { Routes, Route, useLocation } from 'react-router-dom';
 import { AppProvider } from './context/AppContext';
 import { AuthProvider } from './context/AuthContext';
 import { Navigation } from './components/Navigation';
+import { PageTransition } from './components/PageTransition';
 import { Home } from './pages/Home';
 import { Movies } from './pages/Movies';
 import { TvShows } from './pages/TvShows';
@@ -31,6 +32,7 @@ function App() {
         <AuthProvider>
             <AppProvider>
                 <div className="min-h-screen bg-dark-900 overflow-x-hidden">
+                    <PageTransition />
                     <Navigation />
                     <main key={location.pathname} className="page-transition">
                         <Routes location={location}>

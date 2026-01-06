@@ -22,12 +22,21 @@ class StreamingLinkSerializer(serializers.ModelSerializer):
 
 class ReviewSerializer(serializers.ModelSerializer):
     user_email = serializers.EmailField(source='user.email', read_only=True)
-    user_name = serializers.CharField(source='user.get_full_name', read_only=True)
+    user_name = serializers.SerializerMethodField()
 
     class Meta:
         model = Review
         fields = ['id', 'movie', 'user', 'user_email', 'user_name', 'rating', 'comment', 'created_at', 'updated_at']
         read_only_fields = ['user']
+
+    def get_user_name(self, obj):
+        try:
+            name = obj.user.get_full_name()
+            if name:
+                return name
+            return obj.user.email.split('@')[0]
+        except:
+            return "Anonymous"
 
 class MovieInteractionSerializer(serializers.ModelSerializer):
     class Meta:

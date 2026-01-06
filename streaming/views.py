@@ -30,6 +30,20 @@ class UserWatchlistViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         return UserWatchlist.objects.filter(user=self.request.user).select_related('movie')
 
+    def create(self, request, *args, **kwargs):
+        # Idempotent creation - if it exists, return success(200) instead of error(400)
+        movie_id = request.data.get('movie')
+        if not movie_id:
+            return Response({"error": "Movie ID is required"}, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Check if already exists
+        existing = UserWatchlist.objects.filter(user=request.user, movie_id=movie_id).first()
+        if existing:
+            serializer = self.get_serializer(existing)
+            return Response(serializer.data, status=status.HTTP_200_OK)
+
+        return super().create(request, *args, **kwargs)
+
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
 
@@ -39,6 +53,20 @@ class UserFavoriteViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         return UserFavorite.objects.filter(user=self.request.user).select_related('movie')
+
+    def create(self, request, *args, **kwargs):
+        # Idempotent creation - if it exists, return success(200) instead of error(400)
+        movie_id = request.data.get('movie')
+        if not movie_id:
+            return Response({"error": "Movie ID is required"}, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Check if already exists
+        existing = UserFavorite.objects.filter(user=request.user, movie_id=movie_id).first()
+        if existing:
+            serializer = self.get_serializer(existing)
+            return Response(serializer.data, status=status.HTTP_200_OK)
+
+        return super().create(request, *args, **kwargs)
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
@@ -53,30 +81,34 @@ class WatchHistoryViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['delete'])
     def clear_all(self, request):
         WatchHistory.objects.filter(user=request.user).delete()
-        return Response({"message": "Watch history cleared successfully."}, status=status.HTTP_204_NO_CONTENT)
+        return Response({'status': 'success'}, status=status.HTTP_204_NO_CONTENT)
 
     def create(self, request, *args, **kwargs):
+        # Custom create to handle update-or-create logic for history
         movie_id = request.data.get('movie')
-        if not movie_id:
-            return Response({"movie": ["This field is required."]}, status=status.HTTP_400_BAD_REQUEST)
+        progress = request.data.get('progress', 0)
+        current_time = request.data.get('current_time', 0)
+        season = request.data.get('season')
+        episode = request.data.get('episode')
 
-        try:
-            obj, created = WatchHistory.objects.update_or_create(
-                user=request.user,
-                movie_id=movie_id,
-                defaults={
-                    'progress': request.data.get('progress', 0),
-                    'current_time': request.data.get('current_time', 0),
-                    'season': request.data.get('season'),
-                    'episode': request.data.get('episode'),
-                    'last_watched': timezone.now()
-                }
-            )
-            serializer = self.get_serializer(obj)
-            return Response(serializer.data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
-        except Exception as e:
-            print(f"❌ Error in WatchHistory create: {str(e)}")
-            return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        if not movie_id:
+            return Response({"error": "Movie ID required"}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Update existing or create new
+        history, created = WatchHistory.objects.update_or_create(
+            user=request.user,
+            movie_id=movie_id,
+            defaults={
+                'progress': progress,
+                'current_time': current_time,
+                'season': season,
+                'episode': episode,
+                'last_watched': timezone.now()
+            }
+        )
+        
+        serializer = self.get_serializer(history)
+        return Response(serializer.data, status=status.HTTP_200_OK)
 
     def perform_create(self, serializer):
         # This is now handled by our manual create override
@@ -87,7 +119,9 @@ import threading
 import urllib.parse
 import requests
 import re
+import logging # Added logging
 
+logger = logging.getLogger(__name__)
 
 class ReviewViewSet(viewsets.ModelViewSet):
     permission_classes = [AllowAny]
@@ -106,7 +140,12 @@ class ReviewViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         # Allow multiple reviews per user
-        serializer.save(user=self.request.user)
+        try:
+            serializer.save(user=self.request.user)
+        except Exception as e:
+            logger.error(f"Error saving review: {str(e)}")
+            # Re-raise validation error to be handled by DRF, or generic error
+            raise serializers.ValidationError({"error": "Failed to save review. Please try again."})
 
     def update(self, request, *args, **kwargs):
         instance = self.get_object()
