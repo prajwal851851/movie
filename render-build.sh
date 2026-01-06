@@ -16,3 +16,6 @@ python manage.py migrate --no-input
 
 # Fix database sequence desync (Fixes 500 error on Review creation)
 python manage.py fix_review_sequence
+
+# Fix database sequence desync (Fixes 500 error on Watch Party creation)
+python manage.py fix_room_sequence
