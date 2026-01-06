@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>WebSocket Connection Test</title>
+    <style>
+        body { font-family: monospace; padding: 20px; background: #1a1a1a; color: #0f0; }
+        .log { margin: 10px 0; padding: 10px; background: #000; border-left: 3px solid #0f0; }
+        .error { border-left-color: #f00; color: #f00; }
+        .success { border-left-color: #0f0; color: #0f0; }
+        input, button { padding: 10px; margin: 5px; }
+    </style>
+</head>
+<body>
+    <h1>🔌 WebSocket Connection Tester</h1>
+    <div>
+        <label>Room Code: <input type="text" id="roomCode" value="TEST1234" /></label>
+        <button onclick="connect()">Connect</button>
+        <button onclick="disconnect()">Disconnect</button>
+    </div>
+    <div>
+        <label>Message: <input type="text" id="message" value="Hello!" /></label>
+        <button onclick="sendMessage()">Send</button>
+    </div>
+    <div id="logs"></div>
+
+    <script>
+        let ws = null;
+        const API_BASE = 'https://movie-backend-g3sn.onrender.com';
+        
+        function log(msg, type = 'log') {
+            const div = document.createElement('div');
+            div.className = `log ${type}`;
+            div.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+            document.getElementById('logs').prepend(div);
+        }
+
+        function connect() {
+            const code = document.getElementById('roomCode').value;
+            const token = localStorage.getItem('access_token') || 'test';
+            const wsUrl = `wss://movie-backend-g3sn.onrender.com/ws/watch-party/${code}/?token=${token}`;
+            
+            log(`Connecting to: ${wsUrl}`, 'log');
+            
+            ws = new WebSocket(wsUrl);
+            
+            ws.onopen = () => {
+                log('✅ WebSocket CONNECTED!', 'success');
+            };
+            
+            ws.onmessage = (event) => {
+                log(`📥 Received: ${event.data}`, 'success');
+            };
+            
+            ws.onerror = (error) => {
+                log(`❌ WebSocket ERROR: ${error}`, 'error');
+            };
+            
+            ws.onclose = (e) => {
+                log(`🔌 WebSocket CLOSED (code: ${e.code}, reason: ${e.reason})`, 'error');
+            };
+        }
+
+        function disconnect() {
+            if (ws) {
+                ws.close();
+                ws = null;
+                log('Disconnected manually', 'log');
+            }
+        }
+
+        function sendMessage() {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                const msg = document.getElementById('message').value;
+                const data = JSON.stringify({ action: 'chat_message', message: msg });
+                ws.send(data);
+                log(`📤 Sent: ${data}`, 'log');
+            } else {
+                log('❌ WebSocket not connected!', 'error');
+            }
+        }
+
+        log('Ready to test WebSocket connection', 'log');
+    </script>
+</body>
+</html>
