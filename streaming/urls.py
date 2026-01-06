@@ -3,6 +3,7 @@ from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from . import views
 from .views_health import health_check
+from .views_home import home_data
 
 router = DefaultRouter()
 router.register(r'movies', views.MovieViewSet, basename='movie')
@@ -15,6 +16,9 @@ router.register(r'interactions', views.MovieInteractionViewSet, basename='intera
 urlpatterns = [
     # Health check endpoint for uptime monitoring (prevents server sleep)
     path('health/', health_check, name='health-check'),
+    
+    # Combined home page data endpoint (performance optimization)
+    path('api/home/', home_data, name='home-data'),
     
     # API routes
     path('api/', include(router.urls)),
