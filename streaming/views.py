@@ -749,11 +749,22 @@ def player_proxy(request, imdb_id, link_id):
 
         # Fetch the embed page content
         try:
+            # CRITICAL FOR PRODUCTION: Spoof headers to bypass domain blocking
+            # VidSrc.to blocks requests from non-localhost domains in production
+            # Solution: Make it look like request is coming FROM vidsrc.to itself
             headers = {
                 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-                'Referer': stream_url,
-                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
-                'Accept-Language': 'en-US,en;q=0.5',
+                'Referer': 'https://vidsrc.to/',  # Changed from stream_url - pretend we're on vidsrc.to
+                'Origin': 'https://vidsrc.to/',
+                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,image/apng,*/*;q=0.8',
+                'Accept-Language': 'en-US,en;q=0.9',
+                'Accept-Encoding': 'gzip, deflate, br',
+                'Connection': 'keep-alive',
+                'Upgrade-Insecure-Requests': '1',
+                'Sec-Fetch-Dest': 'iframe',
+                'Sec-Fetch-Mode': 'navigate',
+                'Sec-Fetch-Site': 'same-origin',  # Pretend it's same-origin
+                'Cache-Control': 'max-age=0',
             }
             
             # Debug log
