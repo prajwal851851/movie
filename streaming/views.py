@@ -283,6 +283,22 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
         # We handle this by limiting the queryset if no cursor is present (initial load)
         if not cursor:
             queryset = self.filter_queryset(self.get_queryset())
+            
+            # Optimization: for simple suggestions/lookups, return directly to preserve relevance order
+            # and bypass pagination overhead/ordering overrides
+            is_simple = request.query_params.get('simple', 'false').lower() == 'true'
+            if is_simple:
+                limit_param = request.query_params.get('limit') or request.query_params.get('page_size')
+                limit = int(limit_param) if limit_param else 8
+                results = queryset[:limit]
+                serializer = self.get_serializer(results, many=True)
+                return Response({
+                    'count': queryset.count(),
+                    'next': None,
+                    'previous': None,
+                    'results': serializer.data
+                })
+
             # For standard listing pages, limit to 100 total
             # Cursor pagination will naturally handle the rest if users keep scrolling,
             # but we want to encourage search for deeper results.
@@ -318,12 +334,18 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
         })
     
     def get_queryset(self):
-        # ANNOTATION OPTIMIZATION: Pre-calculate counts/ratings in the DB to avoid N+1 queries.
-        queryset = Movie.objects.annotate(
-            likes_count=Count('interactions', filter=Q(interactions__interaction_type='like')),
-            dislikes_count=Count('interactions', filter=Q(interactions__interaction_type='dislike')),
-            average_rating=Avg('reviews__rating')
-        )
+        # PERFORMANCE: Skip heavy annotations for suggestions/simple lookups
+        is_simple = self.request.query_params.get('simple', 'false').lower() == 'true'
+        
+        if is_simple:
+            queryset = Movie.objects.all()
+        else:
+            # ANNOTATION OPTIMIZATION: Pre-calculate counts/ratings in the DB to avoid N+1 queries.
+            queryset = Movie.objects.annotate(
+                likes_count=Count('interactions', filter=Q(interactions__interaction_type='like')),
+                dislikes_count=Count('interactions', filter=Q(interactions__interaction_type='dislike')),
+                average_rating=Avg('reviews__rating')
+            )
         
         # Only prefetch links/reviews when viewing the detail (which uses MovieSerializer)
         if self.action == 'retrieve':
@@ -348,13 +370,61 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
 
         if search:
             from django.db.models import Case, When, Value, IntegerField
-            queryset = queryset.filter(title__icontains=search)
+            
+            # Normalize search query
+            search_lower = search.lower().strip()
+            search_words = [w for w in search_lower.split() if len(w) > 1]
+            
+            # Build the filter: title or plot contains the search term
+            title_filter = Q(title__icontains=search_lower)
+            # Optimization: Skip plot search for suggestions (simple=true) to increase accuracy
+            plot_filter = Q()
+            if not is_simple and hasattr(Movie, 'plot'):
+                plot_filter = Q(plot__icontains=search_lower)
+            
+            # For multi-word searches, also check if all words are present
+            if len(search_words) > 1:
+                # Check if all words appear in title (in any order)
+                word_filters = Q()
+                for word in search_words:
+                    word_filters &= Q(title__icontains=word)
+                title_filter = title_filter | word_filters
+            
+            queryset = queryset.filter(title_filter | plot_filter)
+            
+            # Enhanced relevance scoring (Lower Value = Higher Priority)
+            relevance_cases = [
+                # 1. Exact title match (highest priority)
+                When(title__iexact=search_lower, then=Value(1)),
+                # 2. Title starts with search term
+                When(title__istartswith=search_lower, then=Value(2)),
+            ]
+            
+            # 3. Whole Word Match (Case Insensitive)
+            # Higher priority than "contains" but lower than "starts with"
+            # We can approximate this by checking for space before the word
+            relevance_cases.append(When(title__icontains=f" {search_lower}", then=Value(3)))
+            
+            # 4. Exact word match for multi-word queries (all words present)
+            if len(search_words) > 1:
+                all_words_condition = Q()
+                for word in search_words:
+                    all_words_condition &= Q(title__icontains=word)
+                relevance_cases.append(When(all_words_condition, then=Value(4)))
+            
+            # 5. Title contains search term anywhere
+            relevance_cases.append(When(title__icontains=search_lower, then=Value(5)))
+            
+            # 6. Plot/description contains search term (lower priority, only for main search)
+            if not is_simple and hasattr(Movie, 'plot'):
+                relevance_cases.append(When(plot__icontains=search_lower, then=Value(10)))
+            
+
+            
             queryset = queryset.annotate(
                 relevance=Case(
-                    When(title__iexact=search, then=Value(1)),
-                    When(title__istartswith=search, then=Value(2)),
-                    When(title__icontains=search, then=Value(3)),
-                    default=Value(4),
+                    *relevance_cases,
+                    default=Value(10),
                     output_field=IntegerField(),
                 )
             )
@@ -387,12 +457,20 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
         ordering = self.request.query_params.get('ordering')
         if search:
             # Always prioritize relevance when searching
+            order_fields = ['relevance']
             if ordering:
-                fields = ordering.split(',')
-                fields = [f.replace('id', 'imdb_id') if f == 'id' or f == '-id' else f for f in fields]
-                queryset = queryset.order_by('relevance', *fields)
-            else:
-                queryset = queryset.order_by('relevance', '-year', '-imdb_id')
+                requested = [f.replace('id', 'imdb_id') if f == 'id' or f == '-id' else f for f in ordering.split(',')]
+                # Avoid redundant sorting
+                requested = [f for f in requested if f != 'relevance']
+                order_fields.extend(requested)
+            
+            # Always add tie-breakers to ensure stability and quality (Year, then ID)
+            if '-year' not in order_fields and 'year' not in order_fields:
+                order_fields.append('-year')
+            if 'imdb_id' not in order_fields and '-imdb_id' not in order_fields:
+                order_fields.append('-imdb_id')
+                
+            queryset = queryset.order_by(*order_fields)
         elif ordering:
             if ordering == 'random':
                 # Variety is now handled in the list() method via random offset for speed.
