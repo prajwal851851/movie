@@ -159,6 +159,7 @@ export interface MovieFilters {
     is_upcoming?: boolean;
     year_min?: number;
     year_max?: number;
+    simple?: boolean;
 }
 
 export interface ChatMessage {

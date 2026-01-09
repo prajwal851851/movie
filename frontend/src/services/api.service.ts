@@ -71,6 +71,7 @@ class ApiService {
         if (filters.is_upcoming) params.append('is_upcoming', 'true');
         if (filters.year_min) params.append('year_min', filters.year_min.toString());
         if (filters.year_max) params.append('year_max', filters.year_max.toString());
+        if (filters.simple) params.append('simple', 'true');
 
         const url = `/movies/?${params}`;
         console.log(`🔍 Fetching: ${url}`);

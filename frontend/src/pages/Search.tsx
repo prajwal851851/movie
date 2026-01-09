@@ -73,7 +73,8 @@ export const Search: React.FC = () => {
                 genre: genreFilter || undefined,
                 limit: ITEMS_PER_LOAD,
                 offset: currentOffset,
-                ordering: '-year,-imdb_id'
+                ordering: '-year,-imdb_id',
+                simple: true
             });
 
             if (isReset) {

@@ -52,8 +52,9 @@ export const InstantSearch: React.FC<InstantSearchProps> = ({
             const data = await apiService.getMovies({
                 search: query,
                 content_type: contentType,
-                limit: 6,
-                ordering: '-year'
+                limit: 8,
+                ordering: 'relevance',
+                simple: true // Backend optimization
             });
             setSuggestions(data.results);
             setIsOpen(data.results.length > 0);
@@ -72,7 +73,7 @@ export const InstantSearch: React.FC<InstantSearchProps> = ({
         if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
         debounceTimerRef.current = setTimeout(() => {
             fetchSuggestions(newValue);
-        }, 300);
+        }, 150);
     };
 
     const handleKeyDown = (e: React.KeyboardEvent) => {
