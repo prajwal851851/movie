@@ -618,7 +618,16 @@ class MovieWatchView(APIView):
         
         # Domains that MUST use proxy due to X-Frame-Options or other restrictions
         # Synced with StreamingLinkSerializer list
-        PROXY_DOMAINS = []
+        # CRITICAL: VidSrc servers MUST use proxy to enable ad blocking!
+        PROXY_DOMAINS = [
+            'vidsrc.to',      # VidSrc.to - has aggressive ads and popups
+            'vidsrc.me',      # VidSrc.me - has ads
+            'vidsrc.xyz',     # VidSrc variants
+            'vidsrc.cc',
+            'vidsrc.net',
+            'vidplay.site',   # VidPlay (related to VidSrc)
+            'vidplay.online',
+        ]
         
         print(f"\n{'='*60}")
         print(f"Processing movie: {movie.title}")
@@ -858,6 +867,12 @@ def player_proxy(request, imdb_id, link_id):
             cleaned_html = re.sub(r'<meta[^>]*http-equiv=["\']refresh["\'][^>]*>', '', cleaned_html, flags=re.IGNORECASE)
             
             # Inject our custom HTML wrapper with anti-detection code
+            # NOTE: CSP removed - it was too strict and broke player resources (CDN scripts)
+            # Our JavaScript-based blocking is more effective anyway
+            from urllib.parse import urlparse
+            parsed = urlparse(stream_url)
+            allowed_domain = f"{parsed.scheme}://{parsed.netloc}"
+            
             html = f"""
 <!DOCTYPE html>
 <html>
@@ -871,6 +886,8 @@ def player_proxy(request, imdb_id, link_id):
             margin: 0;
             padding: 0;
             box-sizing: border-box;
+            /* ULTRA-LOCKDOWN: Disable pointer events on EVERYTHING by default */
+            pointer-events: none !important;
         }}
         body, html {{
             width: 100%;
@@ -883,10 +900,19 @@ def player_proxy(request, imdb_id, link_id):
         [class*="popup"], [id*="popup"],
         [class*="banner"], [id*="banner"],
         [class*="sponsor"], [id*="sponsor"],
-        [class*="advertisement"], [id*="advertisement"] {{
+        [class*="advertisement"], [id*="advertisement"],
+        [class*="overlay"], [id*="overlay"] {{
             display: none !important;
             visibility: hidden !important;
             opacity: 0 !important;
+            pointer-events: none !important;
+            width: 0 !important;
+            height: 0 !important;
+        }}
+        
+        /* Remove ALL anchor tags (ads use these for overlays) */
+        a:not(.vjs-control):not([class*="plyr"]):not([class*="player"]) {{
+            display: none !important;
             pointer-events: none !important;
         }}
         
@@ -920,10 +946,26 @@ def player_proxy(request, imdb_id, link_id):
             display: block !important;
             transform: scale(1) !important;
             transform-origin: center !important;
+            pointer-events: auto !important; /* RE-ENABLE for video */
+        }}
+
+        /* RE-ENABLE pointer events for verified video controls ONLY */
+        video, video *, 
+        button, button *,
+        input[type="range"], input[type="range"] *,
+        .vjs-control, .vjs-control *,
+        .jw-controls, .jw-controls *,
+        .plyr__controls, .plyr__controls *,
+        .dplayer-controller, .dplayer-controller *,
+        [class*="control"], [class*="control"] *,
+        [class*="play"], [class*="play"] *,
+        [class*="pause"], [class*="pause"] *,
+        [class*="volume"], [class*="volume"] *,
+        [class*="fullscreen"], [class*="fullscreen"] * {{
+            pointer-events: auto !important;
         }}
 
         /* HIDE SPECIFIC UI ELEMENTS (Top-left controls for VidSrc Me) */
-        /* These selectors target the common control classes on these servers */
         .controls, .top_left, .top-left, .vidsrc-controls, 
         #menu_btn, #prev_btn, #next_btn, .p-controls,
         [class*="controls-top"], [id*="controls-top"],
@@ -933,55 +975,93 @@ def player_proxy(request, imdb_id, link_id):
             opacity: 0 !important;
             pointer-events: none !important;
         }}
-
-        /* Prevent click-through overlays but allow interaction with video */
-        div[style*="position: absolute"][style*="z-index"]:not(:has(video)):not(:has(iframe)) {{
-            pointer-events: none !important;
-            display: none !important;
-        }}
-        div[style*="position: absolute"][style*="z-index"] {{
-            pointer-events: none !important;
-        }}
-        
-        /* Allow clicks on video and its children */
-        video, .video-player, [class*="player"] {{
-            pointer-events: auto !important;
-        }}
     </style>
     
     <script>
-        // IMMEDIATE POPUP BLOCKING - Run FIRST before ANY other scripts
+        // ULTIMATE NEW TAB BLOCKING - Run FIRST before ANY other scripts
         (function() {{
             'use strict';
             
-            // Block window.open IMMEDIATELY
+            console.log('🚀 ULTIMATE: Initializing anti-redirect system...');
+            
+            // LAYER 1: Block window.open with multiple methods
             const noop = function() {{ 
-                console.log('🚫 IMMEDIATE: Blocked window.open'); 
+                console.log('🚫 BLOCKED: window.open attempt'); 
                 return null; 
             }};
             
+            // Method 1: Direct override
             window.open = noop;
             window.showModalDialog = noop;
             
-            // Prevent window.open from being redefined
-            Object.defineProperty(window, 'open', {{
-                value: noop,
-                writable: false,
-                configurable: false
-            }});
+            // Method 2: Object.defineProperty (prevents reassignment)
+            try {{
+                Object.defineProperty(window, 'open', {{
+                    value: noop,
+                    writable: false,
+                    configurable: false,
+                    enumerable: true
+                }});
+            }} catch(e) {{ console.log('Could not freeze window.open:', e); }}
             
-            // Block ALL event listeners that might open popups
+            // Method 3: Freeze the window.open function itself
+            try {{
+                Object.freeze(window.open);
+            }} catch(e) {{}}
+            
+            // LAYER 2: Remove window.opener (prevents popunder detection)
+            try {{
+                window.opener = null;
+                Object.defineProperty(window, 'opener', {{
+                    value: null,
+                    writable: false,
+                    configurable: false
+                }});
+            }} catch(e) {{}}
+            
+            // LAYER 3: Block ALL form submissions (used for redirects)
+            document.addEventListener('submit', function(e) {{
+                e.preventDefault();
+                e.stopPropagation();
+                e.stopImmediatePropagation();
+                console.log('🚫 BLOCKED: Form submission');
+                return false;
+            }}, true);
+            
+            // LAYER 4: Ultra-fast location.href monitoring with immediate stop
+            let currentHref = window.location.href;
+            let clickCount = 0; // Track clicks to reset counter
+            
+            // Monitor every 25ms (ultra-fast)
+            setInterval(function() {{
+                if (window.location.href !== currentHref) {{
+                    console.log('🚫 CRITICAL: Detected redirect, STOPPING!', window.location.href);
+                    try {{
+                        window.stop(); // Stop loading immediately
+                        window.location.href = currentHref; // Revert
+                    }} catch(e) {{
+                        console.error('Failed to block redirect:', e);
+                    }}
+                }}
+            }}, 25); // 25ms = 4x faster than before
+            
+            // LAYER 5: Intercept ALL event listeners and reset click counter
             const originalAddEventListener = EventTarget.prototype.addEventListener;
             EventTarget.prototype.addEventListener = function(type, listener, options) {{
-                // If it's a click/mousedown event, wrap it to block popups
-                if (type === 'click' || type === 'mousedown' || type === 'mouseup' || type === 'touchstart') {{
+                // For click events, wrap to ensure window.open stays blocked AND reset their counter
+                if (type === 'click' || type === 'mousedown' || type === 'mouseup' || 
+                    type === 'touchstart' || type === 'touchend') {{
                     const wrappedListener = function(event) {{
-                        // Temporarily override window.open during this event
-                        const tempOpen = window.open;
+                        // Re-block window.open before calling listener
                         window.open = noop;
+                        
+                        // Reset any click counter they might be using
+                        clickCount = 0;
                         
                         try {{
                             return listener.apply(this, arguments);
+                        }} catch(e) {{
+                            console.log('Listener error:', e);
                         }} finally {{
                             window.open = noop; // Keep it blocked
                         }}
@@ -991,7 +1071,34 @@ def player_proxy(request, imdb_id, link_id):
                 return originalAddEventListener.call(this, type, listener, options);
             }};
             
-            console.log('🛡️ IMMEDIATE popup blocking active');
+            // LAYER 6: Monitor and remove target="_blank" from ALL anchors
+            setInterval(function() {{
+                const allLinks = document.querySelectorAll('a[target]');
+                allLinks.forEach(function(link) {{
+                    if (link.target === '_blank' || link.target === '_new') {{
+                        link.removeAttribute('target');
+                        link.target = '_self';
+                        // Also prevent default on these links
+                        link.addEventListener('click', function(e) {{
+                            e.preventDefault();
+                            e.stopPropagation();
+                            e.stopImmediatePropagation();
+                            console.log('🚫 BLOCKED: Click on target=_blank link');
+                            return false;
+                        }}, true);
+                    }}
+                }});
+            }}, 50); // Check every 50ms
+            
+            // LAYER 7: Block document.write (sometimes used for ad injection)
+            document.write = function() {{ 
+                console.log('🚫 BLOCKED: document.write attempt'); 
+            }};
+            document.writeln = function() {{ 
+                console.log('🚫 BLOCKED: document.writeln attempt'); 
+            }};
+            
+            console.log('✅ ULTIMATE: Anti-redirect system active');
         }})();
     </script>
     
@@ -1007,44 +1114,50 @@ def player_proxy(request, imdb_id, link_id):
             // PART 1: ULTRA-AGGRESSIVE CLICK BLOCKING
             // ============================================
             
-            // Block ALL clicks by default, only allow specific video controls
+            // Block ALL clicks by default, ONLY allow on specific trusted video elements
+            // CRITICAL: Block first 3 clicks ENTIRELY to bypass vidsrc's click counter
+            let globalClickCount = 0;
+            const SAFE_CLICK_THRESHOLD = 3; // Block first 3 clicks completely
+            
             function blockAllClicksExceptVideo(e) {{
                 const target = e.target;
                 const tagName = target.tagName;
                 
-                // ONLY allow clicks on these specific elements
-                const allowedElements = [
-                    'VIDEO',           // The actual video element
-                    'BUTTON',          // Player control buttons
-                    'INPUT'            // Volume sliders, etc.
-                ];
+                // STRICT ALLOWLIST - ONLY these exact elements can be clicked
+                const allowedTags = ['VIDEO', 'BUTTON', 'INPUT'];
                 
-                // Check if it's an allowed element
-                if (allowedElements.includes(tagName)) {{
+                if (allowedTags.includes(tagName)) {{
                     console.log('✅ Allowed click on:', tagName);
                     return true;
                 }}
                 
-                // Check if it's a video control by class
-                const className = target.className || '';
-                const id = target.id || '';
+                // Check for verified video control classes
+                const className = (target.className || '').toString();
+                const id = (target.id || '').toString();
                 
-                const isVideoControl = 
-                    className.includes('vjs-') ||      // Video.js controls
-                    className.includes('jw-') ||       // JW Player controls
-                    className.includes('plyr__') ||    // Plyr controls
-                    className.includes('dplayer-') ||  // DPlayer controls
-                    id.includes('control') ||
-                    id.includes('play') ||
-                    id.includes('pause') ||
-                    id.includes('volume');
+                const isVerifiedControl = 
+                    className.includes('vjs-') ||      // Video.js
+                    className.includes('jw-') ||       // JW Player
+                    className.includes('plyr__') ||    // Plyr
+                    className.includes('dplayer-') ||  // DPlayer
+                    className.includes('video-react'); // video-react
                 
-                if (isVideoControl) {{
-                    console.log('✅ Allowed click on video control');
+                if (isVerifiedControl) {{
+                    console.log('✅ Allowed click on verified control:', className.substring(0, 30));
                     return true;
                 }}
                 
-                // BLOCK EVERYTHING ELSE
+                // NUCLEAR OPTION: Block first 3 clicks on ANYTHING else
+                if (globalClickCount < SAFE_CLICK_THRESHOLD) {{
+                    globalClickCount++;
+                    e.stopPropagation();
+                    e.stopImmediatePropagation();
+                    e.preventDefault();
+                    console.log('🛡️ FIRST-CLICK-BLOCK: Blocked click #', globalClickCount);
+                    return false;
+                }}
+                
+                // After 3 clicks, still block everything except video controls
                 e.stopPropagation();
                 e.stopImmediatePropagation();
                 e.preventDefault();
@@ -1056,15 +1169,35 @@ def player_proxy(request, imdb_id, link_id):
             document.addEventListener('click', blockAllClicksExceptVideo, true);
             document.addEventListener('mousedown', blockAllClicksExceptVideo, true);
             document.addEventListener('mouseup', blockAllClicksExceptVideo, true);
-            document.addEventListener('touchstart', blockAllClicksExceptVideo, true);
-            document.addEventListener('touchend', blockAllClicksExceptVideo, true);
             
-            // Also block auxclick (middle/right click)
+            // MOBILE-SPECIFIC: Enhanced touch event blocking with passive:false
+            document.addEventListener('touchstart', blockAllClicksExceptVideo, {{ capture: true, passive: false }});
+            document.addEventListener('touchend', blockAllClicksExceptVideo, {{ capture: true, passive: false }});
+            document.addEventListener('touchmove', blockAllClicksExceptVideo, {{ capture: true, passive: false }});
+            
+            // MOBILE: Block gesture events (swipe, pinch)
+            document.addEventListener('gesturestart', function(e) {{
+                e.stopPropagation();
+                e.stopImmediatePropagation();
+                e.preventDefault();
+                console.log('🚫 BLOCKED: gesture event');
+                return false;
+            }}, true);
+            
+            // MOBILE: Block contextmenu (long press)
+            document.addEventListener('contextmenu', function(e) {{
+                e.stopPropagation();
+                e.stopImmediatePropagation();
+                e.preventDefault();
+                return false;
+            }}, true);
+            
+            // Also block auxclick (middle/right click + mobile alternative clicks)
             document.addEventListener('auxclick', function(e) {{
                 e.stopPropagation();
                 e.stopImmediatePropagation();
                 e.preventDefault();
-                console.log('🚫 BLOCKED auxclick');
+                console.log('🚫 BLOCKED: auxclick');
                 return false;
             }}, true);
             
@@ -1100,14 +1233,19 @@ def player_proxy(request, imdb_id, link_id):
                 }};
             }} catch(e) {{}}
             
-            // Monitor location.href changes
+            // ULTRA-FAST redirect monitoring - Check every 50ms instead of 100ms
             let currentHref = window.location.href;
             setInterval(function() {{
                 if (window.location.href !== currentHref) {{
-                    console.log('🚫 Detected location.href change, reverting');
-                    window.location.href = currentHref;
+                    console.log('🚫 Detected location.href change, BLOCKING!');
+                    try {{
+                        window.stop(); // Stop loading new page immediately
+                        window.location.href = currentHref; // Revert
+                    }} catch(e) {{
+                        console.error('Failed to block redirect:', e);
+                    }}
                 }}
-            }}, 100);
+            }}, 50); // 50ms = 2x faster detection
             
             // Block history API
             window.history.pushState = function() {{
@@ -1293,7 +1431,56 @@ def player_proxy(request, imdb_id, link_id):
                         }}
                     }}
                 }});
-            }}, 100); // Check every 100ms for aggressive removal
+            }}, 50); // Check every 50ms for ULTRA-FAST aggressive removal
+            
+            // ============================================
+            // ULTRA-AGGRESSIVE FULLSCREEN OVERLAY REMOVAL
+            // ============================================
+            setInterval(function() {{
+                // Remove FULLSCREEN overlays (common vidsrc.to ad tactic)
+                const allDivs = document.querySelectorAll('div, span');
+                allDivs.forEach(el => {{
+                    const style = window.getComputedStyle(el);
+                    const position = style.position;
+                    const zIndex = parseInt(style.zIndex) || 0;
+                    const width = parseInt(style.width) || 0;
+                    const height = parseInt(style.height) || 0;
+                    
+                    // Remove if it appears to be a clickjacking overlay:
+                    // 1. Fixed or absolute position
+                    // 2. High z-index (trying to be on top)
+                    // 3. Large dimensions (covering player)
+                    const isSuspiciousOverlay = 
+                        (position === 'fixed' || position === 'absolute') &&
+                        zIndex > 50 &&
+                        (width > window.innerWidth * 0.5 || height > window.innerHeight * 0.5);
+                    
+                    if (isSuspiciousOverlay) {{
+                        // Only remove if it doesn't contain video
+                        const hasVideo = el.querySelector('video, iframe, .video-js');
+                        if (!hasVideo && el.tagName !== 'VIDEO') {{
+                            el.remove();
+                            console.log('🗑️ Removed suspicious fullscreen overlay');
+                        }}
+                    }}
+                }});
+                
+                // Remove ALL anchor tags more aggressively
+                const allLinks = document.querySelectorAll('a');
+                allLinks.forEach(link => {{
+                    const className = (link.className || '').toString();
+                    const isVideoControl = 
+                        className.includes('vjs-') ||
+                        className.includes('plyr') ||
+                        className.includes('player-');
+                    
+                    // Remove all links except verified player controls
+                    if (!isVideoControl) {{
+                        link.remove();
+                        console.log('🗑️ Removed link overlay');
+                    }}
+                }});
+            }}, 50); // Ultra-fast 50ms interval
             
             // ============================================
             // MUTATION OBSERVER - Block injected scripts
