@@ -11,17 +11,7 @@ class StreamingLinkSerializer(serializers.ModelSerializer):
         fields = ['id', 'stream_url', 'server_name', 'quality', 'language', 'is_active', 'last_checked', 'needs_proxy', 'proxy_url']
 
     def get_needs_proxy(self, obj):
-        # CRITICAL: VidSrc servers MUST use proxy to enable ad blocking!
-        # Must match the list in views.py MovieWatchView
-        PROXY_DOMAINS = [
-            'vidsrc.to',      # VidSrc.to - has aggressive ads and popups
-            'vidsrc.me',      # VidSrc.me - has ads
-            'vidsrc.xyz',     # VidSrc variants
-            'vidsrc.cc',
-            'vidsrc.net',
-            'vidplay.site',   # VidPlay (related to VidSrc)
-            'vidplay.online',
-        ]
+        PROXY_DOMAINS = []
         url = obj.stream_url.lower()
         return any(domain in url for domain in PROXY_DOMAINS)
 
