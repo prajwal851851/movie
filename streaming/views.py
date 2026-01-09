@@ -749,28 +749,49 @@ def player_proxy(request, imdb_id, link_id):
 
         # Fetch the embed page content
         try:
-            # CRITICAL FOR PRODUCTION: Spoof headers to bypass domain blocking
-            # VidSrc.to blocks requests from non-localhost domains in production
-            # Solution: Make it look like request is coming FROM vidsrc.to itself
+            # CRITICAL FOR PRODUCTION: Use session with cookies and realistic headers
+            # VidSrc.to detects bots - need to look like a real browser
+            import requests
+            from requests.adapters import HTTPAdapter
+            from requests.packages.urllib3.util.retry import Retry
+            
+            # Create a session to maintain cookies
+            session = requests.Session()
+            
+            # Add retry logic
+            retry_strategy = Retry(
+                total=3,
+                backoff_factor=1,
+                status_forcelist=[429, 500, 502, 503, 504],
+            )
+            adapter = HTTPAdapter(max_retries=retry_strategy)
+            session.mount("http://", adapter)
+            session.mount("https://", adapter)
+            
             headers = {
                 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-                'Referer': 'https://vidsrc.to/',  # Changed from stream_url - pretend we're on vidsrc.to
-                'Origin': 'https://vidsrc.to/',
-                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,image/apng,*/*;q=0.8',
+                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
                 'Accept-Language': 'en-US,en;q=0.9',
                 'Accept-Encoding': 'gzip, deflate, br',
                 'Connection': 'keep-alive',
                 'Upgrade-Insecure-Requests': '1',
                 'Sec-Fetch-Dest': 'iframe',
                 'Sec-Fetch-Mode': 'navigate',
-                'Sec-Fetch-Site': 'same-origin',  # Pretend it's same-origin
+                'Sec-Fetch-Site': 'cross-site',
+                'Sec-Fetch-User': '?1',
+                'DNT': '1',
                 'Cache-Control': 'max-age=0',
+                'sec-ch-ua': '"Not_A Brand";v="8", "Chromium";v="120", "Google Chrome";v="120"',
+                'sec-ch-ua-mobile': '?0',
+                'sec-ch-ua-platform': '"Windows"',
+                'Referer': 'https://vidsrc.to/',
+                'Origin': 'https://vidsrc.to/',
             }
             
             # Debug log
             print(f"DEBUG Proxy: Fetching {stream_url}")
             
-            response = requests.get(stream_url, headers=headers, timeout=15)
+            response = session.get(stream_url, headers=headers, timeout=15)
             embed_html = response.text
             
             # CRITICAL FIX for relative paths: Inject <base> tag so scripts/styles load correctly
