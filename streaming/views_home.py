@@ -71,13 +71,29 @@ def home_data(request):
         animation = animation_pool[:20]
         animation_data = MovieListSerializer(animation, many=True).data
         
-        # Trending Movies
-        trending = Movie.objects.filter(
+        # Trending Content - Mix of Movies and TV Shows (2020+)
+        trending_movies = list(Movie.objects.filter(
             content_type='movie',
             poster_url__isnull=False,
             year__gte=2020
-        ).order_by('-popularity')[:20]
-        trending_data = MovieListSerializer(trending, many=True).data
+        ).order_by('-popularity')[:15])
+        
+        trending_shows = list(Movie.objects.filter(
+            content_type='series',
+            poster_url__isnull=False,
+            year__gte=2020
+        ).order_by('-popularity')[:15])
+        
+        # Equally mix them
+        trending_list = []
+        for i in range(max(len(trending_movies), len(trending_shows))):
+            if i < len(trending_movies):
+                trending_list.append(trending_movies[i])
+            if i < len(trending_shows):
+                trending_list.append(trending_shows[i])
+        
+        # Take first 20 for the carousel
+        trending_data = MovieListSerializer(trending_list[:20], many=True).data
         
         # Combine all data
         response_data = {

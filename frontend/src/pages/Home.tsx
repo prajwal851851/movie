@@ -20,6 +20,7 @@ export const Home: React.FC = () => {
     const [heroMovies, setHeroMovies] = useState<Movie[]>(homeData.heroMovies || []);
     const [newReleases, setNewReleases] = useState<Movie[]>(homeData.newReleases || []);
     const [animationContent, setAnimationContent] = useState<Movie[]>(homeData.animationContent || []);
+    const [trendingContent, setTrendingContent] = useState<Movie[]>(homeData.trendingContent || []);
     const [recommendedMovies, setRecommendedMovies] = useState<Movie[]>([]);
     const [recsLoading, setRecsLoading] = useState(false);
 
@@ -54,6 +55,7 @@ export const Home: React.FC = () => {
             setHeroMovies(homeData.hero || []);
             setNewReleases(homeData.new_releases || []);
             setAnimationContent(homeData.animation || []);
+            setTrendingContent(homeData.trending || []);
 
             // Immediately show content
             setLoading(false);
@@ -62,7 +64,8 @@ export const Home: React.FC = () => {
             setPageCacheData('home', {
                 heroMovies: homeData.hero,
                 newReleases: homeData.new_releases,
-                animationContent: homeData.animation
+                animationContent: homeData.animation,
+                trendingContent: homeData.trending
             });
 
         } catch (error) {
@@ -117,6 +120,15 @@ export const Home: React.FC = () => {
                             movies={newReleases}
                             viewAllLink="/movies"
                         />
+
+                        {/* Trending Now */}
+                        {trendingContent.length > 0 && (
+                            <MovieCarousel
+                                title="🔥 Trending Now"
+                                movies={trendingContent}
+                                viewAllLink="/trending"
+                            />
+                        )}
 
                         {/* Animation Section */}
                         {animationContent.length > 0 && (
