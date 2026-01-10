@@ -3,7 +3,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from django.core.cache import cache
-from streaming.models import Movie, WatchHistory, UserFavorite
+from streaming.models import Movie, WatchHistory, UserFavorite, UserWatchlist
 from streaming.serializers import MovieSerializer, MovieListSerializer
 from .utils import get_tmdb_recommendations, get_imdb_id_for_tmdb
 from django.db.models import Q
@@ -121,6 +121,7 @@ class RecommendationViewSet(viewsets.ViewSet):
         # 1. Get user's recent interests
         recent_watches = WatchHistory.objects.filter(user=user).order_by('-last_watched')[:3]
         favorites = UserFavorite.objects.filter(user=user).order_by('-added_at')[:3]
+        watchlist = UserWatchlist.objects.filter(user=user).order_by('-added_at')[:3]
         
         base_movies = []
         for wh in recent_watches:
@@ -128,6 +129,9 @@ class RecommendationViewSet(viewsets.ViewSet):
         for fav in favorites:
             if fav.movie not in base_movies:
                 base_movies.append(fav.movie)
+        for wl in watchlist:
+            if wl.movie not in base_movies:
+                base_movies.append(wl.movie)
         
         if not base_movies:
             try:
@@ -187,7 +191,6 @@ class RecommendationViewSet(viewsets.ViewSet):
         1. Personal matches (History/Favorites/Watchlist) matching filters.
         2. TMDB Top Rated/Popular/New matching filters.
         """
-        from streaming.models import UserWatchlist
         import random
         
         media_type = request.query_params.get('media_type', 'movie')

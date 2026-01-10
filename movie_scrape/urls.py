@@ -1,6 +1,7 @@
 import os
 from django.contrib import admin
-from django.urls import path, include
+from django.urls import path, include, re_path
+from django.views.generic import TemplateView
 from django.http import JsonResponse
 from django.db import connection
 from django.core.management import call_command
@@ -44,4 +45,7 @@ urlpatterns = [
     
     # ChatBot API
     path('api/chatbot/', include('chatbot.urls')),
+    
+    # SPA Fallback: Serve index.html for any other non-API route to allow frontend routing
+    re_path(r'^((?!(api|admin|static|media|player)).)*$', TemplateView.as_view(template_name='index.html'), name='spa-fallback'),
 ]

@@ -13,7 +13,7 @@ import type { Movie } from '../types';
 
 export const Home: React.FC = () => {
     const { isAuthenticated } = useAuth();
-    const { watchHistory, favorites, pageCache, setPageCacheData } = useApp();
+    const { watchHistory, favorites, myList, pageCache, setPageCacheData } = useApp();
     const homeData = pageCache['home'] || {};
 
     const [loading, setLoading] = useState(!pageCache['home']);
@@ -44,7 +44,7 @@ export const Home: React.FC = () => {
         };
 
         fetchRecs();
-    }, [isAuthenticated, watchHistory.length, favorites.length]);
+    }, [isAuthenticated, watchHistory.length, favorites.length, myList.length]);
 
     const loadContent = async () => {
         try {
