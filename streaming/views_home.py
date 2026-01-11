@@ -28,8 +28,8 @@ def home_data(request):
     # Fetch all data in parallel using optimized filters
     try:
         from django.db.models import Q
-        # Set a hard cap for 2025 as 2026 content is not yet released/desired
-        current_year = 2025 
+        # Use current year dynamically
+        current_year = timezone.now().year
         
         # BASE QUERYSET: Items with active links and posters, strictly capped at current year
         base_qs = Movie.objects.filter(
@@ -45,7 +45,9 @@ def home_data(request):
             return queryset.order_by('-popularity', '-year', '-imdb_id')[:limit]
 
         # Helper to get a mixed pool of years
-        def get_mixed_year_pool(queryset, limit=20, years=[2025, 2024, 2023, 2022]):
+        def get_mixed_year_pool(queryset, limit=20, years=None):
+            if years is None:
+                years = [current_year, current_year-1, current_year-2, current_year-3]
             mix = []
             per_year_limit = max(1, (limit // len(years)) + 1)
             for y in years:
@@ -73,8 +75,9 @@ def home_data(request):
         series_pool = get_mixed_year_pool(base_qs.filter(content_type='series'), limit=20)
         popular_series_data = MovieListSerializer(series_pool, many=True).data
         
-        # 4. Animation Content - Mixed modern animation (2015-2025)
-        animation_pool = get_mixed_year_pool(base_qs.filter(genre_list__icontains='Animation'), limit=20, years=[2025, 2024, 2023, 2022, 2021])
+        # 4. Animation Content - Mixed modern animation (2015-current)
+        animation_years = [current_year, current_year-1, current_year-2, current_year-3, current_year-4]
+        animation_pool = get_mixed_year_pool(base_qs.filter(genre_list__icontains='Animation'), limit=20, years=animation_years)
         animation_data = MovieListSerializer(animation_pool, many=True).data
         
         # 5. Trending Content - Mixed trending hits (2022-2025)

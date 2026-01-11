@@ -360,12 +360,13 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
         is_upcoming = self.request.query_params.get('is_upcoming')
 
         # DEFAULT: Exclude upcoming content from main lists unless is_upcoming=true is passed
+        current_year = timezone.now().year
         if is_upcoming and is_upcoming.lower() == 'true':
-            # Include status='Upcoming' OR year >= 2026
-            queryset = queryset.filter(Q(status='Upcoming') | Q(year__gte=2026))
+            # Include status='Upcoming' OR year > current_year
+            queryset = queryset.filter(Q(status='Upcoming') | Q(year__gt=current_year))
         else:
-            # Exclude status='Upcoming' AND year >= 2026
-            queryset = queryset.exclude(status='Upcoming').exclude(year__gte=2026)
+            # Exclude status='Upcoming' AND year > current_year
+            queryset = queryset.exclude(status='Upcoming').exclude(year__gt=current_year)
 
         if content_type:
             queryset = queryset.filter(content_type=content_type)

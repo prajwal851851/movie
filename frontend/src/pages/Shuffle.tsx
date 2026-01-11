@@ -196,7 +196,7 @@ export const Shuffle: React.FC = () => {
                                     className="bg-dark-800/80 border border-white/10 rounded-xl px-6 py-3 text-white font-bold outline-none focus:ring-2 focus:ring-primary/50 transition-all cursor-pointer min-w-[140px]"
                                 >
                                     <option value="">Any Year</option>
-                                    {Array.from({ length: 76 }, (_, i) => 2025 - i).map(year => (
+                                    {Array.from({ length: 77 }, (_, i) => new Date().getFullYear() - i).map(year => (
                                         <option key={year} value={year}>{year}</option>
                                     ))}
                                 </select>

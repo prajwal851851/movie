@@ -2,6 +2,7 @@ import scrapy
 from scrapy import signals
 import json
 import os
+import datetime
 from scraper.items import MovieItem
 from streaming.models import Movie
 
@@ -29,6 +30,7 @@ class TmdbVidsrcSpider(scrapy.Spider):
         self.api_key = api_key
         self.limit = int(limit)
         self.max_pages = int(max_pages)
+        self.sync_trending = kwargs.get('sync_trending', 'false').lower() == 'true'
         self.count = 0
         self.existing_imdb_ids = set()
         
@@ -84,6 +86,22 @@ class TmdbVidsrcSpider(scrapy.Spider):
     
     def start_requests(self):
         """Lean Start: Yield only page 1 for each period/sort, subsequent pages handled by callback"""
+        if self.sync_trending:
+            self.logger.info('🚀 SYNC MODE (TV): Fetching trending shows and new releases...')
+            # 1. Trending TV
+            yield scrapy.Request(
+                f'https://api.themoviedb.org/3/trending/tv/day?api_key={self.api_key}',
+                callback=self.parse_popular_tv,
+                meta={'page': 1, 'period': 'Trending Today', 'sort': 'trending', 'priority': 20}
+            )
+            # 2. TV Airing Today
+            yield scrapy.Request(
+                f'https://api.themoviedb.org/3/tv/airing_today?api_key={self.api_key}&region=US',
+                callback=self.parse_popular_tv,
+                meta={'page': 1, 'period': 'Airing Today', 'sort': 'today', 'priority': 15}
+            )
+            return
+
         self.logger.info('--- SPIDER STARTING: SERIES DEEP CRAWL MODE (1990-2026) ---')
         
         import datetime
@@ -134,8 +152,9 @@ class TmdbVidsrcSpider(scrapy.Spider):
                         priority=1 # Discovery priority
                     )
 
-        # 2. Moderate-Volume: Yearly (2009 down to 1990)
-        for year in range(2009, 1989, -1):
+        # 2. Deep Crawl: Historical (2026 down to 2000)
+        # Using multiple sort methods to maximize unique items per year (TMDB cap is 500 pages per query)
+        for year in range(2026, 1999, -1):
             for sort_method in sort_options:
                 url = (
                     f'https://api.themoviedb.org/3/discover/tv?'
@@ -172,7 +191,7 @@ class TmdbVidsrcSpider(scrapy.Spider):
             if not shows: 
                 return
 
-            self.logger.info(f'📅 TV {period} | Page {page}/{min(500, total_pages)} ({sort}): Found {len(shows)} items')
+            self.logger.info(f'📅 TV {period} | Page {page}/{min(self.max_pages, 500, total_pages)} ({sort}): Found {len(shows)} items')
             
             for show in shows:
                 if self.count >= self.limit * 2: return
@@ -194,7 +213,7 @@ class TmdbVidsrcSpider(scrapy.Spider):
                 )
 
             # INCREMENTAL PAGING: If there are more results, yield next page
-            max_p = 500 if 'popularity' in sort else 100
+            max_p = min(self.max_pages, 500) # TMDB API hard cap is 500
             if page < total_pages and page < max_p:
                 next_page = page + 1
                 
@@ -214,7 +233,8 @@ class TmdbVidsrcSpider(scrapy.Spider):
                         f'sort_by={sort}'
                     )
                 else:
-                    year = response.meta['year']
+                    import datetime
+                    year = response.meta.get('year', datetime.datetime.now().year)
                     url = (
                         f'https://api.themoviedb.org/3/discover/tv?'
                         f'api_key={self.api_key}&'
@@ -242,6 +262,7 @@ class TmdbVidsrcSpider(scrapy.Spider):
         status = response.meta['status']
         
         html_content = response.text.lower()
+        content_len = len(response.text)
         
         # Markers that indicate the media is unavailable
         unavailable_markers = [
@@ -250,11 +271,18 @@ class TmdbVidsrcSpider(scrapy.Spider):
             "video not found",
             "no link found",
             "at the moment",
-            "unavailable"
+            "unavailable",
+            "404 not found"
         ]
         
-        if any(marker in html_content for marker in unavailable_markers) or response.status != 200:
-            self.logger.warning(f'⏭️ Skipping [SERIES] {item["title"]} ({year}) - Media unavailable on provider')
+        # STRICT VALIDATION:
+        # 1. Status must be 200 (vidsrc.me returns 404 for missing)
+        # 2. Content must be reasonably large (success is ~13kb, error is ~1kb)
+        # 3. No "unavailable" markers in HTML
+        is_unavailable = any(marker in html_content for marker in unavailable_markers)
+        
+        if response.status != 200 or content_len < 5000 or is_unavailable:
+            self.logger.warning(f'⏭️ Skipping [SERIES] {item["title"]} ({year}) - Media unavailable (Status: {response.status}, Len: {content_len})')
             return
 
         # If we reached here, the link is likely valid
@@ -374,20 +402,22 @@ class TmdbVidsrcSpider(scrapy.Spider):
                 'avg_runtime': data.get('episode_run_time')
             }
 
-            # Instead of yielding immediately, we validate the link first
+            # Instead of yielding immediately, we validate the link first using vidsrc.me
+            # (vidsrc.me correctly returns 404 for missing content, vidsrc.to does not)
             self.logger.info(f'🔍 Validating link for [SERIES] {item["title"]} ({year})...')
             
             yield scrapy.Request(
-                vidsrc_to_url,
+                vidsrc_me_url,
                 callback=self.validate_series_link,
                 meta={
                     'item': item,
                     'vidsrc_to_url': vidsrc_to_url,
                     'vidsrc_me_url': vidsrc_me_url,
                     'year': year,
-                    'status': status
+                    'status': status,
+                    'handle_httpstatus_list': [404] # We want to catch the 404
                 },
-                priority=10
+                priority=10 # Higher priority for validation requests
             )
 
         except Exception as e:

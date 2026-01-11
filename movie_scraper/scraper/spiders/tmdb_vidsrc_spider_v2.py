@@ -2,6 +2,7 @@ import scrapy
 from scrapy import signals
 import json
 import os
+import datetime
 from scraper.items import MovieItem
 from streaming.models import Movie
 
@@ -29,6 +30,7 @@ class TmdbVidsrcSpiderV2(scrapy.Spider):
         self.api_key = api_key
         self.limit = int(limit)
         self.max_pages = int(max_pages)
+        self.sync_trending = kwargs.get('sync_trending', 'false').lower() == 'true'
         self.count = 0
         self.existing_imdb_ids = set()
         
@@ -84,6 +86,22 @@ class TmdbVidsrcSpiderV2(scrapy.Spider):
     
     def start_requests(self):
         """Lean Start: Yield only page 1 for each period/sort, subsequent pages handled by callback"""
+        if self.sync_trending:
+            self.logger.info('🚀 SYNC MODE: Fetching trending movies and new releases...')
+            # 1. Trending Movies
+            yield scrapy.Request(
+                f'https://api.themoviedb.org/3/trending/movie/day?api_key={self.api_key}',
+                callback=self.parse_popular_movies,
+                meta={'page': 1, 'period': 'Trending Today', 'sort': 'trending', 'priority': 20}
+            )
+            # 2. Now Playing (Recent Releases)
+            yield scrapy.Request(
+                f'https://api.themoviedb.org/3/movie/now_playing?api_key={self.api_key}&region=US',
+                callback=self.parse_popular_movies,
+                meta={'page': 1, 'period': 'Now Playing', 'sort': 'recent', 'priority': 15}
+            )
+            return
+
         self.logger.info('--- SPIDER STARTING: MOVIES DEEP CRAWL MODE (1990-2026) ---')
         
         import datetime
@@ -136,8 +154,9 @@ class TmdbVidsrcSpiderV2(scrapy.Spider):
                         priority=1 # Lowest priority: Discovery
                     )
 
-        # 2. Moderate-Volume: Yearly (2009 down to 1990)
-        for year in range(2009, 1989, -1):
+        # 2. Deep Crawl: Historical (2026 down to 2000)
+        # Using multiple sort methods to maximize unique items per year (TMDB cap is 500 pages per query)
+        for year in range(2026, 1999, -1):
             for sort_method in sort_options:
                 url = (
                     f'https://api.themoviedb.org/3/discover/movie?'
@@ -196,14 +215,14 @@ class TmdbVidsrcSpiderV2(scrapy.Spider):
                 )
 
             # INCREMENTAL PAGING: If there are more results, yield next page
-            max_p = 500 if 'popularity' in sort else 50
+            max_p = min(self.max_pages, 500) # TMDB API hard cap is 500
             if page < total_pages and page < max_p:
                 next_page = page + 1
                 
                 # Reconstruct URL
                 if response.meta.get('is_monthly'):
-                    year = response.meta['year']
-                    month = response.meta['month']
+                    year = response.meta.get('year', datetime.datetime.now().year)
+                    month = response.meta.get('month', datetime.datetime.now().month)
                     import calendar
                     try: last_day = calendar.monthrange(year, month)[1]
                     except: last_day = 30
@@ -217,7 +236,7 @@ class TmdbVidsrcSpiderV2(scrapy.Spider):
                         f'sort_by={sort}'
                     )
                 else:
-                    year = response.meta['year']
+                    year = response.meta.get('year', datetime.datetime.now().year)
                     url = (
                         f'https://api.themoviedb.org/3/discover/movie?'
                         f'api_key={self.api_key}&'
@@ -316,18 +335,20 @@ class TmdbVidsrcSpiderV2(scrapy.Spider):
                 'runtime': data.get('runtime')
             }
 
-            # Instead of yielding immediately, we validate the link first
+            # Instead of yielding immediately, we validate the link first using vidsrc.me
+            # (vidsrc.me correctly returns 404 for missing content, vidsrc.to does not)
             self.logger.info(f'🔍 Validating link for [MOVIE] {item["title"]} ({year})...')
             
             yield scrapy.Request(
-                vidsrc_to_url,
+                vidsrc_me_url,
                 callback=self.validate_movie_link,
                 meta={
                     'item': item,
                     'vidsrc_to_url': vidsrc_to_url,
                     'vidsrc_me_url': vidsrc_me_url,
                     'year': year,
-                    'status': status
+                    'status': status,
+                    'handle_httpstatus_list': [404] # We want to catch the 404
                 },
                 priority=10 # Higher priority for validation requests
             )
@@ -344,6 +365,7 @@ class TmdbVidsrcSpiderV2(scrapy.Spider):
         status = response.meta['status']
         
         html_content = response.text.lower()
+        content_len = len(response.text)
         
         # Markers that indicate the media is unavailable
         unavailable_markers = [
@@ -351,12 +373,19 @@ class TmdbVidsrcSpiderV2(scrapy.Spider):
             "this video is not available",
             "video not found",
             "no link found",
-            "at the moment", # From "This media is unavailable at the moment"
-            "unavailable"
+            "at the moment",
+            "unavailable",
+            "404 not found"
         ]
         
-        if any(marker in html_content for marker in unavailable_markers) or response.status != 200:
-            self.logger.warning(f'⏭️ Skipping [MOVIE] {item["title"]} ({year}) - Media unavailable on provider')
+        # STRICT VALIDATION:
+        # 1. Status must be 200 (vidsrc.me returns 404 for missing)
+        # 2. Content must be reasonably large (success is ~13kb, error is ~1kb)
+        # 3. No "unavailable" markers in HTML
+        is_unavailable = any(marker in html_content for marker in unavailable_markers)
+        
+        if response.status != 200 or content_len < 5000 or is_unavailable:
+            self.logger.warning(f'⏭️ Skipping [MOVIE] {item["title"]} ({year}) - Media unavailable (Status: {response.status}, Len: {content_len})')
             return
 
         # If we reached here, the link is likely valid

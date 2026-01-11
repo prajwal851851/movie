@@ -62,7 +62,7 @@ INSTALLED_APPS = [
 # Daphne forces an asyncio reactor that deadlocks Scrapy on Windows.
 # We remove daphne and channels when running a scraper command to allow Scrapy to use its own reactor.
 import sys
-if os.environ.get('IS_SCRAPER') == 'true' or any(cmd in sys.argv for cmd in ['run_improved_scraper', 'run_scraper', 'crawl']):
+if os.environ.get('IS_SCRAPER') == 'true' or any(cmd in sys.argv for cmd in ['run_improved_scraper', 'run_scraper', 'crawl', 'sync_content']):
     for app in ['daphne', 'channels']:
         if app in INSTALLED_APPS:
             INSTALLED_APPS.remove(app)

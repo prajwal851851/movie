@@ -37,19 +37,19 @@ class Command(BaseCommand):
             '--spider',
             type=str,
             default='archive',
-            choices=['archive', 'makemovies', 'goojara', 'goojara_v2','sflix', 'oneflix_ultimate', 'oneflix_network', 'tmdb_vidsrc', 'tmdb_vidsrc_v2', 'all'],
+            choices=['archive', 'makemovies', 'goojara', 'goojara_v2', 'sflix', 'oneflix_ultimate', 'oneflix_network', 'tmdb_vidsrc', 'tmdb_vidsrc_v2', 'sync', 'all'],
             help='Which spider to run (archive, makemovies, goojara, goojara_v2, m4uhd, oneflix_ultimate, oneflix_network, tmdb_vidsrc, or all)'
         )
         parser.add_argument(
             '--limit',
             type=int,
-            default=30,
+            default=50000,
             help='Maximum number of movies to scrape'
         )
         parser.add_argument(
             '--max-pages',
             type=int,
-            default=5,
+            default=500,
             help='Maximum number of pages to scrape per URL (for pagination support)'
         )
         parser.add_argument(
@@ -57,6 +57,11 @@ class Command(BaseCommand):
             type=str,
             default=None,
             help='TMDB API key (required for tmdb_vidsrc spider)'
+        )
+        parser.add_argument(
+            '--sync-trending',
+            action='store_true',
+            help='Run in trending sync mode'
         )
 
     def handle(self, *args, **options):
@@ -155,15 +160,17 @@ class Command(BaseCommand):
                 self.stdout.write('Adding 1Flix Network Capture spider (Advanced URL Extraction)...')
                 process.crawl(OneflixNetworkCaptureSpider, limit=limit, max_pages=max_pages)
             
-            if spider_choice == 'tmdb_vidsrc':
+            if spider_choice == 'tmdb_vidsrc' or spider_choice == 'sync' or spider_choice == 'all':
                 api_key = options.get('api_key') or '9c179ef2342597bccad54c238061343e'
-                self.stdout.write('Adding TMDB-VidSrc spider (API-based, no scraping)...')
-                process.crawl(TmdbVidsrcSpider, api_key=api_key, limit=limit, max_pages=max_pages)
+                sync_trending = 'true' if options.get('sync_trending') or spider_choice == 'sync' else 'false'
+                self.stdout.write(f'Adding TMDB-VidSrc spider (Sync: {sync_trending})...')
+                process.crawl(TmdbVidsrcSpider, api_key=api_key, limit=limit, max_pages=max_pages, sync_trending=sync_trending)
 
-            if spider_choice == 'tmdb_vidsrc_v2':
+            if spider_choice == 'tmdb_vidsrc_v2' or spider_choice == 'sync' or spider_choice == 'all':
                 api_key = options.get('api_key') or '9c179ef2342597bccad54c238061343e'
-                self.stdout.write('Adding TMDB-VidSrc Spider V2 (High Detail + Metadata)...')
-                process.crawl(TmdbVidsrcSpiderV2, api_key=api_key, limit=limit, max_pages=max_pages)
+                sync_trending = 'true' if options.get('sync_trending') or spider_choice == 'sync' else 'false'
+                self.stdout.write(f'Adding TMDB-VidSrc Spider V2 (Sync: {sync_trending})...')
+                process.crawl(TmdbVidsrcSpiderV2, api_key=api_key, limit=limit, max_pages=max_pages, sync_trending=sync_trending)
 
             self.stdout.write(self.style.SUCCESS('\nStarting crawl...'))
             process.start()

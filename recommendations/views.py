@@ -40,8 +40,8 @@ GENRE_MAP = {
 
 def get_random_movies(limit=15, content_type=None, is_kids=False, genre_name=None, year=None, exclude_ids=None, min_year=2015):
     # Efficiently get random movies with active links, prioritizing MODERN content.
-    # Set hard cap for 2025 as 2026 is unreleased
-    current_year = 2025
+    # Use current year dynamically
+    current_year = timezone.now().year
     
     # BASE QUERY: Active Links + Valid Posters + Modern/Capped Years
     query = Q(links__is_active=True, poster_url__isnull=False)
@@ -113,8 +113,8 @@ class RecommendationViewSet(viewsets.ViewSet):
         # 0. Handle Guests - Show "Popular Picks" with 50/50 mix of recent movies and TV shows
         if not user.is_authenticated:
             try:
-                # Get recent popular movies (2018-2025)
-                current_year = 2025
+                # Get recent popular movies
+                current_year = timezone.now().year
                 recent_movies = Movie.objects.filter(
                     content_type='movie',
                     year__gte=2018,
@@ -198,7 +198,7 @@ class RecommendationViewSet(viewsets.ViewSet):
         titles = [r['title'] for r in all_recs]
         
         # Match movies we actually have links and posters for
-        current_year = 2025
+        current_year = timezone.now().year
         q_filter = (Q(imdb_id__in=imdb_ids) | Q(title__in=titles)) & Q(links__is_active=True, poster_url__isnull=False)
         q_filter &= Q(year__lte=current_year, year__gte=2015) # Strictly modern
         q_filter &= ~Q(poster_url='')
@@ -328,7 +328,7 @@ class RecommendationViewSet(viewsets.ViewSet):
             return Response(data)
             
         # 3. COMBINE: Personal matches first, then discovery pool
-        current_year = 2025
+        current_year = timezone.now().year
         seen_ids = set([m.imdb_id for m in personal_matches])
         titles = list(set([item['title'] for item in all_tmdb_items])) # Distinct titles pool
         
