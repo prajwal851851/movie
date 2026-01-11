@@ -202,15 +202,15 @@ EMAIL_BACKEND = 'movie_scrape.email_backend.ResendEmailBackend'
 RESEND_API_KEY = os.getenv('RESEND_API_KEY', 're_7TQyGKqZ_G3AquaHxPf8V7qnapG185EzF')
 DEFAULT_FROM_EMAIL = 'onboarding@resend.dev' # Mandatory for free Resend accounts
 
-CORS_ALLOWED_ORIGINS = os.getenv('CORS_ALLOWED_ORIGINS', 'https://streammux.netlify.app').split(',') if os.getenv('CORS_ALLOWED_ORIGINS') else ['https://streammux.netlify.app']
-if not CORS_ALLOWED_ORIGINS:
-    CORS_ALLOW_ALL_ORIGINS = True
+CORS_ALLOW_ALL_ORIGINS = os.getenv('CORS_ALLOW_ALL_ORIGINS', 'False') == 'True'
+if not CORS_ALLOW_ALL_ORIGINS:
+    CORS_ALLOWED_ORIGINS = os.getenv('CORS_ALLOWED_ORIGINS', 'https://streammux.netlify.app,https://streammux.digital,https://www.streammux.digital').split(',')
 else:
-    CORS_ALLOW_ALL_ORIGINS = False
+    CORS_ALLOWED_ORIGINS = []
 
 # Essential for Production POST requests (Login, Favorites, Reviews)
 # If this is missing, Django blocks POST requests from external domains even if CORS is allowed
-CSRF_TRUSTED_ORIGINS = os.getenv('CSRF_TRUSTED_ORIGINS', 'https://streammux.netlify.app,https://movie-backend-g3sn.onrender.com,http://localhost:5173,http://127.0.0.1:5173').split(',')
+CSRF_TRUSTED_ORIGINS = os.getenv('CSRF_TRUSTED_ORIGINS', 'https://streammux.netlify.app,https://streammux.digital,https://www.streammux.digital,https://movie-backend-g3sn.onrender.com,http://localhost:5173,http://127.0.0.1:5173').split(',')
 
 CORS_ALLOW_CREDENTIALS = True
 
