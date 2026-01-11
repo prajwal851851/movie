@@ -12,6 +12,11 @@ https://docs.djangoproject.com/en/6.0/ref/settings/
 
 from pathlib import Path
 import os
+import dj_database_url
+from dotenv import load_dotenv
+
+# Load environment variables from .env file
+load_dotenv()
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -21,17 +26,12 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-$#slbpin0@#=h_9#ep#x4h&ci#z3bcfl-2^*$h%rcftl1h*6s1'
+SECRET_KEY = os.getenv('SECRET_KEY', 'django-insecure-$#slbpin0@#=h_9#ep#x4h&ci#z3bcfl-2^*$h%rcftl1h*6s1')
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.getenv('DEBUG', 'True') == 'True'
 
-ALLOWED_HOSTS = ['localhost',
-                 '192.168.1.3',
-                 '192.168.1.4',
-                 '127.0.0.1',
-                 '*'
-                ]
+ALLOWED_HOSTS = os.getenv('ALLOWED_HOSTS', 'localhost,127.0.0.1,192.168.1.3,192.168.1.4,127.0.0.1,*').split(',')
 
 
 # Application definition
@@ -69,6 +69,7 @@ if os.environ.get('IS_SCRAPER') == 'true' or any(cmd in sys.argv for cmd in ['ru
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -89,7 +90,7 @@ else:
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [TEMPLATE_DIR],
+        'DIRS': [TEMPLATE_DIR, BASE_DIR / 'frontend' / 'dist'],
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
@@ -104,8 +105,10 @@ TEMPLATES = [
 STATIC_URL = '/static/'
 STATICFILES_DIRS = [
     BASE_DIR / 'static',
-    BASE_DIR / 'frontend' / 'dist',  # React build output
 ]
+# Only add frontend/dist if it exists (prevents Render build warnings)
+if (BASE_DIR / 'frontend' / 'dist').exists():
+    STATICFILES_DIRS.append(BASE_DIR / 'frontend' / 'dist')
 
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media' 
@@ -121,17 +124,18 @@ CHANNEL_LAYERS = {
 
 
 # Database
-# https://docs.djangoproject.com/en/6.0/ref/settings/#databases
-
 DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
-        'OPTIONS': {
-            'timeout': 30,  # 30 seconds timeout to avoid "database is locked" errors
-        },
-    }
+    'default': dj_database_url.config(
+        default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
+        conn_max_age=600,
+    )
 }
+
+# Optional: Keep SQLite specific options if it's currently using SQLite
+if DATABASES['default']['ENGINE'] == 'django.db.backends.sqlite3':
+    DATABASES['default']['OPTIONS'] = {
+        'timeout': 30,
+    }
 
 
 # Password validation
@@ -170,7 +174,8 @@ AUTH_USER_MODEL = 'users.CustomUser'
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/6.0/howto/static-files/
 
-# Keep a single STATIC_URL definition
+STATIC_URL = '/static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 # Allow iframe embedding for proxy player
 X_FRAME_OPTIONS = 'SAMEORIGIN'
@@ -192,17 +197,47 @@ SIMPLE_JWT = {
 }
 
 # Email Backend Settings
-# For production (Gmail)
-EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
-EMAIL_HOST = 'smtp.gmail.com'
-EMAIL_PORT = 587
-EMAIL_USE_TLS = True
-EMAIL_HOST_USER = 'prajwaldhital851@gmail.com'
-EMAIL_HOST_PASSWORD = 'fbjx bfgm uyoe ysdk'
-DEFAULT_FROM_EMAIL = 'prajwaldhital851@gmail.com'
+# Switching to Resend.com because Render blocks Gmail SMTP
+EMAIL_BACKEND = 'movie_scrape.email_backend.ResendEmailBackend'
+RESEND_API_KEY = os.getenv('RESEND_API_KEY', 're_7TQyGKqZ_G3AquaHxPf8V7qnapG185EzF')
+DEFAULT_FROM_EMAIL = 'noreply@streammux.digital'
 
-CORS_ALLOW_ALL_ORIGINS = True # In production, set this to specific frontend URL
+CORS_ALLOW_ALL_ORIGINS = os.getenv('CORS_ALLOW_ALL_ORIGINS', 'False') == 'True'
+if not CORS_ALLOW_ALL_ORIGINS:
+    CORS_ALLOWED_ORIGINS = os.getenv('CORS_ALLOWED_ORIGINS', 'https://streammux.netlify.app,https://streammux.digital,https://www.streammux.digital').split(',')
+else:
+    CORS_ALLOWED_ORIGINS = []
+
+# Essential for Production POST requests (Login, Favorites, Reviews)
+# If this is missing, Django blocks POST requests from external domains even if CORS is allowed
+CSRF_TRUSTED_ORIGINS = os.getenv('CSRF_TRUSTED_ORIGINS', 'https://streammux.netlify.app,https://streammux.digital,https://www.streammux.digital,https://movie-backend-g3sn.onrender.com,http://localhost:5173,http://127.0.0.1:5173').split(',')
+
 CORS_ALLOW_CREDENTIALS = True
 
+# Explicitly allow headers for cross-origin JWT auth
+CORS_ALLOW_HEADERS = [
+    'accept',
+    'accept-encoding',
+    'authorization',
+    'content-type',
+    'dnt',
+    'origin',
+    'user-agent',
+    'x-csrftoken',
+    'x-requested-with',
+]
+
+# CSRF Cookie Settings
+# Since we are using csrf_exempt on critical API views and JWT for auth, 
+# these are less critical but still good for security on other views.
+CSRF_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_HTTPONLY = False
+CSRF_COOKIE_SAMESITE = 'None' if not DEBUG else 'Lax'
+SESSION_COOKIE_SECURE = not DEBUG
+SESSION_COOKIE_SAMESITE = 'None' if not DEBUG else 'Lax'
+
 # Google AI Gemini API Key
-GOOGLE_AI_API_KEY = "AIzaSyCW5U_y-NWB7_Q_t5WjhBap6ynN6ZoRRgQ"
+GOOGLE_AI_API_KEY = os.getenv("GOOGLE_AI_API_KEY")
+
+# OpenAI API Key
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
