@@ -1,10 +1,9 @@
-// MovieCard component - Displays movie poster with hover effects
-
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { Movie } from '../types';
 import { Badge } from './Badge';
 import { useApp } from '../context/AppContext';
+import { ShareButton } from './ShareButton';
 
 interface MovieCardProps {
     movie: Movie;
@@ -96,6 +95,13 @@ export const MovieCard: React.FC<MovieCardProps> = ({
                             </svg>
                         )}
                     </button>
+
+                    {/* Share Button */}
+                    <ShareButton
+                        movie={movie}
+                        className="p-1 text-white/60 hover:text-white transition-all duration-500 ease-[cubic-bezier(0.4,0,0.2,1)] hover:scale-125 hover:-translate-y-1 active:scale-90 drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]"
+                        iconSize={16}
+                    />
 
                     {/* Favorite Button */}
                     <button

@@ -8,6 +8,7 @@ import { useAuth } from '../context/AuthContext';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { MovieCarousel } from '../components/MovieCarousel';
 import { ReviewSection } from '../components/ReviewSection';
+import { ShareButton } from '../components/ShareButton';
 import type { Movie, StreamingLink } from '../types';
 
 export const Watch: React.FC = () => {
@@ -753,6 +754,14 @@ export const Watch: React.FC = () => {
                                     </div>
                                     <span className="text-[10px] font-bold uppercase tracking-wider">{dislikesCount} Disliked</span>
                                 </button>
+
+                                {/* Share Button */}
+                                <ShareButton
+                                    movie={movie}
+                                    className="flex flex-col items-center gap-1 group text-gray-400 hover:text-white transition-all active:scale-90"
+                                    iconSize={16}
+                                    showLabel={true}
+                                />
 
                                 {/* Watch Party Button */}
                                 <button
