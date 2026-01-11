@@ -546,6 +546,7 @@ export const Watch: React.FC = () => {
                 title={`Watch ${movie.title} (${movie.year}) Online Free`}
                 description={movie.synopsis}
                 ogImage={movie.poster_url}
+                canonicalUrl={`https://streammux.digital/watch/${movie.imdb_id}`}
                 type="video.movie"
                 schema={schemaMarkup}
             />

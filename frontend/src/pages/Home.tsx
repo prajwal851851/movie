@@ -100,6 +100,7 @@ export const Home: React.FC = () => {
             <SEOMeta
                 title="Home | StreamMux - Official Site"
                 description="StreamMux is the best place to watch movies and TV series online for free. HD streaming, no registration, and social features like Watch Parties."
+                canonicalUrl="https://streammux.digital"
             />
             {/* Hero Slider */}
             {heroMovies.length > 0 && <HeroSlider movies={heroMovies} />}

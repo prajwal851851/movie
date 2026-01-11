@@ -198,6 +198,7 @@ export const Movies: React.FC = () => {
             <SEOMeta
                 title={searchQuery ? `Search: ${searchQuery}` : (genreFilter ? `${genreFilter} Movies` : "All Movies")}
                 description={`Watch ${genreFilter || 'the latest'} movies for free on StreamMux. High quality, no registration required.`}
+                canonicalUrl="https://streammux.digital/movies"
             />
             {/* Filter Bar (Sticky) */}
             <div className="sticky top-[104px] md:top-[72px] z-40 px-6 py-4 flex flex-wrap items-center justify-between gap-4 bg-dark-900/95 backdrop-blur-md border-b border-white/5 shadow-lg transition-all duration-300">

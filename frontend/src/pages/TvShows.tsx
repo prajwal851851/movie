@@ -196,6 +196,7 @@ export const TvShows: React.FC = () => {
             <SEOMeta
                 title={searchQuery ? `TV Search: ${searchQuery}` : (genreFilter ? `${genreFilter} TV Shows` : "TV Shows Archive")}
                 description={`Explore the best ${genreFilter || 'free'} TV series on StreamMux. Stream in HD with no monthly fees.`}
+                canonicalUrl="https://streammux.digital/series"
             />
             {/* Filter Bar */}
             <div className="sticky top-[104px] md:top-[72px] z-40 px-6 py-4 flex flex-wrap items-center justify-between gap-4 bg-dark-900/95 backdrop-blur-md border-b border-white/5 shadow-lg transition-all duration-300">
