@@ -199,7 +199,7 @@ SIMPLE_JWT = {
 # Email Backend Settings
 # Switching to Resend.com because Render blocks Gmail SMTP
 EMAIL_BACKEND = 'movie_scrape.email_backend.ResendEmailBackend'
-RESEND_API_KEY = os.getenv('RESEND_API_KEY', 're_7TQyGKqZ_G3AquaHxPf8V7qnapG185EzF')
+RESEND_API_KEY = os.getenv('RESEND_API_KEY', 're_F2zSJTUW_taCGPdy69XduFYF65aSZhnvq')
 DEFAULT_FROM_EMAIL = 'noreply@streammux.digital'
 
 CORS_ALLOW_ALL_ORIGINS = os.getenv('CORS_ALLOW_ALL_ORIGINS', 'False') == 'True'
