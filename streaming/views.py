@@ -340,7 +340,7 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
         is_simple = self.request.query_params.get('simple', 'false').lower() == 'true'
         
         if is_simple:
-            queryset = Movie.objects.all()
+            queryset = Movie.objects.filter(links__is_active=True).distinct()
         else:
             # ANNOTATION OPTIMIZATION: Pre-calculate counts/ratings in the DB to avoid N+1 queries.
             queryset = Movie.objects.annotate(
@@ -351,8 +351,16 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
         
         # Only prefetch links/reviews when viewing the detail (which uses MovieSerializer)
         if self.action == 'retrieve':
-            queryset = queryset.prefetch_related('links', 'reviews')
-            
+            from django.db.models import Prefetch
+            queryset = queryset.prefetch_related(
+                Prefetch('links', queryset=StreamingLink.objects.filter(is_active=True)),
+                'reviews'
+            )
+        
+        # GLOBAL FILTER: Only show items that have at least one active streaming link
+        # This ensures every movie/TV show shown is actual playable
+        # distinct() is required because an item can have multiple active links
+        queryset = queryset.filter(links__is_active=True).distinct()
         content_type = self.request.query_params.get('content_type')
         search = self.request.query_params.get('search')
         year = self.request.query_params.get('year')
@@ -687,12 +695,17 @@ class MovieWatchView(APIView):
     
     def get(self, request, imdb_id):
         # Optimization: Use the same annotation as MovieViewSet for consistency
+        # Only fetch active links for the watch page
+        from django.db.models import Prefetch
         movie = get_object_or_404(
             Movie.objects.annotate(
                 likes_count=Count('interactions', filter=Q(interactions__interaction_type='like')),
                 dislikes_count=Count('interactions', filter=Q(interactions__interaction_type='dislike')),
                 average_rating=Avg('reviews__rating')
-            ).prefetch_related('links', 'reviews'), 
+            ).prefetch_related(
+                Prefetch('links', queryset=StreamingLink.objects.filter(is_active=True)),
+                'reviews'
+            ), 
             imdb_id=imdb_id
         )
         
@@ -714,9 +727,41 @@ class MovieWatchView(APIView):
             'vidcloud': 80,
             'doodstream': 10
         }
+        backup_servers = [
+            {'name': 'VidSrc XYZ', 'base': 'https://vidsrc.xyz/embed/', 'type': 'vidsrc_v2', 'priority': 85},
+            {'name': 'VidSrc PM', 'base': 'https://vidsrc.pm/v2/embed/', 'type': 'vidsrc_v2', 'priority': 84},
+            {'name': 'VidSrc CC', 'base': 'https://vidsrc.cc/v2/embed/', 'type': 'vidsrc_v2', 'priority': 83},
+            {'name': '2Embed', 'base': 'https://www.2embed.cc/embed/', 'type': '2embed', 'priority': 70},
+        ]
         
+        injected_links = []
+        for server in backup_servers:
+            url = ""
+            if movie.content_type == 'series':
+                if server['type'] == 'vidsrc_v2':
+                    url = f"{server['base']}tv/{imdb_id}/1/1"
+                else: # 2embed
+                    url = f"https://www.2embed.cc/embedtv/{imdb_id}&s=1&e=1"
+            else:
+                url = f"{server['base']}movie/{imdb_id}"
+                
+            injected_links.append({
+                'id': f"injected_{server['name'].lower().replace(' ', '_')}",
+                'link_id': None,
+                'server_name': server['name'],
+                'stream_url': url,
+                'quality': 'HD',
+                'language': 'EN',
+                'is_active': True,
+                'priority': server['priority'],
+                'needs_proxy': False,
+                'is_injected': True
+            })
+
         processed_links = []
+        # Add original links
         for link in data.get('links', []):
+            link['is_injected'] = False
             stream_url = link.get('stream_url', '').lower()
             server_name = link.get('server_name', '').lower()
             
@@ -757,9 +802,19 @@ class MovieWatchView(APIView):
             
             processed_links.append(link)
         
+        # Merge Injected + Original
+        # We only add injected if they aren't already there (by domain)
+        final_processed = processed_links.copy()
+        existing_domains = [l['stream_url'].split('/')[2] for l in processed_links if '/' in l.get('stream_url', '')]
+        
+        for inj in injected_links:
+            inj_domain = inj['stream_url'].split('/')[2]
+            if inj_domain not in existing_domains:
+                final_processed.append(inj)
+
         # Sort links: Priority High to Low
-        processed_links.sort(key=lambda x: x.get('priority', 0), reverse=True)
-        data['links'] = processed_links
+        final_processed.sort(key=lambda x: x.get('priority', 0), reverse=True)
+        data['links'] = final_processed
         
         print(f"{'='*60}\n")
 

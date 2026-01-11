@@ -119,7 +119,7 @@ class TmdbVidsrcSpiderV2(scrapy.Spider):
         ]
         
         # 1. High-Volume: Monthly (2026 down to 2010)
-        for year in range(2025 + 1, 2009, -1):
+        for year in range(2026 + 1, 1900, -1):
             for month in range(12, 0, -1):
                 startDate = f"{year}-{month:02d}-01"
                 import calendar
@@ -154,9 +154,9 @@ class TmdbVidsrcSpiderV2(scrapy.Spider):
                         priority=1 # Lowest priority: Discovery
                     )
 
-        # 2. Deep Crawl: Historical (2026 down to 2000)
+        # 2. Deep Crawl: Historical (2026 down to 1899)
         # Using multiple sort methods to maximize unique items per year (TMDB cap is 500 pages per query)
-        for year in range(2026, 1999, -1):
+        for year in range(2026, 1899, -1):
             for sort_method in sort_options:
                 url = (
                     f'https://api.themoviedb.org/3/discover/movie?'
@@ -375,7 +375,10 @@ class TmdbVidsrcSpiderV2(scrapy.Spider):
             "no link found",
             "at the moment",
             "unavailable",
-            "404 not found"
+            "404 not found",
+            "could not find",
+            "content not available",
+            "please try again later"
         ]
         
         # STRICT VALIDATION:
@@ -384,7 +387,7 @@ class TmdbVidsrcSpiderV2(scrapy.Spider):
         # 3. No "unavailable" markers in HTML
         is_unavailable = any(marker in html_content for marker in unavailable_markers)
         
-        if response.status != 200 or content_len < 5000 or is_unavailable:
+        if response.status != 200 or content_len < 6000 or is_unavailable:
             self.logger.warning(f'⏭️ Skipping [MOVIE] {item["title"]} ({year}) - Media unavailable (Status: {response.status}, Len: {content_len})')
             return
 

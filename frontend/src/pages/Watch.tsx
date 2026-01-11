@@ -212,12 +212,29 @@ export const Watch: React.FC = () => {
             // Iframe embed
             let finalUrl = link.stream_url;
 
-            // Handle TV Show parameter injection for VidSrc
+            // Handle TV Show parameter injection for VidSrc clones and alternatives
             if (movie?.content_type === 'series') {
-                if (link.stream_url.includes('vidsrc.to')) {
-                    finalUrl = `https://vidsrc.to/embed/tv/${imdbId}/${selectedSeason}/${selectedEpisode}`;
-                } else if (link.stream_url.includes('vidsrc.me')) {
+                const lowerUrl = link.stream_url.toLowerCase();
+
+                // Modern VidSrc clones (vidsrc.to, vidsrc.xyz, vidsrc.pm, vidsrc.cc, etc.)
+                // These typically use the /tv/imdbID/s/e format
+                if (lowerUrl.includes('vidsrc.to') || lowerUrl.includes('vidsrc.xyz') ||
+                    lowerUrl.includes('vidsrc.pm') || lowerUrl.includes('vidsrc.cc') ||
+                    lowerUrl.includes('vidplay.to')) {
+
+                    const domain = link.stream_url.split('/')[2];
+                    const isV2 = lowerUrl.includes('.pm') || lowerUrl.includes('.cc');
+                    const pathPrefix = isV2 ? 'v2/embed' : 'embed';
+
+                    finalUrl = `https://${domain}/${pathPrefix}/tv/${imdbId}/${selectedSeason}/${selectedEpisode}`;
+                }
+                // Legacy VidSrc and 2Embed styles (vidsrc.me, 2embed.cc, etc.)
+                // These typically use query parameters ?imdb=ID&s=S&e=E
+                else if (lowerUrl.includes('vidsrc.me')) {
                     finalUrl = `https://vidsrc.me/embed/tv?imdb=${imdbId}&s=${selectedSeason}&e=${selectedEpisode}`;
+                }
+                else if (lowerUrl.includes('2embed.cc')) {
+                    finalUrl = `https://www.2embed.cc/embedtv/${imdbId}&s=${selectedSeason}&e=${selectedEpisode}`;
                 }
             }
 

@@ -144,6 +144,10 @@ class RecommendationViewSet(viewsets.ViewSet):
                 random.shuffle(popular_picks)
                 popular_picks = popular_picks[:20]
                 
+                # FINAL SAFETY FILTER: Ensure every item returned has at least one active link
+                # This prevents unplayable "zombie" entries from leaking through.
+                popular_picks = [m for m in popular_picks if m.links.filter(is_active=True).exists()]
+                
                 # Final check: Ensure we never return 1900s even in lists
                 popular_picks = [m for m in popular_picks if m.year and m.year >= 2015]
                 
@@ -217,6 +221,9 @@ class RecommendationViewSet(viewsets.ViewSet):
             except Exception as e:
                 print(f"Error in match fallback: {e}")
                 local_matches = []
+        
+        # Final safety check: ensure all results have active links and posters
+        local_matches = [m for m in local_matches if m.links.filter(is_active=True).exists() and m.poster_url]
         
         # Use MovieListSerializer for personalized suggestions list
         serializer = MovieListSerializer(local_matches, many=True)
@@ -378,6 +385,9 @@ class RecommendationViewSet(viewsets.ViewSet):
             final_list = personal_matches + rest
             final_list = final_list[:limit]
             
+        # Final safety check: ensure all results have active links and posters
+        final_list = [m for m in final_list if m.links.filter(is_active=True).exists() and m.poster_url]
+        
         # Use MovieListSerializer for combined discovery list results
         data = MovieListSerializer(final_list, many=True).data
         # Only cache if not personalized or if guest
