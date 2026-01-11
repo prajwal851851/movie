@@ -38,12 +38,21 @@ GENRE_MAP = {
     "War & Politics": "10768"
 }
 
-def get_random_movies(limit=15, content_type=None, is_kids=False, genre_name=None, year=None, exclude_ids=None):
-    # Efficiently get random movies with active links, supporting filters and multi-stage fallback.
-    # Prioritize: Active Links + Posters
-    current_year = timezone.now().year
-    query = Q(links__is_active=True, poster_url__isnull=False, year__lte=current_year + 1)
+def get_random_movies(limit=15, content_type=None, is_kids=False, genre_name=None, year=None, exclude_ids=None, min_year=2015):
+    # Efficiently get random movies with active links, prioritizing MODERN content.
+    # Set hard cap for 2025 as 2026 is unreleased
+    current_year = 2025
+    
+    # BASE QUERY: Active Links + Valid Posters + Modern/Capped Years
+    query = Q(links__is_active=True, poster_url__isnull=False)
     query &= ~Q(poster_url='')
+    
+    # Apply Year Caps
+    if year:
+        query &= Q(year=year)
+    else:
+        # Strictly block future dates and prioritize items since min_year
+        query &= Q(year__lte=current_year, year__gte=min_year)
     
     if content_type:
         query &= Q(content_type=content_type)
@@ -51,8 +60,6 @@ def get_random_movies(limit=15, content_type=None, is_kids=False, genre_name=Non
         query &= Q(genre_list__icontains='Animation')
     if genre_name:
         query &= Q(genre_list__icontains=genre_name)
-    if year:
-        query &= Q(year=year)
     if exclude_ids:
         query &= ~Q(imdb_id__in=exclude_ids)
         
@@ -64,25 +71,29 @@ def get_random_movies(limit=15, content_type=None, is_kids=False, genre_name=Non
     selected_ids = random.sample(id_pool, count) if id_pool else []
     results = list(Movie.objects.filter(imdb_id__in=selected_ids))
     
-    # If we need more, fall back to less strict filters sequentially
+    # If we need more, fall back sequentially
     if len(results) < limit:
         needed = limit - len(results)
         new_exclude = (exclude_ids or []) + [m.imdb_id for m in results]
         
-        # Stage 1: Try without year restriction
+        # Stage 1: Try without year restriction (but still capped at current)
         if year:
-            results += get_random_movies(needed, content_type, is_kids, genre_name, exclude_ids=new_exclude)
+            results += get_random_movies(needed, content_type, is_kids, genre_name, exclude_ids=new_exclude, min_year=min_year)
         
-        # Stage 2: Try without genre restriction
-        if len(results) < limit and genre_name:
-            new_exclude = (exclude_ids or []) + [m.imdb_id for m in results]
-            results += get_random_movies(needed, content_type, is_kids, exclude_ids=new_exclude)
+        # Stage 2: Lower min_year if still needed
+        if len(results) < limit and min_year > 2000:
+            results += get_random_movies(needed, content_type, is_kids, exclude_ids=new_exclude, min_year=2000)
             
-        # Stage 3: BROAD FALLBACK - Any item with a poster and a link
+        # Stage 3: BROAD FALLBACK - Any modern item with a poster and a link
         if len(results) < limit:
             remaining = limit - len(results)
             new_exclude = (exclude_ids or []) + [m.imdb_id for m in results]
-            fallback_qs = Movie.objects.filter(links__is_active=True, poster_url__isnull=False).exclude(imdb_id__in=new_exclude)
+            fallback_qs = Movie.objects.filter(
+                links__is_active=True, 
+                poster_url__isnull=False, 
+                year__lte=current_year,
+                year__gte=2010
+            ).exclude(imdb_id__in=new_exclude).exclude(poster_url='')
             results += list(fallback_qs[:remaining])
         
     return results[:limit]
@@ -102,21 +113,21 @@ class RecommendationViewSet(viewsets.ViewSet):
         # 0. Handle Guests - Show "Popular Picks" with 50/50 mix of recent movies and TV shows
         if not user.is_authenticated:
             try:
-                # Get recent popular movies (2018+ for better coverage in sparser DBs)
-                current_year = timezone.now().year
+                # Get recent popular movies (2018-2025)
+                current_year = 2025
                 recent_movies = Movie.objects.filter(
                     content_type='movie',
                     year__gte=2018,
-                    year__lte=current_year + 1,
+                    year__lte=current_year,
                     poster_url__isnull=False,
                     links__is_active=True
                 ).exclude(poster_url='').order_by('-popularity').distinct()[:10]
                 
-                # Get recent popular TV shows (2018+)
+                # Get recent popular TV shows (2018-2026)
                 recent_series = Movie.objects.filter(
                     content_type='series',
                     year__gte=2018,
-                    year__lte=current_year + 1,
+                    year__lte=current_year,
                     poster_url__isnull=False,
                     links__is_active=True
                 ).exclude(poster_url='').order_by('-popularity').distinct()[:10]
@@ -132,6 +143,9 @@ class RecommendationViewSet(viewsets.ViewSet):
                 # Shuffle for variety and limit to 20
                 random.shuffle(popular_picks)
                 popular_picks = popular_picks[:20]
+                
+                # Final check: Ensure we never return 1900s even in lists
+                popular_picks = [m for m in popular_picks if m.year and m.year >= 2015]
                 
                 return Response(MovieListSerializer(popular_picks, many=True).data)
             except Exception as e:
@@ -183,12 +197,16 @@ class RecommendationViewSet(viewsets.ViewSet):
         imdb_ids = [r['imdb_id'] for r in all_recs if r.get('imdb_id')]
         titles = [r['title'] for r in all_recs]
         
-        # Match movies we actually have links for
-        q_filter = (Q(imdb_id__in=imdb_ids) | Q(title__in=titles)) & Q(links__is_active=True)
+        # Match movies we actually have links and posters for
+        current_year = 2025
+        q_filter = (Q(imdb_id__in=imdb_ids) | Q(title__in=titles)) & Q(links__is_active=True, poster_url__isnull=False)
+        q_filter &= Q(year__lte=current_year, year__gte=2015) # Strictly modern
+        q_filter &= ~Q(poster_url='')
+        
         if content_type:
             q_filter &= Q(content_type=content_type)
         if is_kids:
-            q_filter &= Q(genre_list__icontains='Animation')
+            q_filter &= Q(genre_list__icontains='Animation', year__gte=2012)
             
         local_matches = Movie.objects.filter(q_filter).distinct()[:20]
         
@@ -310,17 +328,25 @@ class RecommendationViewSet(viewsets.ViewSet):
             return Response(data)
             
         # 3. COMBINE: Personal matches first, then discovery pool
+        current_year = 2025
         seen_ids = set([m.imdb_id for m in personal_matches])
         titles = list(set([item['title'] for item in all_tmdb_items])) # Distinct titles pool
         
-        # Filter discovery pool against local DB
-        db_query = Q(title__in=titles, links__is_active=True)
+        # Filter discovery pool against local DB for quality & year relevancy
+        db_query = Q(title__in=titles, links__is_active=True, poster_url__isnull=False)
+        db_query &= ~Q(poster_url='')
+        db_query &= Q(year__lte=current_year)
+        
         if mode == 'kids':
-            db_query &= Q(genre_list__icontains='Animation')
+            db_query &= Q(genre_list__icontains='Animation', year__gte=2012)
+        elif mode == 'trending':
+            db_query &= Q(year__gte=2020) # Strictly modern trending
         elif genre_name:
             db_query &= Q(genre_list__icontains=genre_name)
+        
         if year:
             db_query &= Q(year=year)
+        
         if media_type and media_type != 'all':
             db_query &= Q(content_type=media_type)
 

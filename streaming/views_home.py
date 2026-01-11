@@ -25,70 +25,61 @@ def home_data(request):
     if cached_data:
         return Response(cached_data)
     
-    # Fetch all data in parallel using annotations for optimization
+    # Fetch all data in parallel using optimized filters
     try:
-        from django.db.models import Count, Q
+        from django.db.models import Q
+        # Set a hard cap for 2025 as 2026 content is not yet released/desired
+        current_year = 2025 
         
-        # BASE QUERYSET: Prioritize items with active links and posters
-        # Filter out future dates and missing posters
-        current_year = timezone.now().year
-        base_qs = Movie.objects.annotate(
-            active_link_count=Count('links', filter=Q(links__is_active=True))
-        ).filter(
+        # BASE QUERYSET: Items with active links and posters, strictly capped at current year
+        base_qs = Movie.objects.filter(
             poster_url__isnull=False,
-            year__lte=current_year + 1
-        ).exclude(poster_url='')
+            links__is_active=True,
+            year__lte=current_year
+        ).exclude(poster_url='').distinct()
 
-        # Helper to get a prioritized list for a specific filter
-        def get_prioritized_list(queryset, limit=20):
-            # Prioritize: Active Links > Popularity > Year > ID (Stability)
-            return queryset.order_by('-active_link_count', '-popularity', '-year', '-imdb_id')[:limit]
+        # Helper to get a stable sorted list
+        def get_sorted_list(queryset, limit=20, min_year=None):
+            if min_year:
+                queryset = queryset.filter(year__gte=min_year)
+            return queryset.order_by('-popularity', '-year', '-imdb_id')[:limit]
 
-        # 1. Hero Movies - Popular recent movies
-        hero_movies = get_prioritized_list(base_qs.filter(
-            content_type='movie',
-            year__gte=2020
-        ), limit=20)
-        
-        hero_list = list(hero_movies)
-        random.shuffle(hero_list)
-        hero_data = MovieListSerializer(hero_list[:10], many=True).data
-        
-        # 2. New Releases - 2025/2024 Movies and TV Shows mixed
-        new_movies_2025 = list(get_prioritized_list(base_qs.filter(content_type='movie', year=2025), limit=15))
-        new_series_2025 = list(get_prioritized_list(base_qs.filter(content_type='series', year=2025), limit=15))
-        
-        # Fallback to 2024 if 2025 is thin in production
-        if len(new_movies_2025) < 5:
-            new_movies_2025 += list(get_prioritized_list(base_qs.filter(content_type='movie', year=2024), limit=10))
-        if len(new_series_2025) < 5:
-            new_series_2025 += list(get_prioritized_list(base_qs.filter(content_type='series', year=2024), limit=10))
+        # Helper to get a mixed pool of years
+        def get_mixed_year_pool(queryset, limit=20, years=[2025, 2024, 2023, 2022]):
+            mix = []
+            per_year_limit = max(1, (limit // len(years)) + 1)
+            for y in years:
+                year_items = list(get_sorted_list(queryset.filter(year=y), limit=per_year_limit))
+                mix.extend(year_items)
             
-        new_releases_list = new_movies_2025[:10] + new_series_2025[:10]
-        random.shuffle(new_releases_list)
-        new_releases_data = MovieListSerializer(new_releases_list[:15], many=True).data
+            # If still short, pull from any modern year (up to 2025)
+            if len(mix) < limit:
+                needed = limit - len(mix)
+                exclude_ids = [m.imdb_id for m in mix]
+                mix.extend(list(get_sorted_list(queryset.exclude(imdb_id__in=exclude_ids), limit=needed, min_year=2015)))
+                
+            random.shuffle(mix)
+            return mix[:limit]
+
+        # 1. Hero Movies - Mixed recent hits (2022-2025)
+        hero_pool = get_mixed_year_pool(base_qs.filter(content_type='movie'), limit=10)
+        hero_data = MovieListSerializer(hero_pool, many=True).data
         
-        # 3. Popular TV Series
-        popular_series = get_prioritized_list(base_qs.filter(content_type='series'), limit=20)
-        popular_series_data = MovieListSerializer(popular_series, many=True).data
+        # 2. New Releases - Mixed recent arrivals (2022-2025)
+        new_pool = get_mixed_year_pool(base_qs, limit=18)
+        new_releases_data = MovieListSerializer(new_pool, many=True).data
         
-        # 4. Animation Content - Mix Movies & Series (broadens the pool significantly)
-        animation_pool = get_prioritized_list(base_qs.filter(
-            genre_list__icontains='Animation'
-        ), limit=30)
+        # 3. Popular TV Series - Mixed modern series (2022-2025)
+        series_pool = get_mixed_year_pool(base_qs.filter(content_type='series'), limit=20)
+        popular_series_data = MovieListSerializer(series_pool, many=True).data
         
-        animation_list = list(animation_pool)
-        random.shuffle(animation_list)
-        animation_data = MovieListSerializer(animation_list[:15], many=True).data
+        # 4. Animation Content - Mixed modern animation (2015-2025)
+        animation_pool = get_mixed_year_pool(base_qs.filter(genre_list__icontains='Animation'), limit=20, years=[2025, 2024, 2023, 2022, 2021])
+        animation_data = MovieListSerializer(animation_pool, many=True).data
         
-        # 5. Trending Content - High-active-link items since 2020
-        trending_pool = get_prioritized_list(base_qs.filter(
-            year__gte=2020
-        ), limit=40)
-        
-        trending_list = list(trending_pool)
-        random.shuffle(trending_list)
-        trending_data = MovieListSerializer(trending_list[:20], many=True).data
+        # 5. Trending Content - Mixed trending hits (2022-2025)
+        trending_pool = get_mixed_year_pool(base_qs, limit=25)
+        trending_data = MovieListSerializer(trending_pool, many=True).data
         
         # Combine all data
         response_data = {
