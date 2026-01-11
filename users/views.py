@@ -48,7 +48,7 @@ class RegisterView(APIView):
             plain_message = strip_tags(html_message)
             
             send_async_mail(
-                'StreamFlix - Your OTP Code',
+                'StreamMux - Your OTP Code',
                 plain_message,
                 settings.DEFAULT_FROM_EMAIL if hasattr(settings, 'DEFAULT_FROM_EMAIL') else 'noreply@streamflix.com',
                 [user.email],
@@ -105,7 +105,7 @@ class ResendOTPView(APIView):
                 plain_message = strip_tags(html_message)
 
                 send_async_mail(
-                    'StreamFlix - Your New OTP Code',
+                    'StreamMux - Your New OTP Code',
                     plain_message,
                     settings.DEFAULT_FROM_EMAIL if hasattr(settings, 'DEFAULT_FROM_EMAIL') else 'noreply@streamflix.com',
                     [user.email],
@@ -159,7 +159,7 @@ class ForgotPasswordView(APIView):
                 plain_message = strip_tags(html_message)
 
                 send_async_mail(
-                    'StreamFlix - Password Reset OTP',
+                    'StreamMux - Password Reset OTP',
                     plain_message,
                     settings.DEFAULT_FROM_EMAIL if hasattr(settings, 'DEFAULT_FROM_EMAIL') else 'noreply@streamflix.com',
                     [user.email],
