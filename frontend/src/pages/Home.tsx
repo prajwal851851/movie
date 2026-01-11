@@ -9,6 +9,7 @@ import { apiService } from '../services/api.service';
 import { useAuth } from '../context/AuthContext';
 import { useApp } from '../context/AppContext';
 import { AIChatBot } from '../components/AIChatBot';
+import { SEOMeta } from '../components/SEOMeta';
 import type { Movie } from '../types';
 
 export const Home: React.FC = () => {
@@ -96,6 +97,10 @@ export const Home: React.FC = () => {
 
     return (
         <div className="min-h-screen bg-dark-900 pb-20">
+            <SEOMeta
+                title="Home | StreamMux - Official Site"
+                description="StreamMux is the best place to watch movies and TV series online for free. HD streaming, no registration, and social features like Watch Parties."
+            />
             {/* Hero Slider */}
             {heroMovies.length > 0 && <HeroSlider movies={heroMovies} />}
 

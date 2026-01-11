@@ -6,6 +6,7 @@ import { apiService } from '../services/api.service';
 import { FilterDropdown } from '../components/FilterDropdown';
 import { InstantSearch } from '../components/InstantSearch';
 import { useApp } from '../context/AppContext';
+import { SEOMeta } from '../components/SEOMeta';
 import type { Movie } from '../types';
 
 const ITEMS_PER_PAGE = 54;
@@ -192,6 +193,10 @@ export const TvShows: React.FC = () => {
 
     return (
         <div className="min-h-screen bg-dark-900 pb-20">
+            <SEOMeta
+                title={searchQuery ? `TV Search: ${searchQuery}` : (genreFilter ? `${genreFilter} TV Shows` : "TV Shows Archive")}
+                description={`Explore the best ${genreFilter || 'free'} TV series on StreamMux. Stream in HD with no monthly fees.`}
+            />
             {/* Filter Bar */}
             <div className="sticky top-[104px] md:top-[72px] z-40 px-6 py-4 flex flex-wrap items-center justify-between gap-4 bg-dark-900/95 backdrop-blur-md border-b border-white/5 shadow-lg transition-all duration-300">
                 <div className="flex items-baseline gap-4">

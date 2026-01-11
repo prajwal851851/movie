@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, useNavigate } from 'react-router-dom';
 import Hls from 'hls.js';
@@ -9,6 +9,7 @@ import { LoadingSpinner } from '../components/LoadingSpinner';
 import { MovieCarousel } from '../components/MovieCarousel';
 import { ReviewSection } from '../components/ReviewSection';
 import { ShareButton } from '../components/ShareButton';
+import { SEOMeta } from '../components/SEOMeta';
 import type { Movie, StreamingLink } from '../types';
 
 export const Watch: React.FC = () => {
@@ -513,6 +514,26 @@ export const Watch: React.FC = () => {
         }
     };
 
+    const schemaMarkup = useMemo(() => {
+        if (!movie) return undefined;
+        const schema = {
+            "@context": "https://schema.org",
+            "@type": movie.content_type === 'series' ? "TVSeries" : "Movie",
+            "name": movie.title,
+            "url": `https://streammux.digital/watch/${movie.imdb_id}`,
+            "image": movie.poster_url,
+            "description": movie.synopsis,
+            "datePublished": movie.year,
+            "aggregateRating": movie.average_rating ? {
+                "@type": "AggregateRating",
+                "ratingValue": movie.average_rating,
+                "bestRating": "5",
+                "reviewCount": movie.reviews?.length || 10
+            } : undefined
+        };
+        return JSON.stringify(schema);
+    }, [movie]);
+
     if (loading) return <div className="min-h-screen bg-black flex items-center justify-center"><LoadingSpinner size="lg" /></div>;
     if (!movie) return <div className="min-h-screen bg-black flex items-center justify-center text-white">Movie not found</div>;
 
@@ -521,6 +542,13 @@ export const Watch: React.FC = () => {
 
     return (
         <div className="min-h-screen bg-dark-900 text-white font-sans flex flex-col">
+            <SEOMeta
+                title={`Watch ${movie.title} (${movie.year}) Online Free`}
+                description={movie.synopsis}
+                ogImage={movie.poster_url}
+                type="video.movie"
+                schema={schemaMarkup}
+            />
             {/* Back Button */}
             <div className="fixed top-28 md:top-4 left-4 z-50 transition-all">
                 <button
