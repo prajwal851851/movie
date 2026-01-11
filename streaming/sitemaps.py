@@ -1,6 +1,10 @@
 from django.contrib.sitemaps import Sitemap
 from .models import Movie
 
+class CustomSite:
+    domain = 'streammux.digital'
+    name = 'StreamMux'
+
 class MovieSitemap(Sitemap):
     changefreq = "weekly"
     priority = 0.8
@@ -12,6 +16,9 @@ class MovieSitemap(Sitemap):
 
     def location(self, item):
         return f"/watch/{item.imdb_id}"
+    
+    def get_urls(self, site=None, **kwargs):
+        return super().get_urls(site=CustomSite(), protocol='https', **kwargs)
 
 class StaticSitemap(Sitemap):
     priority = 1.0
@@ -22,3 +29,6 @@ class StaticSitemap(Sitemap):
 
     def location(self, item):
         return item
+
+    def get_urls(self, site=None, **kwargs):
+        return super().get_urls(site=CustomSite(), protocol='https', **kwargs)
