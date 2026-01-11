@@ -30,6 +30,14 @@ def health_check(request):
         "environment": "production" if os.getenv('DEBUG') == 'False' else "development"
     })
 
+def force_sitemap_domain(view_func):
+    def wrapped(request, *args, **kwargs):
+        # Force host and protocol so sitemap links use the main domain
+        request.META['HTTP_HOST'] = 'streammux.digital'
+        request.META['HTTP_X_FORWARDED_PROTO'] = 'https'
+        return view_func(request, *args, **kwargs)
+    return wrapped
+
 sitemaps = {
     'static': StaticSitemap,
     'movies': MovieSitemap,
@@ -39,8 +47,8 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     
     # Sitemaps
-    path('sitemap.xml', sitemap_index, {'sitemaps': sitemaps}, name='django.contrib.sitemaps.views.index'),
-    path('sitemap-<section>.xml', sitemap, {'sitemaps': sitemaps}, name='django.contrib.sitemaps.views.sitemap'),
+    path('sitemap.xml', force_sitemap_domain(sitemap_index), {'sitemaps': sitemaps}, name='django.contrib.sitemaps.views.index'),
+    path('sitemap-<section>.xml', force_sitemap_domain(sitemap), {'sitemaps': sitemaps}, name='django.contrib.sitemaps.views.sitemap'),
     
     # Root API info / Health Check
     path('', health_check, name='health_check'),
