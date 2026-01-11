@@ -18,6 +18,7 @@ if (API_BASE) {
 
 class ApiService {
     private cache = new Map<string, any>();
+    private refreshPromise: Promise<boolean> | null = null;
 
     /**
      * Clear all cached data
@@ -96,7 +97,7 @@ class ApiService {
      * Get statistics
      */
     async getStats(): Promise<Stats> {
-        return this.request(`/movies/stats/`, 'GET', null, true, true);
+        return this.request(`/movies/stats/`, 'GET', null, false, true);
     }
 
     /**
@@ -116,25 +117,25 @@ class ApiService {
      * Get available years for filtering
      */
     async getYears(): Promise<number[]> {
-        return this.request(`/movies/years/`, 'GET', null, true, true);
+        return this.request(`/movies/years/`, 'GET', null, false, true);
     }
 
     /**
      * Get available genres for filtering
      */
     async getGenres(): Promise<string[]> {
-        return this.request(`/movies/genres/`, 'GET', null, true, true);
+        return this.request(`/movies/genres/`, 'GET', null, false, true);
     }
 
     /**
      * Get AI recommendations for the user
      */
-    async getRecommendations(contentType?: string, isKids?: boolean): Promise<Movie[]> {
+    async getRecommendations(contentType?: string, isKids?: boolean, auth: boolean = true): Promise<Movie[]> {
         const query = new URLSearchParams();
         if (contentType) query.append('content_type', contentType);
         if (isKids) query.append('is_kids', 'true');
 
-        return this.request(`/recs/suggested/?${query.toString()}`, 'GET', null, true, true);
+        return this.request(`/recs/suggested/?${query.toString()}`, 'GET', null, auth, true);
     }
 
     /**
@@ -325,7 +326,19 @@ class ApiService {
         // Handle Token Expiry (401 Unauthorized)
         if (response.status === 401 && auth && !path.includes('/auth/login')) {
             console.warn(`🔄 [ApiService] Token expired, attempting refresh...`);
-            const refreshed = await this.refreshToken();
+
+            // Deduplicate refresh calls
+            if (!this.refreshPromise) {
+                this.refreshPromise = this.refreshToken();
+            }
+
+            const refreshed = await this.refreshPromise;
+
+            // Only the first one to finish sets it back to null
+            if (this.refreshPromise) {
+                this.refreshPromise = null;
+            }
+
             if (refreshed) {
                 const newToken = localStorage.getItem('access_token');
                 if (newToken) {
@@ -339,6 +352,10 @@ class ApiService {
                 localStorage.removeItem('user_data');
                 if (!window.location.pathname.includes('/login') && window.location.pathname !== '/') {
                     window.location.href = '/login';
+                } else if (method === 'GET') {
+                    // If we are on home/login and a GET request failed, try once more without auth
+                    delete (options.headers as any)['Authorization'];
+                    response = await fetch(fullUrl, options);
                 }
             }
         }

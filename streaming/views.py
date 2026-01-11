@@ -225,6 +225,12 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
     lookup_field = 'imdb_id'
     pagination_class = StandardCursorPagination
 
+    def get_authenticators(self):
+        # Allow these actions to be accessed even with invalid/expired tokens
+        if self.action in ['list', 'retrieve', 'genres', 'years', 'stats']:
+            return []
+        return super().get_authenticators()
+
     def get_serializer_class(self):
         if self.action == 'list':
             return MovieListSerializer
@@ -679,6 +685,8 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
 
 class MovieWatchView(APIView):
     """Enhanced watch view that marks problematic servers for proxy usage"""
+    authentication_classes = [] # Allow public access even with invalid tokens
+    permission_classes = [AllowAny]
     
     def get(self, request, imdb_id):
         # Optimization: Use the same annotation as MovieViewSet for consistency

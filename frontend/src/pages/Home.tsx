@@ -33,7 +33,7 @@ export const Home: React.FC = () => {
         const fetchRecs = async () => {
             try {
                 setRecsLoading(true);
-                const res = await apiService.getRecommendations();
+                const res = await apiService.getRecommendations(undefined, undefined, isAuthenticated);
                 setRecommendedMovies(res);
             } catch (error) {
                 console.error("Failed to fetch recommendations", error);

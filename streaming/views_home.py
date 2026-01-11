@@ -1,4 +1,5 @@
-from rest_framework.decorators import api_view
+from rest_framework.decorators import api_view, permission_classes, authentication_classes
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from django.core.cache import cache
 from .models import Movie
@@ -6,6 +7,8 @@ from .serializers import MovieListSerializer
 import random
 
 @api_view(['GET', 'HEAD'])
+@permission_classes([AllowAny])
+@authentication_classes([])
 def home_data(request):
     """
     Combined endpoint for all home page data.
