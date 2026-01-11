@@ -73,8 +73,11 @@ def get_random_movies(limit=15, content_type=None, is_kids=False, genre_name=Non
         
     return results[:limit]
 
+from movie_scrape.authentication import SafeJWTAuthentication
+
 class RecommendationViewSet(viewsets.ViewSet):
     permission_classes = [AllowAny]
+    authentication_classes = [SafeJWTAuthentication]
 
     @action(detail=False, methods=['get'])
     def suggested(self, request):

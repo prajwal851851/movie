@@ -6,9 +6,11 @@ from .models import Movie
 from .serializers import MovieListSerializer
 import random
 
+from movie_scrape.authentication import SafeJWTAuthentication
+
 @api_view(['GET', 'HEAD'])
 @permission_classes([AllowAny])
-@authentication_classes([])
+@authentication_classes([SafeJWTAuthentication])
 def home_data(request):
     """
     Combined endpoint for all home page data.

@@ -22,6 +22,7 @@ from .serializers import (
     UserFavoriteSerializer, WatchHistorySerializer,
     ReviewSerializer, MovieInteractionSerializer
 )
+from movie_scrape.authentication import SafeJWTAuthentication
 
 @csrf_exempt
 @require_http_methods(["GET"])
@@ -224,12 +225,7 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = Movie.objects.none() # Set in get_queryset
     lookup_field = 'imdb_id'
     pagination_class = StandardCursorPagination
-
-    def get_authenticators(self):
-        # Allow these actions to be accessed even with invalid/expired tokens
-        if self.action in ['list', 'retrieve', 'genres', 'years', 'stats']:
-            return []
-        return super().get_authenticators()
+    authentication_classes = [SafeJWTAuthentication]
 
     def get_serializer_class(self):
         if self.action == 'list':
@@ -685,7 +681,7 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
 
 class MovieWatchView(APIView):
     """Enhanced watch view that marks problematic servers for proxy usage"""
-    authentication_classes = [] # Allow public access even with invalid tokens
+    authentication_classes = [SafeJWTAuthentication]
     permission_classes = [AllowAny]
     
     def get(self, request, imdb_id):
