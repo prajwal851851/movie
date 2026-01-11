@@ -8,6 +8,7 @@ from streaming.serializers import MovieSerializer, MovieListSerializer
 from .utils import get_tmdb_recommendations, get_imdb_id_for_tmdb
 from django.db.models import Q
 import random
+from django.utils import timezone
 
 GENRE_MAP = {
     "Action": "28",
@@ -40,7 +41,9 @@ GENRE_MAP = {
 def get_random_movies(limit=15, content_type=None, is_kids=False, genre_name=None, year=None, exclude_ids=None):
     # Efficiently get random movies with active links, supporting filters and multi-stage fallback.
     # Prioritize: Active Links + Posters
-    query = Q(links__is_active=True, poster_url__isnull=False)
+    current_year = timezone.now().year
+    query = Q(links__is_active=True, poster_url__isnull=False, year__lte=current_year + 1)
+    query &= ~Q(poster_url='')
     
     if content_type:
         query &= Q(content_type=content_type)
@@ -100,20 +103,23 @@ class RecommendationViewSet(viewsets.ViewSet):
         if not user.is_authenticated:
             try:
                 # Get recent popular movies (2018+ for better coverage in sparser DBs)
+                current_year = timezone.now().year
                 recent_movies = Movie.objects.filter(
                     content_type='movie',
                     year__gte=2018,
+                    year__lte=current_year + 1,
                     poster_url__isnull=False,
                     links__is_active=True
-                ).order_by('-popularity').distinct()[:10]
+                ).exclude(poster_url='').order_by('-popularity').distinct()[:10]
                 
                 # Get recent popular TV shows (2018+)
                 recent_series = Movie.objects.filter(
                     content_type='series',
                     year__gte=2018,
+                    year__lte=current_year + 1,
                     poster_url__isnull=False,
                     links__is_active=True
-                ).order_by('-popularity').distinct()[:10]
+                ).exclude(poster_url='').order_by('-popularity').distinct()[:10]
                 
                 # Mix them 50/50
                 popular_picks = []

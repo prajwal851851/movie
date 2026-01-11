@@ -5,6 +5,7 @@ from django.core.cache import cache
 from .models import Movie
 from .serializers import MovieListSerializer
 import random
+from django.utils import timezone
 
 from movie_scrape.authentication import SafeJWTAuthentication
 
@@ -29,10 +30,14 @@ def home_data(request):
         from django.db.models import Count, Q
         
         # BASE QUERYSET: Prioritize items with active links and posters
-        # This prevents the home page from showing broken/unplayable content
+        # Filter out future dates and missing posters
+        current_year = timezone.now().year
         base_qs = Movie.objects.annotate(
             active_link_count=Count('links', filter=Q(links__is_active=True))
-        ).filter(poster_url__isnull=False)
+        ).filter(
+            poster_url__isnull=False,
+            year__lte=current_year + 1
+        ).exclude(poster_url='')
 
         # Helper to get a prioritized list for a specific filter
         def get_prioritized_list(queryset, limit=20):
