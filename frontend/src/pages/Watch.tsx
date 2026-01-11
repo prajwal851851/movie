@@ -221,7 +221,8 @@ export const Watch: React.FC = () => {
                 // These typically use the /tv/imdbID/s/e format
                 if (lowerUrl.includes('vidsrc.to') || lowerUrl.includes('vidsrc.xyz') ||
                     lowerUrl.includes('vidsrc.pm') || lowerUrl.includes('vidsrc.cc') ||
-                    lowerUrl.includes('vidplay.to')) {
+                    lowerUrl.includes('vidsrc.vip') || lowerUrl.includes('vidsrc.pro') ||
+                    lowerUrl.includes('vidsrc.su') || lowerUrl.includes('vidplay.to')) {
 
                     const domain = link.stream_url.split('/')[2];
                     const isV2 = lowerUrl.includes('.pm') || lowerUrl.includes('.cc');
@@ -251,6 +252,15 @@ export const Watch: React.FC = () => {
                 // MultiEmbed style
                 else if (lowerUrl.includes('multiembed.mov')) {
                     finalUrl = `https://multiembed.mov/?video_id=${imdbId}&s=${selectedSeason}&e=${selectedEpisode}`;
+                }
+                // SmashyStream style
+                else if (lowerUrl.includes('smashystream.com')) {
+                    const tmdbId = (movie as any).tmdb_id;
+                    if (tmdbId) {
+                        finalUrl = `https://embed.smashystream.com/play/series?tmdb=${tmdbId}&season=${selectedSeason}&episode=${selectedEpisode}`;
+                    } else {
+                        finalUrl = `https://embed.smashystream.com/play/series?imdb=${imdbId}&season=${selectedSeason}&episode=${selectedEpisode}`;
+                    }
                 }
             }
 
@@ -626,7 +636,7 @@ export const Watch: React.FC = () => {
                             {showServerDropdown && (
                                 <div className="w-56 bg-black/90 backdrop-blur-xl border border-white/10 rounded-2xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.5)] animate-slide-up ring-1 ring-primary/20">
                                     <div className="max-h-[300px] overflow-y-auto custom-scrollbar">
-                                        {activeLinks.map((link) => (
+                                        {activeLinks.map((link, index) => (
                                             <button
                                                 key={link.id || link.stream_url}
                                                 onClick={() => {
@@ -641,9 +651,9 @@ export const Watch: React.FC = () => {
                                                 )}
                                                 <div className="flex items-center justify-between w-full mb-0.5">
                                                     <span className={`font-black uppercase tracking-tighter text-sm ${selectedLink?.stream_url === link.stream_url ? 'text-primary' : ''}`}>
-                                                        {link.server_name}
+                                                        {index + 1}. {link.server_name}
                                                     </span>
-                                                    {link.server_name === 'VidSrc ME' && (
+                                                    {(link.server_name === 'VidSrc ME' || link.server_name === 'MultiEmbed HD' || link.server_name === 'VidSrc CC') && (
                                                         <span className="bg-yellow-400 text-black text-[9px] font-black px-1.5 py-0.5 rounded leading-none">FAST</span>
                                                     )}
                                                     {link.server_name === 'VidSrc VIP' && (
@@ -1024,17 +1034,26 @@ export const Watch: React.FC = () => {
                                     </button>
                                 </div>
                                 <div className="flex flex-wrap gap-2 justify-center md:justify-start">
-                                    {activeLinks.map(link => (
+                                    {activeLinks.map((link, index) => (
                                         <button
                                             key={link.id}
                                             onClick={() => handleServerSelect(link)}
-                                            className={`px-4 py-2 rounded-md text-sm font-bold transition-all ${selectedLink?.id === link.id
+                                            className={`px-4 py-2 rounded-md text-sm font-bold transition-all flex items-center gap-2 ${selectedLink?.id === link.id
                                                 ? 'bg-white text-black shadow-lg scale-105'
                                                 : 'bg-dark-800 text-gray-300 hover:bg-dark-700'
                                                 }`}
                                         >
+                                            <span className={selectedLink?.id === link.id ? 'text-black' : 'text-gray-400'}>{index + 1}.</span>
                                             {link.server_name}
-                                            {link.quality && <span className="ml-2 text-xs opacity-75 font-normal">{link.quality}</span>}
+
+                                            {(link.server_name === 'VidSrc ME' || link.server_name === 'MultiEmbed HD' || link.server_name === 'VidSrc CC') && (
+                                                <span className="bg-yellow-400 text-black text-[10px] font-black px-1.5 py-0.5 rounded leading-none">FAST</span>
+                                            )}
+                                            {link.server_name === 'VidSrc VIP' && (
+                                                <span className="bg-green-500 text-black text-[10px] font-black px-1.5 py-0.5 rounded leading-none">DOWNLOAD</span>
+                                            )}
+
+                                            {link.quality && <span className="ml-1 text-[10px] opacity-75 font-normal">HD</span>}
                                         </button>
                                     ))}
                                 </div>

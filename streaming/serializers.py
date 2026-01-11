@@ -11,7 +11,10 @@ class StreamingLinkSerializer(serializers.ModelSerializer):
         fields = ['id', 'stream_url', 'server_name', 'quality', 'language', 'is_active', 'last_checked', 'needs_proxy', 'proxy_url']
 
     def get_needs_proxy(self, obj):
-        PROXY_DOMAINS = []
+        PROXY_DOMAINS = [
+            'vidsrc.to', 'vidsrc.pro', 'vidsrc.su', 'vidsrc.xyz', 'vidsrc.pm', 'vidsrc.cc',
+            'vidplay.to', 'smashystream.com', 'superembed.stream', '2embed.cc', 'autoembed.cc', 'multiembed.mov'
+        ]
         url = obj.stream_url.lower()
         return any(domain in url for domain in PROXY_DOMAINS)
 

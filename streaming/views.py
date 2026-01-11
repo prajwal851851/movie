@@ -714,7 +714,10 @@ class MovieWatchView(APIView):
         
         # Domains that MUST use proxy due to X-Frame-Options or other restrictions
         # Synced with StreamingLinkSerializer list
-        PROXY_DOMAINS = []
+        PROXY_DOMAINS = [
+            'vidsrc.to', 'vidsrc.pro', 'vidsrc.su', 'vidsrc.xyz', 'vidsrc.pm', 'vidsrc.cc',
+            'vidplay.to', 'smashystream.com', 'superembed.stream', '2embed.cc', 'autoembed.cc', 'multiembed.mov'
+        ]
         
         print(f"\n{'='*60}")
         print(f"Processing movie: {movie.title}")
@@ -723,10 +726,16 @@ class MovieWatchView(APIView):
         # Priority mapping for servers (higher = better)
         SERVER_PRIORITY = {
             'vidsrc me': 1000,
-            'vidsrc vip': 900,
+            'vidsrc vip': 950,
+            'multiembed hd': 900,
+            'vidsrc cc': 850,
             'vidsrc to': 800,
+            'vidsrc su': 750,
+            'vidsrc xyz': 700,
+            'vidsrc pm': 650,
             'vidcloud': 80,
-            'doodstream': 10
+            'doodstream': 10,
+            'vidsrc pro': 5,
         }
           # Extract TMDB ID for certain providers
         tmdb_id = ""
@@ -739,14 +748,18 @@ class MovieWatchView(APIView):
         # INJECTION: Add standard backup servers to ensure redundancy if primary VidSrc is "Fetching"
         backup_servers = [
             {'name': 'VidSrc ME', 'base': 'https://vidsrc.me/embed/', 'type': 'vidsrc_v2', 'priority': 1000},
-            {'name': 'VidSrc VIP', 'base': 'https://vidsrc.vip/embed/', 'type': 'vidsrc_v2', 'priority': 900},
+            {'name': 'VidSrc VIP', 'base': 'https://vidsrc.vip/embed/', 'type': 'vidsrc_v2', 'priority': 950},
+            {'name': 'MultiEmbed HD', 'base': 'https://multiembed.mov/?video_id=', 'type': 'multiembed', 'priority': 900},
+            {'name': 'VidSrc CC', 'base': 'https://vidsrc.cc/v2/embed/', 'type': 'vidsrc_v2', 'priority': 850},
+            {'name': 'VidSrc TO', 'base': 'https://vidsrc.to/embed/', 'type': 'vidsrc_v2', 'priority': 800},
+            {'name': 'VidSrc SU', 'base': 'https://vidsrc.su/embed/', 'type': 'vidsrc_v2', 'priority': 750},
             {'name': 'VidSrc XYZ', 'base': 'https://vidsrc.xyz/embed/', 'type': 'vidsrc_v2', 'priority': 700},
-            {'name': 'VidSrc PM', 'base': 'https://vidsrc.pm/v2/embed/', 'type': 'vidsrc_v2', 'priority': 690},
-            {'name': 'VidSrc CC', 'base': 'https://vidsrc.cc/v2/embed/', 'type': 'vidsrc_v2', 'priority': 680},
-            {'name': 'SuperEmbed HD', 'base': 'https://superembed.stream/embed.php?video_id=', 'type': 'superembed', 'priority': 670},
-            {'name': '2Embed', 'base': 'https://www.2embed.cc/embed/', 'type': '2embed', 'priority': 660},
-            {'name': 'AutoEmbed', 'base': 'https://player.autoembed.cc/embed/', 'type': 'autoembed', 'priority': 650},
-            {'name': 'MultiEmbed', 'base': 'https://multiembed.mov/?video_id=', 'type': 'multiembed', 'priority': 640},
+            {'name': 'VidSrc PM', 'base': 'https://vidsrc.pm/v2/embed/', 'type': 'vidsrc_v2', 'priority': 650},
+            {'name': 'SuperEmbed HD', 'base': 'https://superembed.stream/embed.php?video_id=', 'type': 'superembed', 'priority': 600},
+            {'name': '2Embed', 'base': 'https://www.2embed.cc/embed/', 'type': '2embed', 'priority': 550},
+            {'name': 'SmashyStream', 'base': 'https://embed.smashystream.com/play/', 'type': 'smashystream', 'priority': 520},
+            {'name': 'AutoEmbed', 'base': 'https://player.autoembed.cc/embed/', 'type': 'autoembed', 'priority': 510},
+            {'name': 'VidSrc PRO', 'base': 'https://vidsrc.pro/v2/embed/', 'type': 'vidsrc_v2', 'priority': 500},
         ]
         
         injected_links = []
@@ -871,13 +884,28 @@ def player_proxy(request, imdb_id, link_id):
         
         if movie.content_type == 'series' and ('vidsrc' in stream_url.lower() or 'vidplay' in stream_url.lower()):
             import re
-            # vidsrc.to / vidplay.to style: .../tv/{id}/{s}/{e}
-            if ('vidsrc.to' in stream_url.lower() or 'vidplay.to' in stream_url.lower()) and season and episode:
+            # vidsrc clones style: .../tv/{id}/{s}/{e}
+            vidsrc_clones = ['vidsrc.to', 'vidsrc.xyz', 'vidsrc.pm', 'vidsrc.cc', 'vidsrc.pro', 'vidsrc.su', 'vidsrc.vip', 'vidplay.to']
+            if any(clone in stream_url.lower() for clone in vidsrc_clones) and season and episode:
                 if '/tv/' in stream_url:
                     stream_url = re.sub(r'(/tv/[^/]+).*', r'\1/' + f"{season}/{episode}", stream_url)
                 elif '/embed/tv/' in stream_url:
                     stream_url = re.sub(r'(/embed/tv/[^/]+).*', r'\1/' + f"{season}/{episode}", stream_url)
+                elif '/v2/embed/tv/' in stream_url:
+                    stream_url = re.sub(r'(/v2/embed/tv/[^/]+).*', r'\1/' + f"{season}/{episode}", stream_url)
             
+            # SmashyStream style
+            elif 'smashystream.com' in stream_url.lower() and season and episode:
+                tmdb_id = None
+                if movie.source_url:
+                    tmdb_match = re.search(r'/(movie|tv)/(\d+)', movie.source_url)
+                    if tmdb_match: tmdb_id = tmdb_match.group(2)
+                
+                if tmdb_id:
+                    stream_url = f"https://embed.smashystream.com/play/series?tmdb={tmdb_id}&season={season}&episode={episode}"
+                else:
+                    stream_url = f"https://embed.smashystream.com/play/series?imdb={movie.imdb_id}&season={season}&episode={episode}"
+
             # vidsrc.me style: .../embed/tv?imdb={id}&s={s}&e={e}
             elif 'vidsrc.me' in stream_url.lower() and season and episode:
                 if 's=' not in stream_url.lower():
