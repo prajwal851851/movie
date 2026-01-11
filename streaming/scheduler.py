@@ -26,9 +26,9 @@ def run_sync():
         time.sleep(43200)
 
 def start_scheduler():
-    # Only start if we are in production OR if explicitly enabled
-    # This prevents running it during local development unless wanted
-    if os.environ.get('ENABLE_AUTO_SYNC') == 'true' or os.environ.get('RENDER') == 'true':
+    # Only start if explicitly enabled via environment variable
+    # This protects free-tier resources unless the user intentionally turns it on
+    if os.environ.get('ENABLE_AUTO_SYNC') == 'true':
         thread = threading.Thread(target=run_sync, daemon=True)
         thread.start()
         logger.info("⚙️ Background Scheduler Started (Daemon Thread)")
