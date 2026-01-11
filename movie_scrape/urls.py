@@ -2,6 +2,8 @@ import os
 from django.contrib import admin
 from django.urls import path, include, re_path
 from django.views.generic import TemplateView
+from django.contrib.sitemaps.views import sitemap, index as sitemap_index
+from streaming.sitemaps import MovieSitemap, StaticSitemap
 from django.http import JsonResponse
 from django.db import connection
 from django.core.management import call_command
@@ -28,8 +30,17 @@ def health_check(request):
         "environment": "production" if os.getenv('DEBUG') == 'False' else "development"
     })
 
+sitemaps = {
+    'static': StaticSitemap,
+    'movies': MovieSitemap,
+}
+
 urlpatterns = [
     path('admin/', admin.site.urls),
+    
+    # Sitemaps
+    path('sitemap.xml', sitemap_index, {'sitemaps': sitemaps}, name='django.contrib.sitemaps.views.index'),
+    path('sitemap-<section>.xml', sitemap, {'sitemaps': sitemaps}, name='django.contrib.sitemaps.views.sitemap'),
     
     # Root API info / Health Check
     path('', health_check, name='health_check'),
