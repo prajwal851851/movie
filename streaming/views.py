@@ -722,16 +722,31 @@ class MovieWatchView(APIView):
         
         # Priority mapping for servers (higher = better)
         SERVER_PRIORITY = {
-            'vidsrc me': 100,
-            'vidsrc to': 90,
+            'vidsrc me': 1000,
+            'vidsrc vip': 900,
+            'vidsrc to': 800,
             'vidcloud': 80,
             'doodstream': 10
         }
+          # Extract TMDB ID for certain providers
+        tmdb_id = ""
+        if movie.source_url:
+            import re
+            tmdb_match = re.search(r'/(movie|tv)/(\d+)', movie.source_url)
+            if tmdb_match:
+                tmdb_id = tmdb_match.group(2)
+
+        # INJECTION: Add standard backup servers to ensure redundancy if primary VidSrc is "Fetching"
         backup_servers = [
-            {'name': 'VidSrc XYZ', 'base': 'https://vidsrc.xyz/embed/', 'type': 'vidsrc_v2', 'priority': 85},
-            {'name': 'VidSrc PM', 'base': 'https://vidsrc.pm/v2/embed/', 'type': 'vidsrc_v2', 'priority': 84},
-            {'name': 'VidSrc CC', 'base': 'https://vidsrc.cc/v2/embed/', 'type': 'vidsrc_v2', 'priority': 83},
-            {'name': '2Embed', 'base': 'https://www.2embed.cc/embed/', 'type': '2embed', 'priority': 70},
+            {'name': 'VidSrc ME', 'base': 'https://vidsrc.me/embed/', 'type': 'vidsrc_v2', 'priority': 1000},
+            {'name': 'VidSrc VIP', 'base': 'https://vidsrc.vip/embed/', 'type': 'vidsrc_v2', 'priority': 900},
+            {'name': 'VidSrc XYZ', 'base': 'https://vidsrc.xyz/embed/', 'type': 'vidsrc_v2', 'priority': 700},
+            {'name': 'VidSrc PM', 'base': 'https://vidsrc.pm/v2/embed/', 'type': 'vidsrc_v2', 'priority': 690},
+            {'name': 'VidSrc CC', 'base': 'https://vidsrc.cc/v2/embed/', 'type': 'vidsrc_v2', 'priority': 680},
+            {'name': 'SuperEmbed HD', 'base': 'https://superembed.stream/embed.php?video_id=', 'type': 'superembed', 'priority': 670},
+            {'name': '2Embed', 'base': 'https://www.2embed.cc/embed/', 'type': '2embed', 'priority': 660},
+            {'name': 'AutoEmbed', 'base': 'https://player.autoembed.cc/embed/', 'type': 'autoembed', 'priority': 650},
+            {'name': 'MultiEmbed', 'base': 'https://multiembed.mov/?video_id=', 'type': 'multiembed', 'priority': 640},
         ]
         
         injected_links = []
@@ -740,10 +755,19 @@ class MovieWatchView(APIView):
             if movie.content_type == 'series':
                 if server['type'] == 'vidsrc_v2':
                     url = f"{server['base']}tv/{imdb_id}/1/1"
+                elif server['type'] == 'autoembed' and tmdb_id:
+                    url = f"{server['base']}tv/{tmdb_id}?s=1&e=1"
+                elif server['type'] == 'multiembed':
+                    url = f"{server['base']}{imdb_id}&s=1&e=1"
                 else: # 2embed
                     url = f"https://www.2embed.cc/embedtv/{imdb_id}&s=1&e=1"
             else:
-                url = f"{server['base']}movie/{imdb_id}"
+                if server['type'] == 'autoembed' and tmdb_id:
+                    url = f"{server['base']}movie/{tmdb_id}"
+                elif server['type'] == 'multiembed':
+                    url = f"{server['base']}{imdb_id}"
+                else:
+                    url = f"{server['base']}movie/{imdb_id}"
                 
             injected_links.append({
                 'id': f"injected_{server['name'].lower().replace(' ', '_')}",

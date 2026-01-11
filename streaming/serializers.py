@@ -67,11 +67,20 @@ class MovieSerializer(serializers.ModelSerializer):
     average_rating = serializers.FloatField(read_only=True)
     likes_count = serializers.IntegerField(read_only=True)
     dislikes_count = serializers.IntegerField(read_only=True)
+    tmdb_id = serializers.SerializerMethodField()
+
+    def get_tmdb_id(self, obj):
+        if obj.source_url:
+            import re
+            match = re.search(r'/(movie|tv)/(\d+)', obj.source_url)
+            if match:
+                return match.group(2)
+        return None
 
     class Meta:
         model = Movie
         fields = [
-            'imdb_id', 'title', 'year', 'synopsis', 'poster_url', 
+            'imdb_id', 'tmdb_id', 'title', 'year', 'synopsis', 'poster_url', 
             'source_url', 'source_site', 'content_type', 'metadata', 
             'links', 'reviews', 'average_rating', 'likes_count', 'dislikes_count',
             'is_kids'

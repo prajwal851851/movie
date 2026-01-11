@@ -43,6 +43,7 @@ export const Watch: React.FC = () => {
     const [userInteraction, setUserInteraction] = useState<'like' | 'dislike' | null>(null);
     const [likesCount, setLikesCount] = useState(0);
     const [dislikesCount, setDislikesCount] = useState(0);
+    const [showServerDropdown, setShowServerDropdown] = useState(false);
 
     const { addToList, isInList, isFavorite, setProgress, getWatchItem } = useApp();
     const saveTimeoutRef = useRef<any>(null);
@@ -228,13 +229,28 @@ export const Watch: React.FC = () => {
 
                     finalUrl = `https://${domain}/${pathPrefix}/tv/${imdbId}/${selectedSeason}/${selectedEpisode}`;
                 }
-                // Legacy VidSrc and 2Embed styles (vidsrc.me, 2embed.cc, etc.)
+                // SuperEmbed style (requires ?video_id= and &season=&episode=)
+                else if (lowerUrl.includes('superembed.stream')) {
+                    finalUrl = `https://superembed.stream/embed.php?video_id=${imdbId}&season=${selectedSeason}&episode=${selectedEpisode}`;
+                }
+                // legacy VidSrc and 2Embed styles (vidsrc.me, 2embed.cc, etc.)
                 // These typically use query parameters ?imdb=ID&s=S&e=E
                 else if (lowerUrl.includes('vidsrc.me')) {
                     finalUrl = `https://vidsrc.me/embed/tv?imdb=${imdbId}&s=${selectedSeason}&e=${selectedEpisode}`;
                 }
                 else if (lowerUrl.includes('2embed.cc')) {
                     finalUrl = `https://www.2embed.cc/embedtv/${imdbId}&s=${selectedSeason}&e=${selectedEpisode}`;
+                }
+                // AutoEmbed style (requires TMDB ID)
+                else if (lowerUrl.includes('autoembed.cc')) {
+                    const tmdbId = (movie as any).tmdb_id;
+                    if (tmdbId) {
+                        finalUrl = `https://player.autoembed.cc/embed/tv/${tmdbId}?s=${selectedSeason}&e=${selectedEpisode}`;
+                    }
+                }
+                // MultiEmbed style
+                else if (lowerUrl.includes('multiembed.mov')) {
+                    finalUrl = `https://multiembed.mov/?video_id=${imdbId}&s=${selectedSeason}&e=${selectedEpisode}`;
                 }
             }
 
@@ -584,7 +600,74 @@ export const Watch: React.FC = () => {
             <div className="flex-1 flex flex-col items-center justify-center pt-48 md:pt-20 pb-8 px-4 bg-gradient-to-b from-dark-900 to-black">
 
                 {/* Player Box - Reduced Width */}
-                <div className="relative w-full max-w-4xl aspect-video bg-black rounded-2xl overflow-hidden shadow-[0_0_50px_rgba(0,0,0,0.5)] ring-1 ring-white/10 group">
+                <div
+                    className="relative w-full max-w-4xl aspect-video bg-black rounded-2xl overflow-hidden shadow-[0_0_50px_rgba(0,0,0,0.5)] ring-1 ring-white/10 group"
+                    onMouseLeave={() => setShowServerDropdown(false)}
+                >
+                    {/* Floating Server Dropdown */}
+                    {!showAdBlockModal && (
+                        <div className="absolute top-4 right-4 z-[60] flex flex-col items-end gap-2 isolate">
+                            <button
+                                onClick={() => setShowServerDropdown(!showServerDropdown)}
+                                className={`flex items-center gap-2 px-4 py-2 rounded-full font-black text-xs uppercase tracking-widest transition-all shadow-xl backdrop-blur-md border ${showServerDropdown
+                                    ? 'bg-primary text-white border-primary border-b-4 translate-y-0.5'
+                                    : 'bg-black/60 text-white/90 border-white/20 hover:bg-black/80 hover:border-white/40 opacity-0 group-hover:opacity-100'
+                                    }`}
+                            >
+                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                                </svg>
+                                <span>Servers</span>
+                                <svg className={`w-3 h-3 transition-transform ${showServerDropdown ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M19 9l-7 7-7-7" />
+                                </svg>
+                            </button>
+
+                            {showServerDropdown && (
+                                <div className="w-56 bg-black/90 backdrop-blur-xl border border-white/10 rounded-2xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.5)] animate-slide-up ring-1 ring-primary/20">
+                                    <div className="max-h-[300px] overflow-y-auto custom-scrollbar">
+                                        {activeLinks.map((link) => (
+                                            <button
+                                                key={link.id || link.stream_url}
+                                                onClick={() => {
+                                                    handleServerSelect(link);
+                                                    setShowServerDropdown(false);
+                                                }}
+                                                className={`w-full flex flex-col items-start px-4 py-3 border-b border-white/5 transition-all hover:bg-white/10 relative overflow-hidden group/item ${selectedLink?.stream_url === link.stream_url ? 'bg-primary/20 text-white' : 'text-gray-400 hover:text-white'
+                                                    }`}
+                                            >
+                                                {selectedLink?.stream_url === link.stream_url && (
+                                                    <div className="absolute left-0 top-0 bottom-0 w-1 bg-primary"></div>
+                                                )}
+                                                <div className="flex items-center justify-between w-full mb-0.5">
+                                                    <span className={`font-black uppercase tracking-tighter text-sm ${selectedLink?.stream_url === link.stream_url ? 'text-primary' : ''}`}>
+                                                        {link.server_name}
+                                                    </span>
+                                                    {link.server_name === 'VidSrc ME' && (
+                                                        <span className="bg-yellow-400 text-black text-[9px] font-black px-1.5 py-0.5 rounded leading-none">FAST</span>
+                                                    )}
+                                                    {link.server_name === 'VidSrc VIP' && (
+                                                        <span className="bg-green-500 text-black text-[9px] font-black px-1.5 py-0.5 rounded leading-none">DOWNLOAD</span>
+                                                    )}
+                                                </div>
+                                                <div className="flex items-center gap-2 text-[10px] opacity-60 font-medium">
+                                                    <span>{link.quality || 'HD'}</span>
+                                                    <span>•</span>
+                                                    <span>{link.language || 'EN'}</span>
+                                                    {selectedLink?.stream_url === link.stream_url && (
+                                                        <span className="ml-auto text-primary animate-pulse">● Active</span>
+                                                    )}
+                                                </div>
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <div className="p-3 bg-white/5 border-t border-white/10 text-center">
+                                        <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest leading-none">Provider Selection</p>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    )}
 
                     {/* Cool Ad Block Modal - Moved to Portal to fix centering and scroll issues */}
                     {showAdBlockModal && createPortal(
@@ -746,6 +829,33 @@ export const Watch: React.FC = () => {
                                     <span>{movie.year}</span>
                                     <span className="border border-white/40 px-1.5 rounded text-xs text-white">HD</span>
                                     <span className="capitalize">{movie.content_type}</span>
+                                </div>
+                            </div>
+
+                            {/* Troubleshooting & Download Hints */}
+                            <div className="flex flex-col sm:flex-row items-center gap-4 bg-primary/5 border border-primary/10 p-4 rounded-xl animate-fade-in mb-6">
+                                <div className="flex items-center gap-3">
+                                    <div className="w-10 h-10 bg-primary/20 rounded-full flex items-center justify-center shrink-0">
+                                        <svg className="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                        </svg>
+                                    </div>
+                                    <p className="text-sm text-gray-300 font-medium leading-tight">
+                                        <span className="text-white font-bold block mb-0.5 text-xs uppercase tracking-wider">Need a different server?</span>
+                                        Content not loading? Use <b>VidSrc ME</b> (Primary) or switch from the <b>dropdown in the player</b>!
+                                    </p>
+                                </div>
+                                <div className="h-px sm:h-8 w-full sm:w-px bg-white/10 hidden sm:block"></div>
+                                <div className="flex items-center gap-3">
+                                    <div className="w-10 h-10 bg-green-500/20 rounded-full flex items-center justify-center shrink-0">
+                                        <svg className="w-5 h-5 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                                        </svg>
+                                    </div>
+                                    <p className="text-sm text-gray-300 font-medium leading-tight">
+                                        <span className="text-green-500 font-bold block mb-0.5 text-xs uppercase tracking-wider">Fast Download Server</span>
+                                        You can download movies and TV shows directly using the <b>VidSrc VIP</b> server option!
+                                    </p>
                                 </div>
                             </div>
 
@@ -1007,13 +1117,11 @@ export const Watch: React.FC = () => {
                             />
                         </div>
                     )}
+                    {/* Recommended for You - Full Width Carousel */}
+                    <div className="w-full mt-12 mb-12 bg-black/20">
+                        <MovieCarousel title="Recommended for You" movies={relatedMovies} />
+                    </div>
                 </div>
-
-            </div>
-
-            {/* Recommended for You - Full Width Carousel */}
-            <div className="w-full mt-12 mb-12 bg-black/20">
-                <MovieCarousel title="Recommended for You" movies={relatedMovies} />
             </div>
         </div>
     );
