@@ -38,8 +38,10 @@ GENRE_MAP = {
 }
 
 def get_random_movies(limit=15, content_type=None, is_kids=False, genre_name=None, year=None, exclude_ids=None):
-    # Efficiently get random movies with active links, supporting filters and multi-stage fallback to hit the limit.
-    query = Q(links__is_active=True)
+    # Efficiently get random movies with active links, supporting filters and multi-stage fallback.
+    # Prioritize: Active Links + Posters
+    query = Q(links__is_active=True, poster_url__isnull=False)
+    
     if content_type:
         query &= Q(content_type=content_type)
     if is_kids:
@@ -51,25 +53,34 @@ def get_random_movies(limit=15, content_type=None, is_kids=False, genre_name=Non
     if exclude_ids:
         query &= ~Q(imdb_id__in=exclude_ids)
         
-    # Get a pool of IDs (use distinct to avoid duplicates from multiple links)
-    id_pool = list(Movie.objects.filter(query).values_list('imdb_id', flat=True).distinct()[:1000])
+    # Get a pool of IDs
+    id_pool = list(Movie.objects.filter(query).values_list('imdb_id', flat=True).distinct()[:500])
     
-    # Sample from current pool
+    # Sample from pool
     count = min(len(id_pool), limit)
     selected_ids = random.sample(id_pool, count) if id_pool else []
     results = list(Movie.objects.filter(imdb_id__in=selected_ids))
     
-    # If we need more, fall back to less strict filters
+    # If we need more, fall back to less strict filters sequentially
     if len(results) < limit:
         needed = limit - len(results)
         new_exclude = (exclude_ids or []) + [m.imdb_id for m in results]
         
-        fallback_results = []
-        if year or genre_name:
-            # Stage 1: Try without filters
-            fallback_results = list(get_random_movies(needed, content_type, is_kids, exclude_ids=new_exclude))
+        # Stage 1: Try without year restriction
+        if year:
+            results += get_random_movies(needed, content_type, is_kids, genre_name, exclude_ids=new_exclude)
         
-        results += fallback_results
+        # Stage 2: Try without genre restriction
+        if len(results) < limit and genre_name:
+            new_exclude = (exclude_ids or []) + [m.imdb_id for m in results]
+            results += get_random_movies(needed, content_type, is_kids, exclude_ids=new_exclude)
+            
+        # Stage 3: BROAD FALLBACK - Any item with a poster and a link
+        if len(results) < limit:
+            remaining = limit - len(results)
+            new_exclude = (exclude_ids or []) + [m.imdb_id for m in results]
+            fallback_qs = Movie.objects.filter(links__is_active=True, poster_url__isnull=False).exclude(imdb_id__in=new_exclude)
+            results += list(fallback_qs[:remaining])
         
     return results[:limit]
 
@@ -88,18 +99,18 @@ class RecommendationViewSet(viewsets.ViewSet):
         # 0. Handle Guests - Show "Popular Picks" with 50/50 mix of recent movies and TV shows
         if not user.is_authenticated:
             try:
-                # Get recent popular movies (2020+)
+                # Get recent popular movies (2018+ for better coverage in sparser DBs)
                 recent_movies = Movie.objects.filter(
                     content_type='movie',
-                    year__gte=2020,
+                    year__gte=2018,
                     poster_url__isnull=False,
                     links__is_active=True
                 ).order_by('-popularity').distinct()[:10]
                 
-                # Get recent popular TV shows (2020+)
+                # Get recent popular TV shows (2018+)
                 recent_series = Movie.objects.filter(
                     content_type='series',
-                    year__gte=2020,
+                    year__gte=2018,
                     poster_url__isnull=False,
                     links__is_active=True
                 ).order_by('-popularity').distinct()[:10]

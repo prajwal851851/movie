@@ -24,80 +24,65 @@ def home_data(request):
     if cached_data:
         return Response(cached_data)
     
-    # Fetch all data in parallel using select_related and prefetch_related for optimization
+    # Fetch all data in parallel using annotations for optimization
     try:
-        # Hero Movies - Popular recent movies with posters
-        hero_movies = Movie.objects.filter(
-            content_type='movie',
-            poster_url__isnull=False,
-            year__gte=2020
-        ).order_by('-popularity')[:20]
+        from django.db.models import Count, Q
         
-        # Shuffle for variety
+        # BASE QUERYSET: Prioritize items with active links and posters
+        # This prevents the home page from showing broken/unplayable content
+        base_qs = Movie.objects.annotate(
+            active_link_count=Count('links', filter=Q(links__is_active=True))
+        ).filter(poster_url__isnull=False)
+
+        # Helper to get a prioritized list for a specific filter
+        def get_prioritized_list(queryset, limit=20):
+            # Prioritize: Active Links > Popularity > Year > ID (Stability)
+            return queryset.order_by('-active_link_count', '-popularity', '-year', '-imdb_id')[:limit]
+
+        # 1. Hero Movies - Popular recent movies
+        hero_movies = get_prioritized_list(base_qs.filter(
+            content_type='movie',
+            year__gte=2020
+        ), limit=20)
+        
         hero_list = list(hero_movies)
         random.shuffle(hero_list)
         hero_data = MovieListSerializer(hero_list[:10], many=True).data
         
-        # New Releases - 2025 Movies and TV Shows mixed (randomized for variety)
-        new_movies = list(Movie.objects.filter(
-            content_type='movie',
-            year=2025,
-            poster_url__isnull=False
-        ).order_by('-popularity')[:30])  # Fetch 30, show random 10
+        # 2. New Releases - 2025/2024 Movies and TV Shows mixed
+        new_movies_2025 = list(get_prioritized_list(base_qs.filter(content_type='movie', year=2025), limit=15))
+        new_series_2025 = list(get_prioritized_list(base_qs.filter(content_type='series', year=2025), limit=15))
         
-        new_series = list(Movie.objects.filter(
-            content_type='series',
-            year=2025,
-            poster_url__isnull=False
-        ).order_by('-popularity')[:30])  # Fetch 30, show random 10
-        
-        # Randomly select 5 from each and mix
-        random.shuffle(new_movies)
-        random.shuffle(new_series)
-        new_releases_list = new_movies[:5] + new_series[:5]
+        # Fallback to 2024 if 2025 is thin in production
+        if len(new_movies_2025) < 5:
+            new_movies_2025 += list(get_prioritized_list(base_qs.filter(content_type='movie', year=2024), limit=10))
+        if len(new_series_2025) < 5:
+            new_series_2025 += list(get_prioritized_list(base_qs.filter(content_type='series', year=2024), limit=10))
+            
+        new_releases_list = new_movies_2025[:10] + new_series_2025[:10]
         random.shuffle(new_releases_list)
-        new_releases_data = MovieListSerializer(new_releases_list, many=True).data
+        new_releases_data = MovieListSerializer(new_releases_list[:15], many=True).data
         
-        # Popular TV Series
-        popular_series = Movie.objects.filter(
-            content_type='series',
-            poster_url__isnull=False
-        ).order_by('-popularity')[:20]
+        # 3. Popular TV Series
+        popular_series = get_prioritized_list(base_qs.filter(content_type='series'), limit=20)
         popular_series_data = MovieListSerializer(popular_series, many=True).data
         
-        # Animation Content - Anime and Animated TV Shows only (randomized)
-        animation_pool = list(Movie.objects.filter(
-            content_type='series',  # Only TV shows
-            genre_list__icontains='Animation',
-            poster_url__isnull=False
-        ).order_by('-popularity')[:50])  # Fetch 50, show random 20
+        # 4. Animation Content - Mix Movies & Series (broadens the pool significantly)
+        animation_pool = get_prioritized_list(base_qs.filter(
+            genre_list__icontains='Animation'
+        ), limit=30)
         
-        random.shuffle(animation_pool)
-        animation = animation_pool[:20]
-        animation_data = MovieListSerializer(animation, many=True).data
+        animation_list = list(animation_pool)
+        random.shuffle(animation_list)
+        animation_data = MovieListSerializer(animation_list[:15], many=True).data
         
-        # Trending Content - Mix of Movies and TV Shows (2020+)
-        trending_movies = list(Movie.objects.filter(
-            content_type='movie',
-            poster_url__isnull=False,
+        # 5. Trending Content - High-active-link items since 2020
+        trending_pool = get_prioritized_list(base_qs.filter(
             year__gte=2020
-        ).order_by('-popularity')[:15])
+        ), limit=40)
         
-        trending_shows = list(Movie.objects.filter(
-            content_type='series',
-            poster_url__isnull=False,
-            year__gte=2020
-        ).order_by('-popularity')[:15])
-        
-        # Equally mix them
-        trending_list = []
-        for i in range(max(len(trending_movies), len(trending_shows))):
-            if i < len(trending_movies):
-                trending_list.append(trending_movies[i])
-            if i < len(trending_shows):
-                trending_list.append(trending_shows[i])
-        
-        # Take first 20 for the carousel
+        trending_list = list(trending_pool)
+        random.shuffle(trending_list)
         trending_data = MovieListSerializer(trending_list[:20], many=True).data
         
         # Combine all data

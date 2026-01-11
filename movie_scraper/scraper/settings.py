@@ -7,8 +7,8 @@ BOT_NAME = 'scraper'
 # Use asyncio reactor to avoid conflicts with Daphne/Channels
 TWISTED_REACTOR = 'twisted.internet.asyncioreactor.AsyncioSelectorReactor'
 
-SPIDER_MODULES = ['movie_scraper_app.spiders']
-NEWSPIDER_MODULE = 'movie_scraper_app.spiders'
+SPIDER_MODULES = ['scraper.spiders']
+NEWSPIDER_MODULE = 'scraper.spiders'
 
 # Obey robots.txt rules - set to False for testing
 ROBOTSTXT_OBEY = False
@@ -35,7 +35,7 @@ DOWNLOADER_MIDDLEWARES = {
 
 # Configure item pipelines
 ITEM_PIPELINES = {
-   'movie_scraper_app.pipelines.DjangoItemPipeline': 300,
+   'scraper.pipelines.DjangoItemPipeline': 300,
 }
 
 # Enable or disable HTTP caching (for development)

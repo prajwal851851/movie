@@ -238,3 +238,6 @@ SESSION_COOKIE_SAMESITE = 'None' if not DEBUG else 'Lax'
 
 # Google AI Gemini API Key
 GOOGLE_AI_API_KEY = os.getenv("GOOGLE_AI_API_KEY")
+
+# OpenAI API Key
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")

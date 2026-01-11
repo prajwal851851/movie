@@ -97,27 +97,49 @@ class ChatBotView(APIView):
                 User's Question: {user_message}
                 """
             
-            # Configure Gemini (Contemporary google-genai library)
-            from google import genai
-            client = genai.Client(api_key=settings.GOOGLE_AI_API_KEY)
+            # Configure OpenAI
+            from openai import OpenAI
             
-            # Generate Response
-            response = client.models.generate_content(
-                model='gemini-2.0-flash-exp',
-                contents=system_prompt
-            )
-            
-            return Response({
-                "reply": response.text,
-                "status": "success"
-            })
+            api_key = getattr(settings, 'OPENAI_API_KEY', None)
+            if not api_key:
+                print("ChatBot Error: OPENAI_API_KEY is not set in settings.")
+                return Response({
+                    "error": "AI Service Not Configured",
+                    "details": "The server is missing the required OpenAI API key."
+                }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+            try:
+                client = OpenAI(api_key=api_key)
+                
+                # Generate Response using GPT-4o-mini
+                completion = client.chat.completions.create(
+                    model="gpt-4o-mini",
+                    messages=[
+                        {"role": "system", "content": system_prompt},
+                    ],
+                    max_tokens=400,
+                    temperature=0.8
+                )
+                
+                response_text = completion.choices[0].message.content
+
+                if not response_text:
+                    raise Exception("Empty response from OpenAI API")
+
+                return Response({
+                    "reply": response_text,
+                    "status": "success"
+                })
+            except Exception as inner_e:
+                print(f"OpenAI Client/Generation Error: {str(inner_e)}")
+                raise inner_e
             
         except Exception as e:
             error_msg = str(e)
             print(f"ChatBot Error ({mode} mode): {error_msg}")
             
             # Check for Quota/Throttling
-            if "quota" in error_msg.lower() or "429" in error_msg:
+            if "quota" in error_msg.lower() or "429" in error_msg or "insufficient_quota" in error_msg:
                 reply_text = ""
                 if mode == 'violent':
                      reply_text = "The system's choking on your incessant Questions. I am going to sleep Now!, if you ask any question again I'm going to rip your tongue out . Try later."
@@ -130,6 +152,6 @@ class ChatBotView(APIView):
                 }, status=status.HTTP_200_OK)
 
             return Response({
-                "error": "Failed to generate response from AI",
+                "error": "Failed to generate response from OpenAI",
                 "details": error_msg
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
