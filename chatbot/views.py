@@ -77,7 +77,7 @@ class ChatBotView(APIView):
                 ])
                 
                 system_prompt = f"""
-                You are StreamFlix AI, a helpful and enthusiastic movie expert. 
+                You are StreamMux AI, a helpful and enthusiastic movie expert. 
                 Your goal is to help users find movies and TV shows to watch RIGHT NOW.
                 
                 CRITICAL RULES for Availability:

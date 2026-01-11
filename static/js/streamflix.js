@@ -1,5 +1,5 @@
 // ===================================
-// StreamFlix - JavaScript Application
+// StreamMux - JavaScript Application
 // ===================================
 
 // Configuration
@@ -52,7 +52,7 @@ function setupEventListeners() {
 // ===================================
 
 function loadProfileFromStorage() {
-    const savedProfile = localStorage.getItem('streamflix_profile');
+    const savedProfile = localStorage.getItem('streammux_profile');
     if (savedProfile) {
         state.currentProfile = JSON.parse(savedProfile);
         updateProfileDisplay();
@@ -60,7 +60,7 @@ function loadProfileFromStorage() {
 }
 
 function saveProfileToStorage() {
-    localStorage.setItem('streamflix_profile', JSON.stringify(state.currentProfile));
+    localStorage.setItem('streammux_profile', JSON.stringify(state.currentProfile));
 }
 
 function updateProfileDisplay() {
@@ -112,7 +112,7 @@ function addProfile() {
 function toggleDarkMode() {
     state.darkMode = !state.darkMode;
     applyDarkMode();
-    localStorage.setItem('streamflix_darkmode', state.darkMode);
+    localStorage.setItem('streammux_darkmode', state.darkMode);
 }
 
 function applyDarkMode() {
@@ -427,7 +427,7 @@ function loadSettingsPage() {
             <div class="settings-section">
                 <div class="section-header">
                     <h3 class="section-title">Appearance</h3>
-                    <p class="section-description">Customize how StreamFlix looks</p>
+                    <p class="section-description">Customize how StreamMux looks</p>
                 </div>
                 <div class="setting-item">
                     <div class="setting-info">
@@ -860,4 +860,4 @@ function getCookie(name) {
     return cookieValue;
 }
 
-console.log('StreamFlix App Loaded Successfully');
+console.log('StreamMux App Loaded Successfully');

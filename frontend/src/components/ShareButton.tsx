@@ -19,8 +19,8 @@ export const ShareButton: React.FC<ShareButtonProps> = ({
     const [isModalOpen, setIsModalOpen] = useState(false);
 
     const shareUrl = `${window.location.origin}/watch/${movie.imdb_id}`;
-    const shareTitle = `Watch ${movie.title} on StreamFlix`;
-    const shareText = `Check out "${movie.title}" (${movie.year}) on StreamFlix!`;
+    const shareTitle = `Watch ${movie.title} on StreamMux`;
+    const shareText = `Check out "${movie.title}" (${movie.year}) on StreamMux!`;
 
     const handleShare = async (e: React.MouseEvent) => {
         e.stopPropagation();

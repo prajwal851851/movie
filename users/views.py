@@ -40,7 +40,7 @@ class RegisterView(APIView):
             
             # Send HTML Email
             context = {
-                'title': 'Welcome to StreamFlix!',
+                'title': 'Welcome to StreamMux!',
                 'message': 'Thank you for joining us. Please use the following verification code to activate your account.',
                 'otp': otp
             }
@@ -50,7 +50,7 @@ class RegisterView(APIView):
             send_async_mail(
                 'StreamMux - Your OTP Code',
                 plain_message,
-                settings.DEFAULT_FROM_EMAIL if hasattr(settings, 'DEFAULT_FROM_EMAIL') else 'noreply@streamflix.com',
+                settings.DEFAULT_FROM_EMAIL if hasattr(settings, 'DEFAULT_FROM_EMAIL') else 'noreply@streammux.digital',
                 [user.email],
                 html_message=html_message,
             )
@@ -107,7 +107,7 @@ class ResendOTPView(APIView):
                 send_async_mail(
                     'StreamMux - Your New OTP Code',
                     plain_message,
-                    settings.DEFAULT_FROM_EMAIL if hasattr(settings, 'DEFAULT_FROM_EMAIL') else 'noreply@streamflix.com',
+                    settings.DEFAULT_FROM_EMAIL if hasattr(settings, 'DEFAULT_FROM_EMAIL') else 'noreply@streammux.digital',
                     [user.email],
                     html_message=html_message,
                 )
@@ -161,7 +161,7 @@ class ForgotPasswordView(APIView):
                 send_async_mail(
                     'StreamMux - Password Reset OTP',
                     plain_message,
-                    settings.DEFAULT_FROM_EMAIL if hasattr(settings, 'DEFAULT_FROM_EMAIL') else 'noreply@streamflix.com',
+                    settings.DEFAULT_FROM_EMAIL if hasattr(settings, 'DEFAULT_FROM_EMAIL') else 'noreply@streammux.digital',
                     [user.email],
                     html_message=html_message,
                 )

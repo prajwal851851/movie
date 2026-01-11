@@ -84,7 +84,7 @@ export const Navigation: React.FC = () => {
                 <div className="flex items-center justify-between">
                     {/* Logo */}
                     <Link to="/" className="flex items-center gap-2 group">
-                        <span className="text-primary text-2xl md:text-3xl font-black group-hover:scale-105 transition-transform">StreamFlix</span>
+                        <span className="text-primary text-2xl md:text-3xl font-black group-hover:scale-105 transition-transform">StreamMux</span>
                     </Link>
 
                     {/* Desktop Navigation */}

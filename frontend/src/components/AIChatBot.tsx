@@ -32,7 +32,7 @@ export const AIChatBot: React.FC = () => {
     const handleModeSelect = (mode: 'normal' | 'violent') => {
         setChatMode(mode);
         const initialText = mode === 'normal'
-            ? "Hi! I'm **StreamFlix AI**. 🎬 How can I help you find something extra special to watch today?"
+            ? "Hi! I'm **StreamMux AI**. 🎬 How can I help you find something extra special to watch today?"
             : "Hi! I'm your Daddy. \n The system choking on your incessant whining. \nFuck off and try ask me something fast Im so busy.";
 
         setChatHistory([{ role: 'bot', text: initialText }]);
@@ -122,7 +122,7 @@ export const AIChatBot: React.FC = () => {
                                 <Bot size={20} />
                             </div>
                             <div className="bot-details">
-                                <h3>{chatMode === 'violent' ? 'MurderBot AI' : 'StreamFlix AI'}</h3>
+                                <h3>{chatMode === 'violent' ? 'MurderBot AI' : 'StreamMux AI'}</h3>
                                 <span>{chatMode === 'violent' ? 'Choose violence' : 'Powered by OpenAI'}</span>
                             </div>
                         </div>
