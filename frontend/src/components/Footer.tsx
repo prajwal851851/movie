@@ -16,7 +16,7 @@ export const Footer: React.FC = () => {
                             <h3 className="text-2xl font-black text-white">StreamMux</h3>
                         </div>
                         <p className="text-gray-400 text-sm leading-relaxed">
-                            StreamMux is a free movies streaming site. We let you watch movies online without having to register or pay, with over 200k movies and TV-Series.
+                            StreamMux is a premium movies streaming site. We let you watch over 200k movies and TV-Series with advanced features like Watch Parties and personalized Watchlists.
                         </p>
                         <p className="text-xs text-gray-500 italic">
                             StreamMux does not store any files on our server, we only linked to the media which is hosted on 3rd party services.
@@ -57,6 +57,9 @@ export const Footer: React.FC = () => {
                             </Link>
                             <Link to="/contact" className="text-gray-400 hover:text-purple-400 transition-colors text-sm">
                                 Contact Us
+                            </Link>
+                            <Link to="/privacy" className="text-gray-400 hover:text-purple-400 transition-colors text-sm">
+                                Privacy Policy
                             </Link>
                             <div className="flex items-center gap-2 text-sm">
                                 <span className="text-gray-400">Android App</span>

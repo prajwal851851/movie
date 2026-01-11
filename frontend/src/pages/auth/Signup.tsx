@@ -68,7 +68,7 @@ export const Signup: React.FC = () => {
                     </div>
 
                     <p className="text-xs text-gray-500 leading-relaxed">
-                        By signing up, you agree to our <span className="text-gray-300 underline cursor-pointer">Terms of Service</span> and <span className="text-gray-300 underline cursor-pointer">Privacy Policy</span>.
+                        By signing up, you agree to our <Link to="/terms" className="text-gray-300 underline hover:text-primary transition-colors">Terms of Service</Link> and <Link to="/privacy" className="text-gray-300 underline hover:text-primary transition-colors">Privacy Policy</Link>.
                     </p>
 
                     <button

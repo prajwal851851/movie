@@ -23,6 +23,7 @@ import { Shuffle } from './pages/Shuffle';
 import { Upcoming } from './pages/Upcoming';
 import { FAQ } from './pages/FAQ';
 import { Terms } from './pages/Terms';
+import { Privacy } from './pages/Privacy';
 import { Contact } from './pages/Contact';
 import { Login } from './pages/auth/Login';
 import { Signup } from './pages/auth/Signup';
@@ -70,6 +71,7 @@ function App() {
                             {/* Info Pages */}
                             <Route path="/faq" element={<FAQ />} />
                             <Route path="/terms" element={<Terms />} />
+                            <Route path="/privacy" element={<Privacy />} />
                             <Route path="/contact" element={<Contact />} />
 
                             {/* Auth Routes */}
