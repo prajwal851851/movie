@@ -129,8 +129,16 @@ DATABASES = {
     'default': dj_database_url.config(
         default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
         conn_max_age=600,
+        ssl_require=True  # Force SSL for Supabase
     )
 }
+
+# Add connection options for Supabase/Postgres
+if DATABASES['default']['ENGINE'] == 'django.db.backends.postgresql':
+    DATABASES['default']['OPTIONS'] = {
+        'sslmode': 'require',
+        'connect_timeout': 10,
+    }
 
 # Optional: Keep SQLite specific options if it's currently using SQLite
 if DATABASES['default']['ENGINE'] == 'django.db.backends.sqlite3':
