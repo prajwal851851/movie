@@ -67,7 +67,7 @@ export const InstantSearch: React.FC<InstantSearchProps> = ({
         if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
         debounceTimerRef.current = setTimeout(() => {
             fetchSuggestions(newValue);
-        }, 300); // Increased to 300ms for more stable results
+        }, 150); // Fast response while preventing excessive requests
     };
 
     const handleKeyDown = (e: React.KeyboardEvent) => {
