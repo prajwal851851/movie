@@ -128,46 +128,37 @@ CHANNEL_LAYERS = {
 DATABASES = {
     'default': dj_database_url.config(
         default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
-        conn_max_age=600,
-        ssl_require=True
+        conn_max_age=600
     )
 }
 
-# FORCE IPv4 for Supabase/Postgres to fix GitHub Actions "Network is unreachable" (IPv6)
-try:
-    import socket
-    import sys
-    
-    db_config = DATABASES['default']
-    db_engine = db_config.get('ENGINE', '')
-    db_host = db_config.get('HOST')
-    
-    # Only run this if we are using Postgres and have a hostname (not localhost/IP)
-    if 'postgresql' in db_engine and db_host and not db_host.replace('.', '').isdigit():
-        print(f"🔄 Resolving DB Host: {db_host}...", file=sys.stderr)
-        # Force IPv4 Resolution (AF_INET)
-        # getaddrinfo returns list of (family, socktype, proto, canonname, sockaddr)
-        # sockaddr is (address, port) for IPv4
-        infos = socket.getaddrinfo(db_host, 5432, family=socket.AF_INET, type=socket.SOCK_STREAM)
-        if infos:
-            ipv4_addr = infos[0][4][0]
-            DATABASES['default']['HOST'] = ipv4_addr
-            
-            # Ensure OPTIONS exists
-            if 'OPTIONS' not in DATABASES['default']:
-                DATABASES['default']['OPTIONS'] = {}
-            
-            DATABASES['default']['OPTIONS'].update({
-                'sslmode': 'require',
-                'connect_timeout': 10,
-            })
-            print(f"✅ FORCED IPv4 for DB: {db_host} -> {ipv4_addr}", file=sys.stderr)
-        else:
-             print(f"⚠️ Could not resolve {db_host} to IPv4!", file=sys.stderr)
+# CRITICAL FIX: Force IPv4 for GitHub Actions (IPv6 is broken to Supabase)
+import socket
+import sys
 
-except Exception as e:
-    import sys
-    print(f"⚠️ Error forcing IPv4: {e}", file=sys.stderr)
+db_config = DATABASES['default']
+db_engine = db_config.get('ENGINE', '')
+db_host = db_config.get('HOST', '')
+
+print(f"[DB CONFIG] Engine: {db_engine}, Host: {db_host}", file=sys.stderr, flush=True)
+
+if 'postgresql' in db_engine and db_host:
+    try:
+        # Force IPv4 resolution
+        print(f"[IPv4 FIX] Resolving {db_host} to IPv4...", file=sys.stderr, flush=True)
+        ipv4_addr = socket.gethostbyname(db_host)  # This only returns IPv4
+        DATABASES['default']['HOST'] = ipv4_addr
+        
+        # Set PostgreSQL options
+        if 'OPTIONS' not in DATABASES['default']:
+            DATABASES['default']['OPTIONS'] = {}
+        DATABASES['default']['OPTIONS'].update({
+            'sslmode': 'require',
+            'connect_timeout': 10,
+        })
+        print(f"[IPv4 FIX] ✅ SUCCESS! {db_host} -> {ipv4_addr}", file=sys.stderr, flush=True)
+    except Exception as e:
+        print(f"[IPv4 FIX] ⚠️ FAILED: {e}", file=sys.stderr, flush=True)
 
 # Optional: Keep SQLite specific options if it's currently using SQLite
 if DATABASES['default']['ENGINE'] == 'django.db.backends.sqlite3':
