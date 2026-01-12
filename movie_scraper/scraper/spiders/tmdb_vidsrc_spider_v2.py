@@ -12,12 +12,14 @@ class TmdbVidsrcSpiderV2(scrapy.Spider):
     
     custom_settings = {
         'ROBOTSTXT_OBEY': False,
-        'DOWNLOAD_DELAY': 0.1,  # TMDB API is fast
-        'CONCURRENT_REQUESTS': 32,
+        'DOWNLOAD_DELAY': 0.9,  # Increased to avoid 429 errors
+        'CONCURRENT_REQUESTS': 6,  # Reduced to be more respectful
         'AUTOTHROTTLE_ENABLED': True,
-        'AUTOTHROTTLE_START_DELAY': 0.1,
-        'AUTOTHROTTLE_MAX_DELAY': 2.0,
-        'AUTOTHROTTLE_TARGET_CONCURRENCY': 16.0,
+        'AUTOTHROTTLE_START_DELAY': 1.0,
+        'AUTOTHROTTLE_MAX_DELAY': 5.0,
+        'AUTOTHROTTLE_TARGET_CONCURRENCY': 2.0,  # Very conservative
+        'RETRY_TIMES': 5,  # Retry failed requests more times
+        'RETRY_HTTP_CODES': [429, 500, 502, 503, 504],  # Retry on rate limit
         'USER_AGENT': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
     }
     
@@ -142,8 +144,8 @@ class TmdbVidsrcSpiderV2(scrapy.Spider):
             'vote_average.asc',
         ]
         
-        # 1. High-Volume: Monthly (2026 down to 2010)
-        for year in range(2027 + 1, 1800, -1):
+        # 1. High-Volume: Monthly (2026 down to 2000)
+        for year in range(2025 + 1, 1950, -1):
             for month in range(12, 0, -1):
                 startDate = f"{year}-{month:02d}-01"
                 import calendar
@@ -178,9 +180,9 @@ class TmdbVidsrcSpiderV2(scrapy.Spider):
                         priority=1 # Lowest priority: Discovery
                     )
 
-        # 2. Deep Crawl: Historical (2026 down to 1899)
-        # Using multiple sort methods to maximize unique items per year (TMDB cap is 500 pages per query)
-        for year in range(2026, 1899, -1):
+        # 2. Deep Crawl: Historical (Temporarily Disabled to target 2026 Q1)
+        """
+        for year in range(2025, 1899, -1):
             for sort_method in sort_options:
                 url = (
                     f'https://api.themoviedb.org/3/discover/movie?'
@@ -202,6 +204,7 @@ class TmdbVidsrcSpiderV2(scrapy.Spider):
                     },
                     priority=1
                 )
+        """
     
     def parse_popular_movies(self, response):
         """Parse discovered movies list with incremental paging"""
