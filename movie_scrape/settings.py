@@ -124,6 +124,33 @@ CHANNEL_LAYERS = {
 }
 
 
+# CRITICAL FIX: Force IPv4 for GitHub Actions (must happen BEFORE dj_database_url.config)
+import socket
+import sys
+import re
+
+# Get the original DATABASE_URL
+original_db_url = os.getenv('DATABASE_URL', '')
+print(f"[DB FIX] Original DATABASE_URL: {original_db_url[:50]}...", file=sys.stderr, flush=True)
+
+# If it contains a Postgres hostname, resolve it to IPv4
+if 'postgres' in original_db_url and '@' in original_db_url:
+    try:
+        # Extract hostname from connection string (format: postgres://user:pass@hostname:port/db)
+        match = re.search(r'@([^:/]+)', original_db_url)
+        if match:
+            hostname = match.group(1)
+            # Only resolve if it's not already an IP address
+            if not hostname.replace('.', '').isdigit():
+                print(f"[DB FIX] Resolving {hostname} to IPv4...", file=sys.stderr, flush=True)
+                ipv4_addr = socket.gethostbyname(hostname)
+                # Replace hostname with IPv4 in the URL
+                os.environ['DATABASE_URL'] = original_db_url.replace(f'@{hostname}', f'@{ipv4_addr}')
+                print(f"[DB FIX] ✅ SUCCESS! {hostname} -> {ipv4_addr}", file=sys.stderr, flush=True)
+                print(f"[DB FIX] New DATABASE_URL: {os.environ['DATABASE_URL'][:50]}...", file=sys.stderr, flush=True)
+    except Exception as e:
+        print(f"[DB FIX] ⚠️ FAILED: {e}", file=sys.stderr, flush=True)
+
 # Database
 DATABASES = {
     'default': dj_database_url.config(
@@ -132,33 +159,17 @@ DATABASES = {
     )
 }
 
-# CRITICAL FIX: Force IPv4 for GitHub Actions (IPv6 is broken to Supabase)
-import socket
-import sys
+# Add PostgreSQL-specific options
+if DATABASES['default']['ENGINE'] == 'django.db.backends.postgresql':
+    if 'OPTIONS' not in DATABASES['default']:
+        DATABASES['default']['OPTIONS'] = {}
+    DATABASES['default']['OPTIONS'].update({
+        'sslmode': 'require',
+        'connect_timeout': 10,
+    })
+    print(f"[DB FIX] Final DB Host: {DATABASES['default'].get('HOST', 'unknown')}", file=sys.stderr, flush=True)
 
-db_config = DATABASES['default']
-db_engine = db_config.get('ENGINE', '')
-db_host = db_config.get('HOST', '')
 
-print(f"[DB CONFIG] Engine: {db_engine}, Host: {db_host}", file=sys.stderr, flush=True)
-
-if 'postgresql' in db_engine and db_host:
-    try:
-        # Force IPv4 resolution
-        print(f"[IPv4 FIX] Resolving {db_host} to IPv4...", file=sys.stderr, flush=True)
-        ipv4_addr = socket.gethostbyname(db_host)  # This only returns IPv4
-        DATABASES['default']['HOST'] = ipv4_addr
-        
-        # Set PostgreSQL options
-        if 'OPTIONS' not in DATABASES['default']:
-            DATABASES['default']['OPTIONS'] = {}
-        DATABASES['default']['OPTIONS'].update({
-            'sslmode': 'require',
-            'connect_timeout': 10,
-        })
-        print(f"[IPv4 FIX] ✅ SUCCESS! {db_host} -> {ipv4_addr}", file=sys.stderr, flush=True)
-    except Exception as e:
-        print(f"[IPv4 FIX] ⚠️ FAILED: {e}", file=sys.stderr, flush=True)
 
 # Optional: Keep SQLite specific options if it's currently using SQLite
 if DATABASES['default']['ENGINE'] == 'django.db.backends.sqlite3':
