@@ -124,52 +124,13 @@ CHANNEL_LAYERS = {
 }
 
 
-# CRITICAL FIX: Force IPv4 for GitHub Actions (must happen BEFORE dj_database_url.config)
-import socket
-import sys
-import re
-
-# Get the original DATABASE_URL
-original_db_url = os.getenv('DATABASE_URL', '')
-print(f"[DB FIX] Original DATABASE_URL: {original_db_url[:50]}...", file=sys.stderr, flush=True)
-
-# If it contains a Postgres hostname, resolve it to IPv4
-if 'postgres' in original_db_url and '@' in original_db_url:
-    try:
-        # Extract hostname from connection string (format: postgres://user:pass@hostname:port/db)
-        match = re.search(r'@([^:/]+)', original_db_url)
-        if match:
-            hostname = match.group(1)
-            # Only resolve if it's not already an IP address
-            if not hostname.replace('.', '').isdigit():
-                print(f"[DB FIX] Resolving {hostname} to IPv4...", file=sys.stderr, flush=True)
-                ipv4_addr = socket.gethostbyname(hostname)
-                # Replace hostname with IPv4 in the URL
-                os.environ['DATABASE_URL'] = original_db_url.replace(f'@{hostname}', f'@{ipv4_addr}')
-                print(f"[DB FIX] ✅ SUCCESS! {hostname} -> {ipv4_addr}", file=sys.stderr, flush=True)
-                print(f"[DB FIX] New DATABASE_URL: {os.environ['DATABASE_URL'][:50]}...", file=sys.stderr, flush=True)
-    except Exception as e:
-        print(f"[DB FIX] ⚠️ FAILED: {e}", file=sys.stderr, flush=True)
-
 # Database
 DATABASES = {
     'default': dj_database_url.config(
         default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
-        conn_max_age=600
+        conn_max_age=600,
     )
 }
-
-# Add PostgreSQL-specific options
-if DATABASES['default']['ENGINE'] == 'django.db.backends.postgresql':
-    if 'OPTIONS' not in DATABASES['default']:
-        DATABASES['default']['OPTIONS'] = {}
-    DATABASES['default']['OPTIONS'].update({
-        'sslmode': 'require',
-        'connect_timeout': 10,
-    })
-    print(f"[DB FIX] Final DB Host: {DATABASES['default'].get('HOST', 'unknown')}", file=sys.stderr, flush=True)
-
-
 
 # Optional: Keep SQLite specific options if it's currently using SQLite
 if DATABASES['default']['ENGINE'] == 'django.db.backends.sqlite3':
