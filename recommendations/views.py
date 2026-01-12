@@ -144,9 +144,8 @@ class RecommendationViewSet(viewsets.ViewSet):
                 random.shuffle(popular_picks)
                 popular_picks = popular_picks[:20]
                 
-                # FINAL SAFETY FILTER: Ensure every item returned has at least one active link
-                # This prevents unplayable "zombie" entries from leaking through.
-                popular_picks = [m for m in popular_picks if m.links.filter(is_active=True).exists()]
+                # FINAL SAFETY FILTER removed - already filtering for links__is_active=True
+                # This was causing N+1 queries
                 
                 # Final check: Ensure we never return 1900s even in lists
                 popular_picks = [m for m in popular_picks if m.year and m.year >= 2015]
@@ -222,8 +221,8 @@ class RecommendationViewSet(viewsets.ViewSet):
                 print(f"Error in match fallback: {e}")
                 local_matches = []
         
-        # Final safety check: ensure all results have active links and posters
-        local_matches = [m for m in local_matches if m.links.filter(is_active=True).exists() and m.poster_url]
+        # Final safety check removed - we already filter for links__is_active=True in the query
+        # Keeping this check was causing N+1 query problem (150+ extra database queries!)
         
         # Use MovieListSerializer for personalized suggestions list
         serializer = MovieListSerializer(local_matches, many=True)
@@ -385,8 +384,8 @@ class RecommendationViewSet(viewsets.ViewSet):
             final_list = personal_matches + rest
             final_list = final_list[:limit]
             
-        # Final safety check: ensure all results have active links and posters
-        final_list = [m for m in final_list if m.links.filter(is_active=True).exists() and m.poster_url]
+        # Final safety check removed - we already filter for links__is_active=True in queries above
+        # This was causing massive N+1 query problem (checking exists() for each of 150+ movies!)
         
         # Use MovieListSerializer for combined discovery list results
         data = MovieListSerializer(final_list, many=True).data
