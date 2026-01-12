@@ -906,6 +906,20 @@ def player_proxy(request, imdb_id, link_id):
                 else:
                     stream_url = f"https://embed.smashystream.com/play/series?imdb={movie.imdb_id}&season={season}&episode={episode}"
 
+            # MultiEmbed style
+            elif 'multiembed.mov' in stream_url.lower():
+                separator = '&' if '?' in stream_url else '?'
+                stream_url = f"{stream_url}{separator}video_id={movie.imdb_id}"
+                if season and episode:
+                    stream_url += f"&s={season}&e={episode}"
+
+            # SuperEmbed style
+            elif 'superembed.stream' in stream_url.lower():
+                separator = '&' if '?' in stream_url else '?'
+                stream_url = f"{stream_url}{separator}video_id={movie.imdb_id}"
+                if season and episode:
+                    stream_url += f"&season={season}&episode={episode}"
+
             # vidsrc.me style: .../embed/tv?imdb={id}&s={s}&e={e}
             elif 'vidsrc.me' in stream_url.lower() and season and episode:
                 if 's=' not in stream_url.lower():
