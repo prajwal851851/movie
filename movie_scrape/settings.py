@@ -129,16 +129,27 @@ DATABASES = {
     'default': dj_database_url.config(
         default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
         conn_max_age=600,
-        ssl_require=True  # Force SSL for Supabase
+        ssl_require=True
     )
 }
 
-# Add connection options for Supabase/Postgres
+# Add connection options for Supabase/Postgres & FORCE IPv4
 if DATABASES['default']['ENGINE'] == 'django.db.backends.postgresql':
     DATABASES['default']['OPTIONS'] = {
         'sslmode': 'require',
         'connect_timeout': 10,
     }
+    # GitHub Actions runners often have broken IPv6 routing to Supabase
+    # We resolve the hostname to IPv4 manually to force a working connection
+    import socket
+    try:
+        db_host = DATABASES['default'].get('HOST')
+        if db_host and not db_host.replace('.', '').isdigit():
+             ipv4_addr = socket.gethostbyname(db_host)
+             DATABASES['default']['HOST'] = ipv4_addr
+             print(f"✅ Resolved DB Host {db_host} -> IPv4: {ipv4_addr}")
+    except Exception as e:
+        print(f"⚠️ Could not force IPv4 for DB Check: {e}")
 
 # Optional: Keep SQLite specific options if it's currently using SQLite
 if DATABASES['default']['ENGINE'] == 'django.db.backends.sqlite3':
