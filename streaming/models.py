@@ -48,6 +48,7 @@ class Movie(models.Model):
     
     class Meta:
         indexes = [
+            models.Index(fields=['title']),  # For fast search
             models.Index(fields=['content_type', 'year', '-popularity']),
             models.Index(fields=['content_type', '-cached_likes_count']),
             models.Index(fields=['genre_list', '-popularity']),

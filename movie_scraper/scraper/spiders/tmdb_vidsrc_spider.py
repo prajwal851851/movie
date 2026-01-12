@@ -65,24 +65,48 @@ class TmdbVidsrcSpider(scrapy.Spider):
         self.logger.info('='*70 + '\n')
     
     def _load_existing_movies(self):
-        """Load existing IMDb IDs and TMDB IDs to avoid duplicates"""
+        """Load existing IMDb IDs that have active links (to avoid duplicates)"""
         import re
+        from streaming.models import StreamingLink
+        from django.db.models import Exists, OuterRef
+        
         try:
-            # Load IMDb IDs
-            movies = Movie.objects.filter(imdb_id__startswith='tt').values_list('imdb_id', flat=True)
-            self.existing_imdb_ids = set(movies)
+            # Only load IMDb IDs for series that have at least one active link
+            # This allows re-processing of series where all links are broken
+            movies_with_active_links = Movie.objects.filter(
+                Exists(
+                    StreamingLink.objects.filter(
+                        movie=OuterRef('pk'),
+                        is_active=True
+                    )
+                )
+            ).values_list('imdb_id', flat=True)
             
-            # Load TMDB IDs from source_url
+            self.existing_imdb_ids = set(movies_with_active_links)
+            
+            # Load TMDB IDs from source_url (only for series with active links)
             self.existing_tmdb_ids = set()
-            urls = Movie.objects.filter(source_url__contains='themoviedb.org/tv/').values_list('source_url', flat=True)
+            urls = Movie.objects.filter(
+                source_url__contains='themoviedb.org/tv/',
+                pk__in=Movie.objects.filter(
+                    Exists(
+                        StreamingLink.objects.filter(
+                            movie=OuterRef('pk'),
+                            is_active=True
+                        )
+                    )
+                )
+            ).values_list('source_url', flat=True)
+            
             for url in urls:
                 match = re.search(r'/tv/(\d+)', url)
                 if match:
                     self.existing_tmdb_ids.add(int(match.group(1)))
             
-            self.logger.info(f'📚 Loaded {len(self.existing_imdb_ids)} IMDb IDs and {len(self.existing_tmdb_ids)} TMDB IDs from DB')
+            self.logger.info(f'📚 Loaded {len(self.existing_imdb_ids)} series WITH active links to skip')
+            self.logger.info(f'💡 Series with NO active links will be re-processed for new links')
         except Exception as e:
-            self.logger.warning(f'⚠️  Could not load existing movies: {e}')
+            self.logger.warning(f'⚠️  Could not load existing series: {e}')
     
     def start_requests(self):
         """Lean Start: Yield only page 1 for each period/sort, subsequent pages handled by callback"""
@@ -117,7 +141,7 @@ class TmdbVidsrcSpider(scrapy.Spider):
         ]
         
         # 1. High-Volume: Monthly (2026 down to 2010)
-        for year in range(2026 + 1, 1900, -1):
+        for year in range(2027 + 1, 1900, -1):
             for month in range(12, 0, -1):
                 startDate = f"{year}-{month:02d}-01"
                 import calendar

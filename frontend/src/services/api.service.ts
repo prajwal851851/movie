@@ -155,6 +155,17 @@ class ApiService {
     }
 
     /**
+     * Get fast search suggestions (for dropdown)
+     */
+    async getSuggestions(searchQuery: string, contentType?: string): Promise<Movie[]> {
+        const params = new URLSearchParams();
+        params.append('q', searchQuery);
+        if (contentType) params.append('content_type', contentType);
+
+        return this.request(`/movies/suggestions/?${params.toString()}`, 'GET', null, false, false);
+    }
+
+    /**
      * Auth Methods
      */
     async login(data: any) {

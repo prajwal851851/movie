@@ -547,6 +547,50 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
         except Exception as e:
             return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
+    @action(detail=False, methods=['get'], url_path='suggestions')
+    def suggestions(self, request):
+        """
+        Fast search suggestions for dropdown - only fetches minimal fields
+        """
+        from django.db.models import Case, When, Value, IntegerField, Q
+        from django.db.models.functions import Lower
+        
+        query = request.query_params.get('q', '').strip()
+        
+        # Require minimum 2 characters
+        if len(query) < 2:
+            return Response([])
+        
+        query_lower = query.lower()
+        
+        # Simpler, more reliable relevance scoring
+        queryset = Movie.objects.filter(
+            title__icontains=query,
+            links__is_active=True
+        ).annotate(
+            # Use Lower() to normalize title for comparison
+            title_lower=Lower('title'),
+            relevance=Case(
+                # Exact match (case insensitive)
+                When(title__iexact=query, then=Value(1)),
+                # Starts with query + space (word boundary)
+                When(title__istartswith=query + ' ', then=Value(2)),
+                # Exact match to title (for single-word titles)
+                When(title__iexact=query, then=Value(2)),
+                # Starts with query
+                When(title__istartswith=query, then=Value(3)),
+                # Contains query
+                default=Value(4),
+                output_field=IntegerField()
+            )
+        ).only(
+            'imdb_id', 'title', 'year', 'poster_url', 'content_type'
+        ).distinct().order_by('relevance', '-year')[:10]
+        
+        # Use lightweight serializer
+        serializer = MovieListSerializer(queryset, many=True)
+        return Response(serializer.data)
+
     @action(detail=False, methods=['get'], url_path='stats')
     def stats(self, request):
         from django.db.models import Count, Q, Avg

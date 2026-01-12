@@ -49,15 +49,9 @@ export const InstantSearch: React.FC<InstantSearchProps> = ({
 
         setLoading(true);
         try {
-            const data = await apiService.getMovies({
-                search: query,
-                content_type: contentType,
-                limit: 8,
-                ordering: 'relevance',
-                simple: true // Backend optimization
-            });
-            setSuggestions(data.results);
-            setIsOpen(data.results.length > 0);
+            const data = await apiService.getSuggestions(query, contentType);
+            setSuggestions(data);
+            setIsOpen(data.length > 0);
             setSelectedIndex(-1);
         } catch (error) {
             console.error('Error fetching suggestions:', error);
@@ -73,7 +67,7 @@ export const InstantSearch: React.FC<InstantSearchProps> = ({
         if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
         debounceTimerRef.current = setTimeout(() => {
             fetchSuggestions(newValue);
-        }, 150);
+        }, 300); // Increased to 300ms for more stable results
     };
 
     const handleKeyDown = (e: React.KeyboardEvent) => {
