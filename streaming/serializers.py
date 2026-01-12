@@ -49,10 +49,10 @@ class MovieInteractionSerializer(serializers.ModelSerializer):
 
 class MovieListSerializer(serializers.ModelSerializer):
     # Lightweight serializer for list views (Home, Trending, Discover)
-    # Uses annotated fields from get_queryset for performance
-    likes_count = serializers.IntegerField(read_only=True)
-    dislikes_count = serializers.IntegerField(read_only=True)
-    average_rating = serializers.FloatField(read_only=True)
+    # Uses cached fields from database for instant performance
+    likes_count = serializers.IntegerField(source='cached_likes_count', read_only=True)
+    dislikes_count = serializers.IntegerField(source='cached_dislikes_count', read_only=True)
+    average_rating = serializers.FloatField(source='cached_average_rating', read_only=True)
     
     class Meta:
         model = Movie
@@ -66,10 +66,10 @@ class MovieSerializer(serializers.ModelSerializer):
     links = StreamingLinkSerializer(many=True, read_only=True)
     reviews = ReviewSerializer(many=True, read_only=True)
     
-    # These are populated via annotate() in the queryset for efficiency
-    average_rating = serializers.FloatField(read_only=True)
-    likes_count = serializers.IntegerField(read_only=True)
-    dislikes_count = serializers.IntegerField(read_only=True)
+    # These are read from cached database fields for instant performance
+    average_rating = serializers.FloatField(source='cached_average_rating', read_only=True)
+    likes_count = serializers.IntegerField(source='cached_likes_count', read_only=True)
+    dislikes_count = serializers.IntegerField(source='cached_dislikes_count', read_only=True)
     tmdb_id = serializers.SerializerMethodField()
 
     def get_tmdb_id(self, obj):

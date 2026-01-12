@@ -340,14 +340,14 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
         is_simple = self.request.query_params.get('simple', 'false').lower() == 'true'
         
         if is_simple:
-            queryset = Movie.objects.filter(links__is_active=True).distinct()
-        else:
-            # ANNOTATION OPTIMIZATION: Pre-calculate counts/ratings in the DB to avoid N+1 queries.
-            queryset = Movie.objects.annotate(
-                likes_count=Count('interactions', filter=Q(interactions__interaction_type='like')),
-                dislikes_count=Count('interactions', filter=Q(interactions__interaction_type='dislike')),
-                average_rating=Avg('reviews__rating')
+            # For simple/suggestion queries, only fetch minimal fields
+            queryset = Movie.objects.filter(links__is_active=True).distinct().only(
+                'imdb_id', 'title', 'year', 'poster_url', 'content_type'
             )
+        else:
+            # Use cached fields instead of expensive annotations
+            # These are automatically updated by signals when interactions/reviews change
+            queryset = Movie.objects.all()
         
         # Only prefetch links/reviews when viewing the detail (which uses MovieSerializer)
         if self.action == 'retrieve':
@@ -358,7 +358,7 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
             )
         
         # GLOBAL FILTER: Only show items that have at least one active streaming link
-        # This ensures every movie/TV show shown is actual playable
+        # This ensures every movie/TV show shown is actually playable
         # distinct() is required because an item can have multiple active links
         queryset = queryset.filter(links__is_active=True).distinct()
         content_type = self.request.query_params.get('content_type')
