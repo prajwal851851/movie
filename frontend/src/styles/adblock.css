@@ -1,0 +1,50 @@
+/* Global Ad Blocking CSS - Safe for Production */
+/* These styles hide ad overlays WITHOUT breaking video players */
+
+/* Hide common ad containers */
+[id*="ad-overlay"],
+[class*="ad-overlay"],
+[id*="ad-container"]:not([id*="video"]):not([id*="player"]),
+[class*="ad-container"]:not([class*="video"]):not([class*="player"]),
+[id*="popup-ad"],
+[class*="popup-ad"],
+[data-ad],
+[data-ads] {
+    display: none !important;
+    visibility: hidden !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+}
+
+/* Hide sponsor banners */
+[id*="sponsor"],
+[class*="sponsor"]:not([class*="video"]) {
+    display: none !important;
+}
+
+/* Prevent ad popups on click */
+*[onclick*="window.open"],
+*[onclick*="popup"] {
+    pointer-events: none !important;
+}
+
+/* Block ad iframes (but allow video iframes) */
+iframe[src*="doubleclick"],
+iframe[src*="/ads/"],
+iframe[src*="adserver"],
+iframe[src*="advertis"],
+iframe[src*="banner"] {
+    display: none !important;
+}
+
+/* Hide sticky bottom ads */
+.fixed[class*="ad"],
+.sticky[class*="ad"],
+[style*="position: fixed"][style*="bottom"] {
+    display: none !important;
+}
+
+/* Prevent redirect overlays */
+div[style*="position: absolute"][style*="z-index"][style*="width: 100%"][style*="height: 100%"]:not([class*="player"]):not([class*="video"]) {
+    display: none !important;
+}

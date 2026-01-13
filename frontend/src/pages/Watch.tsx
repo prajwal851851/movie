@@ -10,6 +10,7 @@ import { MovieCarousel } from '../components/MovieCarousel';
 import { ReviewSection } from '../components/ReviewSection';
 import { ShareButton } from '../components/ShareButton';
 import { SEOMeta } from '../components/SEOMeta';
+import { useAdBlocker } from '../hooks/useAdBlocker'; // Safe ad blocker
 import type { Movie, StreamingLink } from '../types';
 
 export const Watch: React.FC = () => {
@@ -47,6 +48,9 @@ export const Watch: React.FC = () => {
 
     const { addToList, isInList, isFavorite, setProgress, getWatchItem } = useApp();
     const saveTimeoutRef = useRef<any>(null);
+
+    // Safe ad blocker - removes ads AFTER video loads
+    useAdBlocker(iframeRef);
 
     useEffect(() => {
         if (imdbId) {
