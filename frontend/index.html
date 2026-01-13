@@ -3,7 +3,8 @@
 
 <head>
   <meta charset="UTF-8" />
-  <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+  <link rel="icon" type="image/png" href="/logo.png" />
+  <link rel="apple-touch-icon" href="/logo.png" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="google-site-verification" content="h3iPki2eAtl7PfmZE7n1ldWgrKFgs9fJ5wUOg7K2aJI" />
   <title>StreamMux - Official Site | Watch Movies & TV Shows Online Free</title>
@@ -19,7 +20,9 @@
   <meta property="og:title" content="StreamMux - Official Site | Watch Movies & TV Shows Online Free" />
   <meta property="og:description"
     content="StreamMux is the best place to watch movies and TV series online for free. Enjoy 200k+ titles in HD, create Watch Parties, and personalize your watchlist." />
-  <meta property="og:image" content="https://streammux.digital/og-image.jpg" />
+  <meta property="og:image" content="https://streammux.digital/logo.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
 
   <!-- Twitter -->
   <meta property="twitter:card" content="summary_large_image" />
@@ -27,7 +30,38 @@
   <meta property="twitter:title" content="StreamMux - Official Site | Watch Movies & TV Shows Online Free" />
   <meta property="twitter:description"
     content="StreamMux is the best place to watch movies and TV series online for free. Enjoy 200k+ titles in HD, create Watch Parties, and personalize your watchlist." />
-  <meta property="twitter:image" content="https://streammux.digital/og-image.jpg" />
+  <meta property="twitter:image" content="https://streammux.digital/logo.png" />
+  
+  <!-- Schema.org Structured Data for Google -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    "name": "StreamMux",
+    "alternateName": "StreamMux Digital",
+    "url": "https://streammux.digital",
+    "logo": "https://streammux.digital/logo.png",
+    "description": "The best place to watch movies and TV series online for free",
+    "sameAs": [
+      "https://streammux.digital"
+    ]
+  }
+  </script>
+  
+  <!-- WebSite Schema -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "name": "StreamMux",
+    "url": "https://streammux.digital",
+    "potentialAction": {
+      "@type": "SearchAction",
+      "target": "https://streammux.digital/search?q={search_term_string}",
+      "query-input": "required name=search_term_string"
+    }
+  }
+  </script>
 </head>
 
 <body>
