@@ -550,9 +550,10 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=False, methods=['get'], url_path='suggestions')
     def suggestions(self, request):
         """
-        Ultra-fast search suggestions - optimized for instant dropdown
+        Ultra-fast search suggestions - single optimized query
         """
-        from django.db.models import Case, When, Value, IntegerField, Exists, OuterRef
+        from django.core.cache import cache
+        from django.db.models import Case, When, Value, IntegerField, Max
         
         query = request.query_params.get('q', '').strip()
         
@@ -560,39 +561,45 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
         if len(query) < 2:
             return Response([])
         
-        # Use subquery to check for active links (much faster than JOIN + distinct)
-        has_active_links = Exists(
-            StreamingLink.objects.filter(
-                movie_id=OuterRef('pk'),
-                is_active=True
-            )
-        )
+        # Create cache key
+        content_type = request.query_params.get('content_type', '')
+        cache_key = f'search_v3:{query.lower()}:{content_type}'
         
-        # Super-fast relevance scoring using database functions
+        # Try cache first (2 minute TTL)
+        cached_result = cache.get(cache_key)
+        if cached_result is not None:
+            return Response(cached_result)
+        
+        # OPTIMIZED: Single query with smart relevance scoring
+        # Use inner query to filter, outer query for deduplication
+        from django.db.models import Q
+        
         queryset = Movie.objects.filter(
-            title__icontains=query
+            title__icontains=query,
+            links__is_active=True
         ).annotate(
-            has_links=has_active_links,
             relevance=Case(
-                # Exact match (highest priority)
+                # Exact match gets priority 1
                 When(title__iexact=query, then=Value(1)),
-                # Starts with query (word start)
+                # Starts with gets priority 2
                 When(title__istartswith=query, then=Value(2)),
-                # Contains at word boundary
-                When(title__icontains=' ' + query, then=Value(3)),
-                # Contains anywhere
+                # Word boundary match gets priority 3
+                When(Q(title__icontains=' ' + query) | Q(title__icontains=query + ' '), then=Value(3)),
+                # Contains anywhere gets priority 4
                 default=Value(4),
                 output_field=IntegerField()
             )
-        ).filter(
-            has_links=True
-        ).only(
-            'imdb_id', 'title', 'year', 'poster_url', 'content_type'
-        ).order_by('relevance', '-year')[:10]
+        ).values(
+            'imdb_id', 'title', 'year', 'poster_url', 'content_type', 'relevance'
+        ).distinct().order_by('relevance', '-year')[:10]
         
-        # Use lightweight serializer
-        serializer = MovieListSerializer(queryset, many=True)
-        return Response(serializer.data)
+        # Convert to list for serialization
+        result = list(queryset)
+        
+        # Cache for 2 minutes
+        cache.set(cache_key, result, 120)
+        
+        return Response(result)
 
     @action(detail=False, methods=['get'], url_path='stats')
     def stats(self, request):
