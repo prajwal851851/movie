@@ -84,6 +84,19 @@ export const Watch: React.FC = () => {
         };
     }, [showAdBlockModal]);
 
+    const fetchImdbRating = async (imdbId: string) => {
+        try {
+            const data = await apiService.getImdbRating(imdbId);
+
+            if (data && data.imdb_rating) {
+                setMovie(prev => prev ? { ...prev, imdb_rating: data.imdb_rating ?? undefined } : null);
+            }
+        } catch (error) {
+            console.log('Failed to fetch IMDb rating:', error);
+            // Silent fail - not critical
+        }
+    };
+
     const loadMovie = async () => {
         try {
             setLoading(true);
@@ -148,18 +161,7 @@ export const Watch: React.FC = () => {
         }
     };
 
-    const fetchImdbRating = async (imdbId: string) => {
-        try {
-            const data = await apiService.getImdbRating(imdbId);
 
-            if (data && data.imdb_rating) {
-                setMovie(prev => prev ? { ...prev, imdb_rating: data.imdb_rating } : null);
-            }
-        } catch (error) {
-            console.log('Failed to fetch IMDb rating:', error);
-            // Silent fail - not critical
-        }
-    };
 
     const loadRecommendations = async (contentType: 'movie' | 'series', genres: string[] = []) => {
         try {
