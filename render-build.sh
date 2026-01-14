@@ -11,7 +11,8 @@ mkdir -p staticfiles
 # Collect static files
 python manage.py collectstatic --no-input
 
-# Run migrations
+# Run migrations (Force creation if missing)
+python manage.py makemigrations streaming
 python manage.py migrate --no-input
 
 # Fix database sequence desync (Fixes 500 error on Review creation)
