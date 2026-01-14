@@ -4,7 +4,7 @@ from rest_framework.routers import DefaultRouter
 from . import views
 from .views_health import health_check
 from .views_home import home_data
-from .views_imdb import fetch_imdb_rating, fetch_tmdb_reviews, fetch_tmdb_discussions, fetch_tmdb_discussion_thread
+from .views_imdb import fetch_imdb_rating, fetch_tmdb_reviews, fetch_tmdb_discussions, fetch_tmdb_discussion_thread, fetch_tmdb_cast, fetch_person_details, fetch_person_credits, fetch_tmdb_external_ids
 
 router = DefaultRouter()
 router.register(r'movies', views.MovieViewSet, basename='movie')
@@ -32,6 +32,16 @@ urlpatterns = [
     
     # TMDB thread replies fetch endpoint
     path('api/tmdb-discussion-thread/', fetch_tmdb_discussion_thread, name='fetch-tmdb-discussion-thread'),
+    
+    # TMDB cast fetch endpoint
+    path('api/tmdb-cast/<str:imdb_id>/', fetch_tmdb_cast, name='fetch-tmdb-cast'),
+
+    # TMDB person details & credits
+    path('api/person/<int:person_id>/', fetch_person_details, name='person-details'),
+    path('api/person/<int:person_id>/credits/', fetch_person_credits, name='person-credits'),
+    
+    # TMDB to IMDb resolution
+    path('api/tmdb-to-imdb/<str:media_type>/<int:tmdb_id>/', fetch_tmdb_external_ids, name='tmdb-to-imdb'),
 
     # Database repair endpoint (temporary)
     path('api/admin/fix-sequences/', views.fix_sequences, name='fix-sequences'),

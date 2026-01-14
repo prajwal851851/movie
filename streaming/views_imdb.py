@@ -414,3 +414,152 @@ def fetch_tmdb_discussion_thread(request):
     except Exception as e:
         print(f"Error scraping TMDB thread: {e}")
         return Response({'replies': []})
+
+@api_view(['GET'])
+def fetch_tmdb_cast(request, imdb_id):
+    """
+    Fetch cast from TMDB API using IMDb ID.
+    Uses the /find endpoint to map IMDb ID to TMDB ID first.
+    """
+    try:
+        # Use TMDB find endpoint to map IMDb ID to TMDB ID
+        find_url = f"https://api.themoviedb.org/3/find/{imdb_id}"
+        params = {
+            'api_key': TMDB_API_KEY,
+            'external_source': 'imdb_id'
+        }
+        
+        response = requests.get(find_url, params=params, timeout=5)
+        if response.status_code != 200:
+            return Response({'cast': []})
+            
+        data = response.json()
+        
+        # Look in movie results or tv results
+        movie_results = data.get('movie_results', [])
+        tv_results = data.get('tv_results', [])
+        
+        tmdb_id = None
+        media_type = None
+        
+        if movie_results:
+            tmdb_id = movie_results[0].get('id')
+            media_type = 'movie'
+        elif tv_results:
+            tmdb_id = tv_results[0].get('id')
+            media_type = 'tv'
+            
+        if not tmdb_id:
+            # Fallback: check if we have a source_url in our DB that might contain it
+            try:
+                movie_obj = Movie.objects.get(imdb_id=imdb_id)
+                if movie_obj.source_url:
+                    tmdb_match = re.search(r'/(movie|tv)/(\d+)', movie_obj.source_url)
+                    if tmdb_match:
+                        media_type = tmdb_match.group(1)
+                        tmdb_id = tmdb_match.group(2)
+            except Movie.DoesNotExist:
+                pass
+                
+        if not tmdb_id:
+            return Response({'cast': []})
+            
+        # Fetch credits (cast)
+        credits_url = f"https://api.themoviedb.org/3/{media_type}/{tmdb_id}/credits"
+        response = requests.get(credits_url, params={'api_key': TMDB_API_KEY}, timeout=5)
+        
+        if response.status_code == 200:
+            cast_data = response.json().get('cast', [])
+            # Return top 15 cast members to keep it efficient
+            formatted_cast = []
+            for member in cast_data[:15]:
+                formatted_cast.append({
+                    'id': member.get('id'),
+                    'name': member.get('name'),
+                    'character': member.get('character'),
+                    'profile_path': member.get('profile_path')
+                })
+            return Response({'cast': formatted_cast})
+            
+        return Response({'cast': []})
+    except Exception as e:
+        print(f"Error fetching TMDB cast for {imdb_id}: {e}")
+        return Response({'cast': []})
+
+@api_view(['GET'])
+def fetch_person_details(request, person_id):
+    """
+    Fetch basic person info (name, bio, profile_path) from TMDB.
+    """
+    try:
+        url = f"https://api.themoviedb.org/3/person/{person_id}"
+        response = requests.get(url, params={'api_key': TMDB_API_KEY}, timeout=5)
+        
+        if response.status_code == 200:
+            return Response(response.json())
+        return Response({'error': 'Person not found'}, status=404)
+    except Exception as e:
+        print(f"Error fetching person details: {e}")
+        return Response({'error': str(e)}, status=500)
+
+@api_view(['GET'])
+def fetch_person_credits(request, person_id):
+    """
+    Fetch all movie and TV credits for a person from TMDB.
+    """
+    try:
+        url = f"https://api.themoviedb.org/3/person/{person_id}/combined_credits"
+        response = requests.get(url, params={'api_key': TMDB_API_KEY}, timeout=5)
+        
+        if response.status_code == 200:
+            data = response.json()
+            cast_credits = data.get('cast', [])
+            
+            # Sort by release date (newest first) and popularity
+            def get_date(item):
+                date = item.get('release_date') or item.get('first_air_date')
+                return date if date else '0000-00-00'
+                
+            sorted_credits = sorted(
+                cast_credits, 
+                key=lambda x: (get_date(x), x.get('popularity', 0)), 
+                reverse=True
+            )
+            
+            # Formatted list for frontend
+            formatted = []
+            for item in sorted_credits:
+                media_type = item.get('media_type')
+                formatted.append({
+                    'id': item.get('id'),
+                    'title': item.get('title') or item.get('name'),
+                    'poster_path': item.get('poster_path'),
+                    'media_type': media_type,
+                    'release_date': item.get('release_date') or item.get('first_air_date'),
+                    'character': item.get('character'),
+                    'vote_average': item.get('vote_average'),
+                    'popularity': item.get('popularity')
+                })
+                
+            return Response({'credits': formatted})
+            
+        return Response({'credits': []})
+    except Exception as e:
+        print(f"Error fetching person credits: {e}")
+        return Response({'credits': []})
+
+@api_view(['GET'])
+def fetch_tmdb_external_ids(request, media_type, tmdb_id):
+    """
+    Fetch external IDs (including IMDb ID) for a movie or TV show from TMDB.
+    """
+    try:
+        url = f"https://api.themoviedb.org/3/{media_type}/{tmdb_id}/external_ids"
+        response = requests.get(url, params={'api_key': TMDB_API_KEY}, timeout=5)
+        
+        if response.status_code == 200:
+            return Response(response.json())
+        return Response({'error': 'Not found'}, status=404)
+    except Exception as e:
+        print(f"Error fetching external IDs: {e}")
+        return Response({'error': str(e)}, status=500)

@@ -21,6 +21,7 @@ import { Kids } from './pages/Kids';
 import { Profile } from './pages/Profile';
 import { Shuffle } from './pages/Shuffle';
 import { Upcoming } from './pages/Upcoming';
+import { PersonDetails } from './pages/PersonDetails';
 import { FAQ } from './pages/FAQ';
 import { Terms } from './pages/Terms';
 import { Privacy } from './pages/Privacy';
@@ -67,6 +68,7 @@ function App() {
                             <Route path="/shuffle" element={<Shuffle />} />
                             <Route path="/upcoming" element={<Upcoming />} />
                             <Route path="/profile" element={<Profile />} />
+                            <Route path="/person/:id" element={<PersonDetails />} />
 
                             {/* Info Pages */}
                             <Route path="/faq" element={<FAQ />} />

@@ -255,6 +255,22 @@ class ApiService {
         return this.request(`/tmdb-discussion-thread/?path=${encodeURIComponent(path)}`, 'GET', null, false);
     }
 
+    async getTmdbCast(imdbId: string): Promise<{ cast: any[] }> {
+        return this.request(`/tmdb-cast/${imdbId}/`, 'GET', null, false);
+    }
+
+    async getPersonDetails(personId: number): Promise<any> {
+        return this.request(`/person/${personId}/`, 'GET', null, false);
+    }
+
+    async getPersonCredits(personId: number): Promise<{ credits: any[] }> {
+        return this.request(`/person/${personId}/credits/`, 'GET', null, false);
+    }
+
+    async getTmdbExternalIds(mediaType: string, tmdbId: number): Promise<any> {
+        return this.request(`/tmdb-to-imdb/${mediaType}/${tmdbId}/`, 'GET', null, false);
+    }
+
     async getReviews(imdbId: string): Promise<Review[]> {
         return this.request(`/reviews/?movie=${imdbId}`, 'GET', null, false);
     }

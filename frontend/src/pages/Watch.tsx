@@ -8,6 +8,7 @@ import { useAuth } from '../context/AuthContext';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { MovieCarousel } from '../components/MovieCarousel';
 import { ReviewSection } from '../components/ReviewSection';
+import { CastSection } from '../components/CastSection';
 import { ShareButton } from '../components/ShareButton';
 import { SEOMeta } from '../components/SEOMeta';
 import type { Movie, StreamingLink } from '../types';
@@ -47,6 +48,8 @@ export const Watch: React.FC = () => {
     const [showServerDropdown, setShowServerDropdown] = useState(false);
     const [tmdbReviewsCount, setTmdbReviewsCount] = useState(0);
     const [tmdbReviewsAvg, setTmdbReviewsAvg] = useState(0);
+    const [cast, setCast] = useState<any[]>([]);
+    const [loadingCast, setLoadingCast] = useState(false);
     const [areControlsVisible, setAreControlsVisible] = useState(true);
     const controlsTimeoutRef = useRef<any>(null);
 
@@ -148,12 +151,56 @@ export const Watch: React.FC = () => {
         }
     };
 
+    const fetchCast = async (id: string) => {
+        setLoadingCast(true);
+        try {
+            const data = await apiService.getTmdbCast(id);
+            setCast(data.cast || []);
+        } catch (err) {
+            console.error("Error fetching cast:", err);
+            setCast([]);
+        } finally {
+            setLoadingCast(false);
+        }
+    };
+
     const loadMovie = async () => {
         try {
             setLoading(true);
             setError(null);
             setRelatedMovies([]); // Clear previous recommendations
-            const data = await apiService.getStreamingLinks(imdbId!);
+
+            let currentImdbId = imdbId!;
+
+            // Resolve TMDB ID if needed (Format: tmdb-movie-12345 or tmdb-tv-12345)
+            if (currentImdbId.startsWith('tmdb-')) {
+                const parts = currentImdbId.split('-');
+                if (parts.length >= 3) {
+                    const mediaType = parts[1]; // 'movie' or 'tv'
+                    const tmdbIdVal = Number(parts[2]);
+
+                    try {
+                        const externalIds = await apiService.getTmdbExternalIds(mediaType, tmdbIdVal);
+                        if (externalIds && externalIds.imdb_id) {
+                            // Successfully resolved, update URL and let useEffect trigger again
+                            navigate(`/watch/${externalIds.imdb_id}`, { replace: true });
+                            // We return here because the URL change will trigger a new loadMovie call
+                            return;
+                        } else {
+                            setError("We couldn't find an IMDb ID for this title. It might not be available for streaming yet.");
+                            setLoading(false);
+                            return;
+                        }
+                    } catch (err) {
+                        console.error("Error resolving TMDB ID:", err);
+                        setError("Failed to locate this movie in our system.");
+                        setLoading(false);
+                        return;
+                    }
+                }
+            }
+
+            const data = await apiService.getStreamingLinks(currentImdbId);
             console.log("🎬 Watch Data Response:", {
                 title: data.title,
                 linksCount: data.links?.length,
@@ -175,6 +222,9 @@ export const Watch: React.FC = () => {
 
                 // Fetch TMDB reviews to calculate combined average
                 fetchTmdbReviewsForAverage(imdbId);
+
+                // Fetch Top Billed Cast
+                fetchCast(imdbId);
             }
 
             // Check for previous progress
@@ -1259,6 +1309,13 @@ export const Watch: React.FC = () => {
                                 reviews={movie.reviews || []}
                                 onReviewAdded={loadMovie}
                             />
+                        </div>
+                    )}
+
+                    {/* Cast Section */}
+                    {movie && (
+                        <div className="mt-12">
+                            <CastSection cast={cast} loading={loadingCast} />
                         </div>
                     )}
                     {/* Recommended for You - Full Width Carousel */}
