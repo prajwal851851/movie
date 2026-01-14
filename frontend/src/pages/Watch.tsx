@@ -150,12 +150,10 @@ export const Watch: React.FC = () => {
 
     const fetchImdbRating = async (imdbId: string) => {
         try {
-            const response = await fetch(`/api/imdb-rating/${imdbId}/`);
-            if (response.ok) {
-                const data = await response.json();
-                if (data.imdb_rating) {
-                    setMovie(prev => prev ? { ...prev, imdb_rating: data.imdb_rating } : null);
-                }
+            const data = await apiService.getImdbRating(imdbId);
+
+            if (data && data.imdb_rating) {
+                setMovie(prev => prev ? { ...prev, imdb_rating: data.imdb_rating } : null);
             }
         } catch (error) {
             console.log('Failed to fetch IMDb rating:', error);

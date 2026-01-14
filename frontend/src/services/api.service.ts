@@ -239,6 +239,10 @@ class ApiService {
         return this.request('/history/clear_all/', 'DELETE');
     }
 
+    async getImdbRating(imdbId: string): Promise<{ imdb_rating: number | null, source?: string }> {
+        return this.request(`/imdb-rating/${imdbId}/`, 'GET', null, false); // No auth required
+    }
+
     async getReviews(imdbId: string): Promise<Review[]> {
         return this.request(`/reviews/?movie=${imdbId}`, 'GET', null, false);
     }

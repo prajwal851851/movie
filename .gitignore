@@ -42,4 +42,4 @@ venv/
 node_modules/
 frontend/dist/
 frontend/build/
-.env
+.envnew.env
