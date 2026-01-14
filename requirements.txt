@@ -20,3 +20,4 @@ django-cors-headers
 djangorestframework-simplejwt
 resend==2.1.0
 openai
+beautifulsoup4
