@@ -14,6 +14,7 @@ export interface Movie {
     average_rating?: number;
     likes_count?: number;
     dislikes_count?: number;
+    imdb_rating?: number;
     user_interaction?: 'like' | 'dislike' | null;
     created_at?: string;
     updated_at?: string;

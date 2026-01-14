@@ -4,6 +4,7 @@ from rest_framework.routers import DefaultRouter
 from . import views
 from .views_health import health_check
 from .views_home import home_data
+from .views_imdb import fetch_imdb_rating
 
 router = DefaultRouter()
 router.register(r'movies', views.MovieViewSet, basename='movie')
@@ -19,6 +20,9 @@ urlpatterns = [
     
     # Combined home page data endpoint (performance optimization)
     path('api/home/', home_data, name='home-data'),
+    
+    # IMDb rating fetch endpoint (lazy loading)
+    path('api/imdb-rating/<str:imdb_id>/', fetch_imdb_rating, name='fetch-imdb-rating'),
 
     # Database repair endpoint (temporary)
     path('api/admin/fix-sequences/', views.fix_sequences, name='fix-sequences'),

@@ -23,6 +23,7 @@ class Movie(models.Model):
     metadata = models.JSONField(default=dict, blank=True, help_text="Extra data like season counts e.g. {'seasons': [{'season_number': 1, 'episode_count': 10}]}")
     genre_list = models.CharField(max_length=500, blank=True, db_index=True, help_text="Comma-separated genres for fast filtering")
     popularity = models.FloatField(default=0, db_index=True, help_text="Popularity score from TMDB or local interactions")
+    imdb_rating = models.FloatField(null=True, blank=True, db_index=True, help_text="IMDb rating (0-10)")
     
     # Cached aggregation fields for performance
     cached_likes_count = models.IntegerField(default=0, db_index=True, help_text="Cached count of likes")

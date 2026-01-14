@@ -58,7 +58,7 @@ class MovieListSerializer(serializers.ModelSerializer):
         model = Movie
         fields = [
             'imdb_id', 'title', 'year', 'synopsis', 'poster_url', 
-            'content_type', 'is_kids', 'likes_count', 'dislikes_count', 'average_rating'
+            'content_type', 'is_kids', 'likes_count', 'dislikes_count', 'average_rating', 'imdb_rating'
         ]
 
 class MovieSerializer(serializers.ModelSerializer):
@@ -86,7 +86,7 @@ class MovieSerializer(serializers.ModelSerializer):
             'imdb_id', 'tmdb_id', 'title', 'year', 'synopsis', 'poster_url', 
             'source_url', 'source_site', 'content_type', 'metadata', 
             'links', 'reviews', 'average_rating', 'likes_count', 'dislikes_count',
-            'is_kids'
+            'is_kids', 'imdb_rating'
         ]
 
 class UserWatchlistSerializer(serializers.ModelSerializer):

@@ -10,7 +10,6 @@ import { MovieCarousel } from '../components/MovieCarousel';
 import { ReviewSection } from '../components/ReviewSection';
 import { ShareButton } from '../components/ShareButton';
 import { SEOMeta } from '../components/SEOMeta';
-import { useAdBlocker } from '../hooks/useAdBlocker'; // Safe ad blocker
 import type { Movie, StreamingLink } from '../types';
 
 export const Watch: React.FC = () => {
@@ -48,9 +47,6 @@ export const Watch: React.FC = () => {
 
     const { addToList, isInList, isFavorite, setProgress, getWatchItem } = useApp();
     const saveTimeoutRef = useRef<any>(null);
-
-    // Safe ad blocker - removes ads AFTER video loads
-    useAdBlocker(iframeRef);
 
     useEffect(() => {
         if (imdbId) {
@@ -109,6 +105,9 @@ export const Watch: React.FC = () => {
                 apiService.getUserStatus(imdbId).then(status => {
                     setUserInteraction(status.interaction_type || null);
                 }).catch(err => console.error("Error fetching user status:", err));
+
+                // Fetch IMDb rating lazily (only when user visits this page)
+                fetchImdbRating(imdbId);
             }
 
             // Check for previous progress
@@ -146,6 +145,21 @@ export const Watch: React.FC = () => {
             setError("opps!!! the movie likely not released or we don't have the link for this movie please visit later for this movie");
         } finally {
             setLoading(false);
+        }
+    };
+
+    const fetchImdbRating = async (imdbId: string) => {
+        try {
+            const response = await fetch(`/api/imdb-rating/${imdbId}/`);
+            if (response.ok) {
+                const data = await response.json();
+                if (data.imdb_rating) {
+                    setMovie(prev => prev ? { ...prev, imdb_rating: data.imdb_rating } : null);
+                }
+            }
+        } catch (error) {
+            console.log('Failed to fetch IMDb rating:', error);
+            // Silent fail - not critical
         }
     };
 
@@ -831,6 +845,11 @@ export const Watch: React.FC = () => {
                                 <h1 className="text-3xl md:text-5xl font-black tracking-tight leading-tight">{movie.title}</h1>
                                 <div className="flex flex-wrap items-center justify-center md:justify-start gap-3 sm:gap-4 text-xs sm:text-sm md:text-base text-gray-400 font-medium">
                                     <span className="text-green-500 font-bold">{matchPercentage}% Match</span>
+                                    {movie.imdb_rating && (
+                                        <span className="text-yellow-500 font-semibold">
+                                            ⭐ {movie.imdb_rating.toFixed(1)}/10 IMDb
+                                        </span>
+                                    )}
                                     {movie.average_rating !== undefined && movie.average_rating > 0 && (
                                         <div className="flex items-center gap-1.5 px-2 py-0.5 bg-yellow-400/10 border border-yellow-400/20 rounded-md">
                                             <span className="text-yellow-400 text-xs font-black">⭐</span>
@@ -856,7 +875,7 @@ export const Watch: React.FC = () => {
                                     </div>
                                     <p className="text-sm text-gray-300 font-medium leading-tight">
                                         <span className="text-white font-bold block mb-0.5 text-xs uppercase tracking-wider">Need a different server?</span>
-                                        Content not loading? Use <b>VidSrc ME</b> (Primary) or switch from the <b>dropdown in the player</b>!
+                                        Content not loading? <b>try different server from below ↓</b> or switch from the <b>dropdown in the player</b>!
                                     </p>
                                 </div>
                                 <div className="h-px sm:h-8 w-full sm:w-px bg-white/10 hidden sm:block"></div>
