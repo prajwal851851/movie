@@ -7,44 +7,65 @@ from rest_framework.response import Response
 from rest_framework import status
 from streaming.models import Movie
 
-# TMDB API Key (fallback for ratings)
-TMDB_API_KEY = '9c179ef2342597bccad54c238061343e'
+# # TMDB API Key (fallback for ratings)
+DEFAULT_TMDB_API_KEY = '9c179ef2342597bccad54c238061343e'
 
 def get_tmdb_rating(movie):
     """
     Fetch rating from TMDB API as fallback when OMDb doesn't have it.
-    Extracts TMDB ID from source_url and fetches the vote_average.
+    Uses /find endpoint to map IMDb ID to TMDB ID first for maximum reliability.
     """
     try:
-        # Extract TMDB ID from source_url (e.g., https://www.themoviedb.org/movie/12345-movie-name)
-        if not movie.source_url:
-            return None
-            
-        tmdb_match = re.search(r'/(movie|tv)/(\d+)', movie.source_url)
-        if not tmdb_match:
-            return None
-            
-        media_type = tmdb_match.group(1)
-        tmdb_id = tmdb_match.group(2)
+        api_key = os.getenv('TMDB_API_KEY', DEFAULT_TMDB_API_KEY)
         
-        # Fetch from TMDB API
+        # 1. Map IMDb ID to TMDB ID using the /find endpoint
+        find_url = f"https://api.themoviedb.org/3/find/{movie.imdb_id}"
+        find_params = {
+            'api_key': api_key,
+            'external_source': 'imdb_id'
+        }
+        
+        tmdb_id = None
+        media_type = None
+        
+        find_res = requests.get(find_url, params=find_params, timeout=3)
+        if find_res.status_code == 200:
+            find_data = find_res.json()
+            movie_results = find_data.get('movie_results', [])
+            tv_results = find_data.get('tv_results', [])
+            
+            if movie_results:
+                tmdb_id = movie_results[0].get('id')
+                media_type = 'movie'
+            elif tv_results:
+                tmdb_id = tv_results[0].get('id')
+                media_type = 'tv'
+        
+        # 2. Fallback to source_url extraction if /find failed
+        if not tmdb_id and movie.source_url:
+            tmdb_match = re.search(r'/(movie|tv)/(\d+)', movie.source_url)
+            if tmdb_match:
+                media_type = tmdb_match.group(1)
+                tmdb_id = tmdb_match.group(2)
+        
+        if not tmdb_id or not media_type:
+            return None
+            
+        # 3. Fetch the actual vote_average
         url = f"https://api.themoviedb.org/3/{media_type}/{tmdb_id}"
-        params = {'api_key': TMDB_API_KEY}
-        
-        response = requests.get(url, params=params, timeout=5)
+        response = requests.get(url, params={'api_key': api_key}, timeout=3)
         
         if response.status_code == 200:
             data = response.json()
             vote_average = data.get('vote_average')
             
             if vote_average and vote_average > 0:
-                # TMDB uses 0-10 scale, which matches IMDb
-                print(f"TMDB rating for {movie.imdb_id}: {vote_average}")
+                print(f"TMDB fallback rating for {movie.imdb_id}: {vote_average}")
                 return float(vote_average)
         
         return None
     except Exception as e:
-        print(f"Error fetching TMDB rating: {e}")
+        print(f"Error fetching TMDB rating for {movie.imdb_id}: {e}")
         return None
 
 @api_view(['GET'])
@@ -54,6 +75,18 @@ def fetch_imdb_rating(request, imdb_id):
     Falls back to TMDB rating if OMDb doesn't have it
     Caches result in database for future requests
     """
+    from django.core.cache import cache
+    import traceback
+    
+    # 1. Server-side Inflight Protection (Thundering Herd prevention)
+    lock_key = f"fetching_rating_{imdb_id}"
+    if cache.get(lock_key):
+        return Response({
+            'imdb_id': imdb_id,
+            'message': 'Rating fetch already in progress, please wait',
+            'status': 'processing'
+        }, status=status.HTTP_202_ACCEPTED)
+
     try:
         # Check if we already have the rating
         movie = Movie.objects.get(imdb_id=imdb_id)
@@ -66,97 +99,70 @@ def fetch_imdb_rating(request, imdb_id):
                 'cached': True
             })
         
+        # Set lock (TTL 15s - matching the total possible wait time)
+        cache.set(lock_key, True, 15)
+        
         # Try OMDb API first
         api_key = os.getenv('OMDB_API_KEY')
-        if not api_key:
-            return Response(
-                {'error': 'OMDb API key not configured'},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR
-            )
-        
-        url = f"http://www.omdbapi.com/"
-        params = {
-            'apikey': api_key,
-            'i': imdb_id
-        }
-        
-        response = requests.get(url, params=params, timeout=5)
-        
-        if response.status_code == 200:
-            data = response.json()
-            
-            # Log the response for debugging
-            print(f"OMDb Response for {imdb_id}: {data}")
-            
-            if data.get('Response') == 'True':
-                rating_str = data.get('imdbRating', 'N/A')
+        has_omdb = False
+        rating = None
+        source = None
+
+        if api_key:
+            try:
+                url = f"http://www.omdbapi.com/"
+                params = {'apikey': api_key, 'i': imdb_id}
+                response = requests.get(url, params=params, timeout=3)
                 
-                print(f"IMDb Rating String: {rating_str}")
-                
-                if rating_str != 'N/A':
-                    try:
-                        rating = float(rating_str)
-                        # Save to database
-                        movie.imdb_rating = rating
-                        movie.save(update_fields=['imdb_rating'])
-                        
-                        print(f"Saved OMDb rating {rating} for {imdb_id}")
-                        
-                        return Response({
-                            'imdb_id': imdb_id,
-                            'imdb_rating': rating,
-                            'cached': False,
-                            'source': 'omdb'
-                        })
-                    except ValueError:
-                        print(f"Failed to convert rating to float: {rating_str}")
-                        pass
-            
-            # OMDb doesn't have rating - try TMDB as fallback
-            print(f"OMDb rating not available for {imdb_id}, trying TMDB fallback...")
+                if response.status_code == 200:
+                    data = response.json()
+                    if data.get('Response') == 'True':
+                        rating_str = data.get('imdbRating', 'N/A')
+                        if rating_str != 'N/A':
+                            try:
+                                rating = float(rating_str)
+                                has_omdb = True
+                                source = 'omdb'
+                            except ValueError:
+                                pass
+            except Exception as e:
+                print(f"OMDb request failed for {imdb_id}: {e}")
+
+        # If OMDb failed, fall back to TMDB
+        if not has_omdb:
             tmdb_rating = get_tmdb_rating(movie)
-            
             if tmdb_rating:
-                # Save TMDB rating to database
-                movie.imdb_rating = tmdb_rating
-                movie.save(update_fields=['imdb_rating'])
-                
-                print(f"Saved TMDB fallback rating {tmdb_rating} for {imdb_id}")
-                
-                return Response({
-                    'imdb_id': imdb_id,
-                    'imdb_rating': tmdb_rating,
-                    'cached': False,
-                    'source': 'tmdb'
-                })
-            
-            # Neither OMDb nor TMDB have rating - cache this as -1 to avoid redundant checks
-            print(f"No rating available from OMDb or TMDB for {imdb_id}. Saving negative cache.")
-            movie.imdb_rating = -1.0
+                rating = tmdb_rating
+                source = 'tmdb'
+            else:
+                rating = -1.0
+                source = 'none'
+
+        # Save and return
+        if rating is not None:
+            movie.imdb_rating = rating
             movie.save(update_fields=['imdb_rating'])
+            
+            # CLEAR THE LOCK EARLY ON SUCCESS
+            cache.delete(lock_key)
+            
             return Response({
                 'imdb_id': imdb_id,
-                'imdb_rating': -1.0,
+                'imdb_rating': rating,
                 'cached': False,
-                'message': 'Rating not available (cached)'
+                'source': source
             })
-        
-        return Response(
-            {'error': 'Failed to fetch from OMDb'},
-            status=status.HTTP_500_INTERNAL_SERVER_ERROR
-        )
+            
+        cache.delete(lock_key)
+        return Response({'error': 'Failed to resolve rating'}, status=500)
         
     except Movie.DoesNotExist:
-        return Response(
-            {'error': 'Movie not found'},
-            status=status.HTTP_404_NOT_FOUND
-        )
+        return Response({'error': 'Movie not found'}, status=404)
     except Exception as e:
-        print(f"Error in fetch_imdb_rating: {e}")
-        return Response(
-            {'error': str(e)},
-            status=status.HTTP_500_INTERNAL_SERVER_ERROR
-        )
+        cache.delete(lock_key) # Always ensure lock is cleared
+        print(f"CRITICAL ERROR in fetch_imdb_rating for {imdb_id}: {str(e)}")
+        traceback.print_exc()
+        return Response({'error': str(e)}, status=500)
 
 @api_view(['GET'])
 def fetch_tmdb_reviews(request, imdb_id):
@@ -185,7 +191,8 @@ def fetch_tmdb_reviews(request, imdb_id):
         
         # Fetch from TMDB API
         url = f"https://api.themoviedb.org/3/{media_type}/{tmdb_id}/reviews"
-        params = {'api_key': TMDB_API_KEY}
+        api_key = os.getenv('TMDB_API_KEY', DEFAULT_TMDB_API_KEY)
+        params = {'api_key': api_key}
         
         response = requests.get(url, params=params, timeout=5)
         
@@ -213,7 +220,7 @@ def fetch_tmdb_reviews(request, imdb_id):
             # Fetch additional pages if available
             for page in range(2, total_pages + 1):
                 try:
-                    page_params = {**params, 'page': page}
+                    page_params = {'api_key': api_key, 'page': page}
                     page_response = requests.get(url, params=page_params, timeout=5)
                     if page_response.status_code == 200:
                         page_data = page_response.json()
@@ -435,8 +442,9 @@ def fetch_tmdb_cast(request, imdb_id):
 
         # Use TMDB find endpoint to map IMDb ID to TMDB ID
         find_url = f"https://api.themoviedb.org/3/find/{imdb_id}"
+        api_key = os.getenv('TMDB_API_KEY', DEFAULT_TMDB_API_KEY)
         params = {
-            'api_key': TMDB_API_KEY,
+            'api_key': api_key,
             'external_source': 'imdb_id'
         }
         
@@ -473,7 +481,7 @@ def fetch_tmdb_cast(request, imdb_id):
             
         # Fetch credits (cast)
         credits_url = f"https://api.themoviedb.org/3/{media_type}/{tmdb_id}/credits"
-        response = requests.get(credits_url, params={'api_key': TMDB_API_KEY}, timeout=5)
+        response = requests.get(credits_url, params={'api_key': api_key}, timeout=5)
         
         if response.status_code == 200:
             cast_data = response.json().get('cast', [])
@@ -510,7 +518,8 @@ def fetch_person_details(request, person_id):
     """
     try:
         url = f"https://api.themoviedb.org/3/person/{person_id}"
-        response = requests.get(url, params={'api_key': TMDB_API_KEY}, timeout=5)
+        api_key = os.getenv('TMDB_API_KEY', DEFAULT_TMDB_API_KEY)
+        response = requests.get(url, params={'api_key': api_key}, timeout=5)
         
         if response.status_code == 200:
             return Response(response.json())
@@ -526,7 +535,8 @@ def fetch_person_credits(request, person_id):
     """
     try:
         url = f"https://api.themoviedb.org/3/person/{person_id}/combined_credits"
-        response = requests.get(url, params={'api_key': TMDB_API_KEY}, timeout=5)
+        api_key = os.getenv('TMDB_API_KEY', DEFAULT_TMDB_API_KEY)
+        response = requests.get(url, params={'api_key': api_key}, timeout=5)
         
         if response.status_code == 200:
             data = response.json()
@@ -572,7 +582,8 @@ def fetch_tmdb_external_ids(request, media_type, tmdb_id):
     """
     try:
         url = f"https://api.themoviedb.org/3/{media_type}/{tmdb_id}/external_ids"
-        response = requests.get(url, params={'api_key': TMDB_API_KEY}, timeout=5)
+        api_key = os.getenv('TMDB_API_KEY', DEFAULT_TMDB_API_KEY)
+        response = requests.get(url, params={'api_key': api_key}, timeout=5)
         
         if response.status_code == 200:
             return Response(response.json())

@@ -35,7 +35,7 @@ export const MovieCard: React.FC<MovieCardProps> = ({
                 }).catch(() => {
                     // Silent fail for background fetch
                 });
-            }, Math.random() * 2000); // Stagger requests up to 2 seconds
+            }, Math.random() * 5000); // Stagger requests up to 5 seconds
 
             return () => clearTimeout(delayTimer);
         }

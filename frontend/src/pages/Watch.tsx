@@ -985,7 +985,7 @@ export const Watch: React.FC = () => {
                                 </div>
                                 <div className="flex flex-wrap items-center justify-center md:justify-start gap-3 sm:gap-4 text-xs sm:text-sm md:text-base text-gray-400 font-medium">
                                     <span className="text-green-500 font-bold">{matchPercentage}% Match</span>
-                                    {movie.imdb_rating && (
+                                    {movie.imdb_rating && movie.imdb_rating > 0 && (
                                         <span className="text-yellow-500 font-semibold">
                                             ⭐ {movie.imdb_rating.toFixed(1)}/10 IMDb
                                         </span>

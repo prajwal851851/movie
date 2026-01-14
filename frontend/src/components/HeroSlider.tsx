@@ -44,7 +44,7 @@ export const HeroSlider: React.FC<HeroSliderProps> = ({ movies }) => {
             if (!movie.imdb_id) return; // Guard clause
             // Fetch if rating is null/undefined/0. Skip if -1 (negative cache)
             if ((movie.imdb_rating === undefined || movie.imdb_rating === null || movie.imdb_rating === 0) && !sliderRatings[movie.imdb_id]) {
-                const delay = index * 300 + Math.random() * 1000;
+                const delay = index * 500 + Math.random() * 3000;
                 setTimeout(() => {
                     apiService.getImdbRating(movie.imdb_id).then((data: { imdb_rating: number | null }) => {
                         if (data && data.imdb_rating) {
