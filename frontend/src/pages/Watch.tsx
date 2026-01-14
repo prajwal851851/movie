@@ -19,6 +19,7 @@ export const Watch: React.FC = () => {
     const iframeRef = useRef<HTMLIFrameElement>(null);
     const videoRef = useRef<HTMLVideoElement>(null);
     const reviewSectionRef = useRef<HTMLDivElement>(null);
+    const serverSelectionRef = useRef<HTMLDivElement>(null);
     const hlsRef = useRef<Hls | null>(null);
 
     const [movie, setMovie] = useState<Movie | null>(null);
@@ -46,6 +47,8 @@ export const Watch: React.FC = () => {
     const [showServerDropdown, setShowServerDropdown] = useState(false);
     const [tmdbReviewsCount, setTmdbReviewsCount] = useState(0);
     const [tmdbReviewsAvg, setTmdbReviewsAvg] = useState(0);
+    const [areControlsVisible, setAreControlsVisible] = useState(true);
+    const controlsTimeoutRef = useRef<any>(null);
 
     const { addToList, isInList, isFavorite, setProgress, getWatchItem } = useApp();
     const saveTimeoutRef = useRef<any>(null);
@@ -64,7 +67,38 @@ export const Watch: React.FC = () => {
             if (hlsRef.current) {
                 hlsRef.current.destroy();
             }
+            if (controlsTimeoutRef.current) {
+                clearTimeout(controlsTimeoutRef.current);
+            }
         };
+    }, []);
+
+    const showControls = () => {
+        setAreControlsVisible(true);
+        if (controlsTimeoutRef.current) {
+            clearTimeout(controlsTimeoutRef.current);
+        }
+        // Only set auto-hide if the server dropdown is not open
+        if (!showServerDropdown) {
+            controlsTimeoutRef.current = setTimeout(() => {
+                setAreControlsVisible(false);
+            }, 5000);
+        }
+    };
+
+    // Effect to handle timeout when dropdown state changes
+    useEffect(() => {
+        if (showServerDropdown) {
+            if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+            setAreControlsVisible(true);
+        } else {
+            showControls();
+        }
+    }, [showServerDropdown]);
+
+    // Show controls initially
+    useEffect(() => {
+        showControls();
     }, []);
 
     // Effect to handle actual mounting of video source when selectedLink changes or modal is dismissed
@@ -647,75 +681,64 @@ export const Watch: React.FC = () => {
             {/* Container for Centered Player */}
             <div className="flex-1 flex flex-col items-center justify-center pt-48 md:pt-20 pb-8 px-4 bg-gradient-to-b from-dark-900 to-black">
 
-                {/* Player Box - Reduced Width */}
+                {/* Player Box - Restructured to allow dropdown overflow */}
                 <div
-                    className="relative w-full max-w-4xl aspect-video bg-black rounded-2xl overflow-hidden shadow-[0_0_50px_rgba(0,0,0,0.5)] ring-1 ring-white/10 group"
-                    onMouseLeave={() => setShowServerDropdown(false)}
+                    className="relative w-full max-w-4xl aspect-video group"
+                    onMouseEnter={showControls}
+                    onMouseMove={showControls}
+                    onMouseLeave={() => {
+                        if (!showServerDropdown) {
+                            setAreControlsVisible(false);
+                        }
+                    }}
                 >
-                    {/* Floating Server Dropdown */}
-                    {!showAdBlockModal && (
-                        <div className="absolute top-4 right-4 z-[60] flex flex-col items-end gap-2 isolate">
-                            <button
-                                onClick={() => setShowServerDropdown(!showServerDropdown)}
-                                className={`flex items-center gap-2 px-4 py-2 rounded-full font-black text-xs uppercase tracking-widest transition-all shadow-xl backdrop-blur-md border ${showServerDropdown
-                                    ? 'bg-primary text-white border-primary border-b-4 translate-y-0.5'
-                                    : 'bg-black/60 text-white/90 border-white/20 hover:bg-black/80 hover:border-white/40 opacity-0 group-hover:opacity-100'
-                                    }`}
-                            >
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
-                                </svg>
-                                <span>Servers</span>
-                                <svg className={`w-3 h-3 transition-transform ${showServerDropdown ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M19 9l-7 7-7-7" />
-                                </svg>
-                            </button>
 
-                            {showServerDropdown && (
-                                <div className="w-56 bg-black/90 backdrop-blur-xl border border-white/10 rounded-2xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.5)] animate-slide-up ring-1 ring-primary/20">
-                                    <div className="max-h-[300px] overflow-y-auto custom-scrollbar">
-                                        {activeLinks.map((link, index) => (
-                                            <button
-                                                key={link.id || link.stream_url}
-                                                onClick={() => {
-                                                    handleServerSelect(link);
-                                                    setShowServerDropdown(false);
-                                                }}
-                                                className={`w-full flex flex-col items-start px-4 py-3 border-b border-white/5 transition-all hover:bg-white/10 relative overflow-hidden group/item ${selectedLink?.stream_url === link.stream_url ? 'bg-primary/20 text-white' : 'text-gray-400 hover:text-white'
-                                                    }`}
-                                            >
-                                                {selectedLink?.stream_url === link.stream_url && (
-                                                    <div className="absolute left-0 top-0 bottom-0 w-1 bg-primary"></div>
-                                                )}
-                                                <div className="flex items-center justify-between w-full mb-0.5">
-                                                    <span className={`font-black uppercase tracking-tighter text-sm ${selectedLink?.stream_url === link.stream_url ? 'text-primary' : ''}`}>
-                                                        {index + 1}. {link.server_name}
-                                                    </span>
-                                                    {(link.server_name === 'VidSrc ME' || link.server_name === 'MultiEmbed HD' || link.server_name === 'VidSrc CC') && (
-                                                        <span className="bg-yellow-400 text-black text-[9px] font-black px-1.5 py-0.5 rounded leading-none">FAST</span>
-                                                    )}
-                                                    {link.server_name === 'VidSrc VIP' && (
-                                                        <span className="bg-green-500 text-black text-[9px] font-black px-1.5 py-0.5 rounded leading-none">DOWNLOAD</span>
-                                                    )}
-                                                </div>
-                                                <div className="flex items-center gap-2 text-[10px] opacity-60 font-medium">
-                                                    <span>{link.quality || 'HD'}</span>
-                                                    <span>•</span>
-                                                    <span>{link.language || 'EN'}</span>
-                                                    {selectedLink?.stream_url === link.stream_url && (
-                                                        <span className="ml-auto text-primary animate-pulse">● Active</span>
-                                                    )}
-                                                </div>
-                                            </button>
-                                        ))}
+                    {/* Inner rounded container that clips the video/iframe */}
+                    <div className="w-full h-full bg-black rounded-2xl overflow-hidden shadow-[0_0_50px_rgba(0,0,0,0.5)] ring-1 ring-white/10 relative">
+                        {playerLoading && !showAdBlockModal && (
+                            <div className="absolute inset-0 bg-black flex items-center justify-center z-20">
+                                <LoadingSpinner size="lg" />
+                            </div>
+                        )}
+
+                        {!showAdBlockModal && error ? (
+                            <div className="absolute inset-0 flex items-center justify-center z-10 p-6 bg-black/90">
+                                <div className="text-center space-y-6 max-w-md animate-fade-in">
+                                    <div className="w-20 h-20 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
+                                        <svg className="w-10 h-10 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                                        </svg>
                                     </div>
-                                    <div className="p-3 bg-white/5 border-t border-white/10 text-center">
-                                        <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest leading-none">Provider Selection</p>
+                                    <p className="text-xl sm:text-2xl font-black text-white leading-tight">
+                                        {error}
+                                    </p>
+                                    <div className="flex flex-col sm:flex-row gap-3 justify-center pt-4">
+                                        <button
+                                            onClick={() => selectedLink && handleServerSelect(selectedLink)}
+                                            className="px-8 py-3 bg-primary text-white font-black rounded-xl hover:bg-red-700 transition-all shadow-lg active:scale-95"
+                                        >
+                                            Try Primary Server
+                                        </button>
+                                        <button
+                                            onClick={handleRefreshLinks}
+                                            className="px-8 py-3 bg-white/10 text-white font-black rounded-xl hover:bg-white/20 transition-all border border-white/10 active:scale-95"
+                                        >
+                                            Refresh Links
+                                        </button>
                                     </div>
                                 </div>
-                            )}
-                        </div>
-                    )}
+                            </div>
+                        ) : !showAdBlockModal && isHlsOrDirect ? (
+                            <video ref={videoRef} className="w-full h-full object-contain" controls autoPlay />
+                        ) : !showAdBlockModal && (
+                            <iframe
+                                ref={iframeRef}
+                                className="w-full h-full border-0"
+                                allowFullScreen
+                                allow="autoplay; encrypted-media; picture-in-picture"
+                            />
+                        )}
+                    </div>
 
                     {/* Cool Ad Block Modal - Moved to Portal to fix centering and scroll issues */}
                     {showAdBlockModal && createPortal(
@@ -806,52 +829,88 @@ export const Watch: React.FC = () => {
                         document.body
                     )}
 
-                    {/* Video Container */}
-                    <div className="w-full h-full relative">
-                        {playerLoading && !showAdBlockModal && (
-                            <div className="absolute inset-0 bg-black flex items-center justify-center z-20">
-                                <LoadingSpinner size="lg" />
-                            </div>
-                        )}
+                    {/* Floating Server Dropdown - Outside overflow-hidden inner div */}
+                    {!showAdBlockModal && (
+                        <div className="absolute top-4 right-4 z-[60] flex flex-col items-end gap-2 isolate">
+                            <button
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    setShowServerDropdown(!showServerDropdown);
+                                }}
+                                className={`hidden md:flex items-center gap-2 px-4 py-2 rounded-full font-black text-xs uppercase tracking-widest transition-all shadow-xl sm:backdrop-blur-md border ${showServerDropdown
+                                    ? 'bg-primary text-white border-primary border-b-4 translate-y-0.5'
+                                    : (areControlsVisible
+                                        ? 'bg-black/60 text-white/90 border-white/20'
+                                        : 'bg-black/60 text-white/90 border-white/20 opacity-0 group-hover:opacity-100')
+                                    }`}
+                            >
+                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                                </svg>
+                                <span>Servers</span>
+                                <svg className={`w-3 h-3 transition-transform ${showServerDropdown ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M19 9l-7 7-7-7" />
+                                </svg>
+                            </button>
 
-                        {!showAdBlockModal && error ? (
-                            <div className="absolute inset-0 flex items-center justify-center z-10 p-6">
-                                <div className="text-center space-y-6 max-w-md animate-fade-in">
-                                    <div className="w-20 h-20 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
-                                        <svg className="w-10 h-10 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                                        </svg>
+                            {showServerDropdown && (
+                                <div className="w-56 bg-black/95 sm:bg-black/90 sm:backdrop-blur-xl border border-white/10 rounded-2xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.5)] animate-slide-up ring-1 ring-primary/20">
+                                    <div className="max-h-[70vh] sm:max-h-[350px] overflow-y-auto custom-scrollbar">
+                                        {activeLinks.map((link, index) => (
+                                            <button
+                                                key={link.id || link.stream_url}
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    handleServerSelect(link);
+                                                    setShowServerDropdown(false);
+                                                }}
+                                                className={`w-full flex flex-col items-start px-4 py-3 border-b border-white/5 transition-all hover:bg-white/10 relative overflow-hidden group/item ${selectedLink?.stream_url === link.stream_url ? 'bg-primary/20 text-white' : 'text-gray-400 hover:text-white'
+                                                    }`}
+                                            >
+                                                {selectedLink?.stream_url === link.stream_url && (
+                                                    <div className="absolute left-0 top-0 bottom-0 w-1 bg-primary"></div>
+                                                )}
+                                                <div className="flex items-center justify-between w-full mb-0.5">
+                                                    <span className={`font-black uppercase tracking-tighter text-sm ${selectedLink?.stream_url === link.stream_url ? 'text-primary' : ''}`}>
+                                                        {index + 1}. {link.server_name}
+                                                    </span>
+                                                    {(link.server_name === 'VidSrc ME' || link.server_name === 'MultiEmbed HD' || link.server_name === 'VidSrc CC') && (
+                                                        <span className="bg-yellow-400 text-black text-[9px] font-black px-1.5 py-0.5 rounded leading-none">FAST</span>
+                                                    )}
+                                                    {link.server_name === 'VidSrc VIP' && (
+                                                        <span className="bg-green-500 text-black text-[9px] font-black px-1.5 py-0.5 rounded leading-none">DOWNLOAD</span>
+                                                    )}
+                                                </div>
+                                                <div className="flex items-center gap-2 text-[10px] opacity-60 font-medium">
+                                                    <span>{link.quality || 'HD'}</span>
+                                                    <span>•</span>
+                                                    <span>{link.language || 'EN'}</span>
+                                                    {selectedLink?.stream_url === link.stream_url && (
+                                                        <span className="ml-auto text-primary animate-pulse">● Active</span>
+                                                    )}
+                                                </div>
+                                            </button>
+                                        ))}
                                     </div>
-                                    <p className="text-xl sm:text-2xl font-black text-white leading-tight">
-                                        {error}
-                                    </p>
-                                    <div className="flex flex-col sm:flex-row gap-3 justify-center pt-4">
-                                        <button
-                                            onClick={() => selectedLink && handleServerSelect(selectedLink)}
-                                            className="px-8 py-3 bg-primary text-white font-black rounded-xl hover:bg-red-700 transition-all shadow-lg active:scale-95"
-                                        >
-                                            Try Primary Server
-                                        </button>
-                                        <button
-                                            onClick={handleRefreshLinks}
-                                            className="px-8 py-3 bg-white/10 text-white font-black rounded-xl hover:bg-white/20 transition-all border border-white/10 active:scale-95"
-                                        >
-                                            Refresh Links
-                                        </button>
+                                    <div className="p-3 bg-white/5 border-t border-white/10 text-center">
+                                        <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest leading-none">Provider Selection</p>
                                     </div>
                                 </div>
-                            </div>
-                        ) : !showAdBlockModal && isHlsOrDirect ? (
-                            <video ref={videoRef} className="w-full h-full object-contain" controls autoPlay />
-                        ) : !showAdBlockModal && (
-                            <iframe
-                                ref={iframeRef}
-                                className="w-full h-full border-0"
-                                allowFullScreen
-                                allow="autoplay; encrypted-media; picture-in-picture"
-                            />
-                        )}
-                    </div>
+                            )}
+                        </div>
+                    )}
+
+                    {/* Interaction Layer: DESKTOP ONLY */}
+                    {!showAdBlockModal && (
+                        <div
+                            className={`hidden md:block absolute inset-0 z-[55] cursor-pointer transition-opacity duration-300 ${!areControlsVisible && !showServerDropdown ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                                }`}
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                showControls();
+                            }}
+                        />
+                    )}
                 </div>
 
                 {/* Content Section below player */}
@@ -862,7 +921,20 @@ export const Watch: React.FC = () => {
                         <div className="space-y-6">
                             {/* Header Info */}
                             <div className="space-y-4 text-center md:text-left">
-                                <h1 className="text-3xl md:text-5xl font-black tracking-tight leading-tight">{movie.title}</h1>
+                                <div className="flex flex-col md:flex-row md:items-center justify-center md:justify-between gap-4">
+                                    <h1 className="text-3xl md:text-5xl font-black tracking-tight leading-tight">{movie.title}</h1>
+
+                                    {/* Mobile Only: Quick Server Access */}
+                                    <button
+                                        onClick={() => serverSelectionRef.current?.scrollIntoView({ behavior: 'smooth' })}
+                                        className="md:hidden flex items-center justify-center gap-2 px-6 py-3 bg-primary text-white rounded-xl font-black uppercase text-xs tracking-widest shadow-lg shadow-red-500/20 active:scale-95 transition-all w-fit mx-auto"
+                                    >
+                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                                        </svg>
+                                        <span>Change Server</span>
+                                    </button>
+                                </div>
                                 <div className="flex flex-wrap items-center justify-center md:justify-start gap-3 sm:gap-4 text-xs sm:text-sm md:text-base text-gray-400 font-medium">
                                     <span className="text-green-500 font-bold">{matchPercentage}% Match</span>
                                     {movie.imdb_rating && (
@@ -1079,7 +1151,7 @@ export const Watch: React.FC = () => {
                             </div>
 
                             {/* Server Selection */}
-                            <div className="pt-6">
+                            <div ref={serverSelectionRef} className="pt-6 scroll-mt-24">
                                 <div className="flex items-center justify-between mb-3 text-center md:text-left">
                                     <h3 className="text-gray-400 font-bold uppercase text-sm tracking-wider">Streaming Servers</h3>
                                     <button onClick={handleRefreshLinks} disabled={refreshing} className="text-xs text-gray-500 hover:text-white uppercase font-bold tracking-wider disabled:opacity-50">
