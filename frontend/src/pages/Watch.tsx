@@ -44,6 +44,8 @@ export const Watch: React.FC = () => {
     const [likesCount, setLikesCount] = useState(0);
     const [dislikesCount, setDislikesCount] = useState(0);
     const [showServerDropdown, setShowServerDropdown] = useState(false);
+    const [tmdbReviewsCount, setTmdbReviewsCount] = useState(0);
+    const [tmdbReviewsAvg, setTmdbReviewsAvg] = useState(0);
 
     const { addToList, isInList, isFavorite, setProgress, getWatchItem } = useApp();
     const saveTimeoutRef = useRef<any>(null);
@@ -97,6 +99,21 @@ export const Watch: React.FC = () => {
         }
     };
 
+    const fetchTmdbReviewsForAverage = async (imdbId: string) => {
+        try {
+            const data = await apiService.getTmdbReviews(imdbId);
+            const reviews = data.reviews || [];
+            if (reviews.length > 0) {
+                const totalRating = reviews.reduce((sum, r) => sum + (r.rating || 0), 0);
+                const avgRating = totalRating / reviews.length;
+                setTmdbReviewsCount(reviews.length);
+                setTmdbReviewsAvg(avgRating);
+            }
+        } catch (error) {
+            console.log('Failed to fetch TMDB reviews for average:', error);
+        }
+    };
+
     const loadMovie = async () => {
         try {
             setLoading(true);
@@ -121,6 +138,9 @@ export const Watch: React.FC = () => {
 
                 // Fetch IMDb rating lazily (only when user visits this page)
                 fetchImdbRating(imdbId);
+
+                // Fetch TMDB reviews to calculate combined average
+                fetchTmdbReviewsForAverage(imdbId);
             }
 
             // Check for previous progress
@@ -850,15 +870,25 @@ export const Watch: React.FC = () => {
                                             ⭐ {movie.imdb_rating.toFixed(1)}/10 IMDb
                                         </span>
                                     )}
-                                    {movie.average_rating !== undefined && movie.average_rating > 0 && (
-                                        <div className="flex items-center gap-1.5 px-2 py-0.5 bg-yellow-400/10 border border-yellow-400/20 rounded-md">
-                                            <span className="text-yellow-400 text-xs font-black">⭐</span>
-                                            <span className="text-yellow-400 font-bold">
-                                                {Math.round((movie.average_rating / 5) * 100)}%
-                                                <span className="text-[10px] ml-1 opacity-70 uppercase tracking-tighter">User Score</span>
-                                            </span>
-                                        </div>
-                                    )}
+                                    {(() => {
+                                        const localCount = movie.reviews?.length || 0;
+                                        const localAvg = movie.average_rating || 0;
+                                        const totalCount = localCount + tmdbReviewsCount;
+
+                                        if (totalCount > 0) {
+                                            // Calculate combined average
+
+                                            const combinedAvg = ((localAvg * localCount) + (tmdbReviewsAvg * tmdbReviewsCount)) / totalCount;
+                                            const percentage = Math.round((combinedAvg / 5) * 100);
+
+                                            return (
+                                                <span className="bg-orange-50 px-2 py-1 rounded text-xs text-gray-700">
+                                                     {percentage}% comminute Score
+                                                </span>
+                                            );
+                                        }
+                                        return null;
+                                    })()}
                                     <span>{movie.year}</span>
                                     <span className="border border-white/40 px-1.5 rounded text-xs text-white">HD</span>
                                     <span className="capitalize">{movie.content_type}</span>

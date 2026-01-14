@@ -154,3 +154,94 @@ def fetch_imdb_rating(request, imdb_id):
             {'error': str(e)},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR
         )
+
+@api_view(['GET'])
+def fetch_tmdb_reviews(request, imdb_id):
+    """
+    Fetch TMDB community reviews for a movie/show
+    Returns reviews formatted to match local review structure
+    """
+    try:
+        movie = Movie.objects.get(imdb_id=imdb_id)
+        
+        # Extract TMDB ID from source_url
+        if not movie.source_url:
+            return Response({'reviews': []})
+            
+        tmdb_match = re.search(r'/(movie|tv)/(\d+)', movie.source_url)
+        if not tmdb_match:
+            return Response({'reviews': []})
+            
+        media_type = tmdb_match.group(1)
+        tmdb_id = tmdb_match.group(2)
+        
+        # Fetch from TMDB API
+        url = f"https://api.themoviedb.org/3/{media_type}/{tmdb_id}/reviews"
+        params = {'api_key': TMDB_API_KEY}
+        
+        response = requests.get(url, params=params, timeout=5)
+        
+        if response.status_code == 200:
+            data = response.json()
+            reviews = []
+            total_pages = min(data.get('total_pages', 1), 5)  # Fetch up to 5 pages (100 reviews max)
+            
+            print(f"TMDB Reviews for {imdb_id}: Total pages available: {data.get('total_pages')}, fetching: {total_pages}")
+            
+            # Fetch first page
+            for review in data.get('results', []):
+                # Convert TMDB rating (0-10) to our 1-5 scale
+                rating = None
+                if review.get('author_details', {}).get('rating'):
+                    tmdb_rating = review['author_details']['rating']
+                    rating = round((tmdb_rating / 10) * 5)  # Convert 0-10 to 1-5
+                
+                reviews.append({
+                    'user_name': review.get('author', 'Anonymous'),
+                    'user_email': '',  # TMDB doesn't provide email
+                    'rating': rating or 5,  # Default to 5 if no rating
+                    'comment': review.get('content', '')[:500],  # Limit length
+                    'created_at': review.get('created_at', ''),
+                    'source': 'tmdb'  # Mark as TMDB review (for internal use)
+                })
+            
+            print(f"Fetched {len(reviews)} reviews from page 1")
+            
+            # Fetch additional pages if available
+            for page in range(2, total_pages + 1):
+                try:
+                    page_params = {**params, 'page': page}
+                    page_response = requests.get(url, params=page_params, timeout=5)
+                    if page_response.status_code == 200:
+                        page_data = page_response.json()
+                        page_reviews = []
+                        for review in page_data.get('results', []):
+                            rating = None
+                            if review.get('author_details', {}).get('rating'):
+                                tmdb_rating = review['author_details']['rating']
+                                rating = round((tmdb_rating / 10) * 5)
+                            
+                            page_reviews.append({
+                                'user_name': review.get('author', 'Anonymous'),
+                                'user_email': '',
+                                'rating': rating or 5,
+                                'comment': review.get('content', '')[:500],
+                                'created_at': review.get('created_at', ''),
+                                'source': 'tmdb'
+                            })
+                        reviews.extend(page_reviews)
+                        print(f"Fetched {len(page_reviews)} reviews from page {page}, total now: {len(reviews)}")
+                except Exception as e:
+                    print(f"Error fetching TMDB reviews page {page}: {e}")
+                    break
+            
+            print(f"Total TMDB reviews fetched for {imdb_id}: {len(reviews)}")
+            return Response({'reviews': reviews})
+        
+        return Response({'reviews': []})
+        
+    except Movie.DoesNotExist:
+        return Response({'reviews': []})
+    except Exception as e:
+        print(f"Error fetching TMDB reviews: {e}")
+        return Response({'reviews': []})

@@ -4,7 +4,7 @@ from rest_framework.routers import DefaultRouter
 from . import views
 from .views_health import health_check
 from .views_home import home_data
-from .views_imdb import fetch_imdb_rating
+from .views_imdb import fetch_imdb_rating, fetch_tmdb_reviews
 
 router = DefaultRouter()
 router.register(r'movies', views.MovieViewSet, basename='movie')
@@ -23,6 +23,9 @@ urlpatterns = [
     
     # IMDb rating fetch endpoint (lazy loading)
     path('api/imdb-rating/<str:imdb_id>/', fetch_imdb_rating, name='fetch-imdb-rating'),
+    
+    # TMDB reviews fetch endpoint
+    path('api/tmdb-reviews/<str:imdb_id>/', fetch_tmdb_reviews, name='fetch-tmdb-reviews'),
 
     # Database repair endpoint (temporary)
     path('api/admin/fix-sequences/', views.fix_sequences, name='fix-sequences'),

@@ -243,6 +243,10 @@ class ApiService {
         return this.request(`/imdb-rating/${imdbId}/`, 'GET', null, false); // No auth required
     }
 
+    async getTmdbReviews(imdbId: string): Promise<{ reviews: any[] }> {
+        return this.request(`/tmdb-reviews/${imdbId}/`, 'GET', null, false); // No auth required
+    }
+
     async getReviews(imdbId: string): Promise<Review[]> {
         return this.request(`/reviews/?movie=${imdbId}`, 'GET', null, false);
     }

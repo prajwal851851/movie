@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { apiService } from '../services/api.service';
 import type { Review } from '../types';
 import { useAuth } from '../context/AuthContext';
@@ -18,6 +18,46 @@ export const ReviewSection: React.FC<ReviewSectionProps> = ({ imdbId, reviews: i
     const [editingReviewId, setEditingReviewId] = useState<number | null>(null);
     const [editRating, setEditRating] = useState(5);
     const [editComment, setEditComment] = useState('');
+    const [tmdbReviews, setTmdbReviews] = useState<any[]>([]);
+    const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>('newest');
+
+    // Fetch TMDB reviews on mount
+    useEffect(() => {
+        const fetchTmdbReviews = async () => {
+            try {
+                const data = await apiService.getTmdbReviews(imdbId);
+                setTmdbReviews(data.reviews || []);
+            } catch (error) {
+                console.log('Failed to fetch TMDB reviews:', error);
+                // Silent fail - not critical
+            }
+        };
+
+        fetchTmdbReviews();
+    }, [imdbId]);
+
+    // Merge local and TMDB reviews
+    const allReviews = [
+        ...initialReviews,
+        ...tmdbReviews.map((review, index) => ({
+            id: -(index + 1), // Negative IDs for TMDB reviews
+            movie: imdbId,
+            user: 0,
+            user_email: '',
+            user_name: review.user_name,
+            rating: review.rating,
+            comment: review.comment,
+            created_at: review.created_at,
+            updated_at: review.created_at,
+        }))
+    ];
+
+    // Sort reviews based on selected order
+    const sortedReviews = [...allReviews].sort((a, b) => {
+        const dateA = new Date(a.created_at).getTime();
+        const dateB = new Date(b.created_at).getTime();
+        return sortOrder === 'newest' ? dateB - dateA : dateA - dateB;
+    });
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -90,23 +130,33 @@ export const ReviewSection: React.FC<ReviewSectionProps> = ({ imdbId, reviews: i
                 <span className="text-yellow-400">⭐</span>
                 <div className="flex flex-col">
                     <span>Community Reviews</span>
-                    {initialReviews.length > 0 && (
+                    {allReviews.length > 0 && (
                         <div className="flex items-center gap-2 mt-1">
                             <div className="flex text-yellow-500 text-xs">
                                 {Array.from({ length: 5 }).map((_, i) => {
-                                    const avg = initialReviews.reduce((acc, r) => acc + r.rating, 0) / initialReviews.length;
+                                    const avg = allReviews.reduce((acc, r) => acc + r.rating, 0) / allReviews.length;
                                     return <span key={i} className={i < Math.round(avg) ? '' : 'text-dark-600'}>★</span>;
                                 })}
                             </div>
                             <span className="text-dark-400 text-xs font-medium">
-                                {(initialReviews.reduce((acc, r) => acc + r.rating, 0) / initialReviews.length).toFixed(1)} / 5.0
+                                {(allReviews.reduce((acc, r) => acc + r.rating, 0) / allReviews.length).toFixed(1)} / 5.0
                             </span>
                         </div>
                     )}
                 </div>
-                <span className="text-sm font-normal text-dark-400 ml-auto bg-white/5 px-4 py-1 rounded-full border border-white/5">
-                    {initialReviews.length} {initialReviews.length === 1 ? 'Review' : 'Reviews'}
-                </span>
+                <div className="ml-auto flex items-center gap-3">
+                    <select
+                        value={sortOrder}
+                        onChange={(e) => setSortOrder(e.target.value as 'newest' | 'oldest')}
+                        className="bg-white/5 border border-white/10 rounded-lg px-3 py-1.5 text-sm text-white focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
+                    >
+                        <option value="newest">Newest First</option>
+                        <option value="oldest">Oldest First</option>
+                    </select>
+                    <span className="text-sm font-normal text-dark-400 bg-white/5 px-4 py-1 rounded-full border border-white/5">
+                        {allReviews.length} {allReviews.length === 1 ? 'Review' : 'Reviews'}
+                    </span>
+                </div>
             </h2>
 
             {/* Review Form */}
@@ -166,8 +216,8 @@ export const ReviewSection: React.FC<ReviewSectionProps> = ({ imdbId, reviews: i
 
             {/* Review List */}
             <div className="space-y-6 max-h-[500px] overflow-y-auto pr-6 custom-scrollbar scroll-smooth">
-                {initialReviews.length > 0 ? (
-                    initialReviews.map((review) => (
+                {sortedReviews.length > 0 ? (
+                    sortedReviews.map((review) => (
                         <div key={review.id} className="bg-white/5 rounded-2xl p-6 border border-white/5 animate-fade-in group hover:bg-white/[0.07] transition-all">
                             <div className="flex justify-between items-start mb-4">
                                 <div className="flex items-center gap-3">
@@ -195,7 +245,7 @@ export const ReviewSection: React.FC<ReviewSectionProps> = ({ imdbId, reviews: i
                                         </div>
                                     </div>
                                 </div>
-                                {user && (user.id === review.user || user.email === review.user_email) && (
+                                {user && review.id > 0 && (user.id === review.user || user.email === review.user_email) && (
                                     <div className="flex gap-2">
                                         <button
                                             onClick={() => handleEdit(review)}
