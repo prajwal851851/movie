@@ -698,7 +698,7 @@ export const Watch: React.FC = () => {
     }, [movie]);
 
     if (loading) return <div className="min-h-screen bg-black flex items-center justify-center"><LoadingSpinner size="lg" /></div>;
-    if (!movie) return <div className="min-h-screen bg-black flex items-center justify-center text-white">Movie not found</div>;
+    if (!movie) return <div className="min-h-screen bg-black flex items-center justify-center text-white">Opps!! We didn't have this movie yet, Please try again letter</div>;
 
     const activeLinks = movie.links.filter(link => link.is_active && link.stream_url);
     const movieMetadata = movie.metadata as any;
