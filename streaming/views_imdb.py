@@ -1,6 +1,7 @@
 import os
 import requests
 import re
+from bs4 import BeautifulSoup
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import status
@@ -237,11 +238,179 @@ def fetch_tmdb_reviews(request, imdb_id):
             
             print(f"Total TMDB reviews fetched for {imdb_id}: {len(reviews)}")
             return Response({'reviews': reviews})
-        
-        return Response({'reviews': []})
-        
+            
     except Movie.DoesNotExist:
         return Response({'reviews': []})
     except Exception as e:
         print(f"Error fetching TMDB reviews: {e}")
         return Response({'reviews': []})
+
+@api_view(['GET'])
+def fetch_tmdb_discussions(request, imdb_id):
+    """
+    Fetch TMDB community discussions (forum threads) for a movie/show
+    Scrapes the TMDB discussion page as there is no official API for this.
+    """
+    try:
+        movie = Movie.objects.get(imdb_id=imdb_id)
+        
+        # Extract TMDB ID from source_url
+        if not movie.source_url:
+            return Response({'discussions': []})
+            
+        tmdb_match = re.search(r'/(movie|tv)/(\d+)', movie.source_url)
+        if not tmdb_match:
+            return Response({'discussions': []})
+            
+        media_type = tmdb_match.group(1)
+        tmdb_id = tmdb_match.group(2)
+        
+        # URL for discussions page
+        url = f"https://www.themoviedb.org/{media_type}/{tmdb_id}/discuss"
+        headers = {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
+        }
+        
+        print(f"Scraping TMDB discussions for {imdb_id} from {url}")
+        response = requests.get(url, headers=headers, timeout=10)
+        
+        if response.status_code != 200:
+            print(f"TMDB Discussions scrape failed with status {response.status_code}")
+            return Response({'discussions': []})
+            
+        soup = BeautifulSoup(response.text, 'html.parser')
+        discussions = []
+        
+        # TMDB discussions are usually in a table with class 'subs' or similar
+        # Each thread is a row (tr)
+        rows = soup.find_all('tr')
+        
+        for row in rows:
+            # Thread link
+            link_tag = row.find('a', href=re.compile(r'/discuss/\w+'))
+            if not link_tag:
+                continue
+                
+            title = link_tag.get_text(strip=True)
+            href = link_tag['href']
+            if not href.startswith('http'):
+                href = f"https://www.themoviedb.org{href}"
+                
+            # Reply count (usually the 3rd or 4th column)
+            cols = row.find_all('td')
+            replies = "0"
+            if len(cols) > 2:
+                replies = cols[2].get_text(strip=True)
+            
+            # Author and Date
+            author = "Community User"
+            date = "Recent"
+            
+            # Look for author in 'by' column or meta
+            meta = row.find('span', class_='by') or row.find('div', class_='meta')
+            if meta:
+                author_tag = meta.find('a')
+                if author_tag:
+                    author = author_tag.get_text(strip=True)
+                # Cleanup date from text
+                date_text = meta.get_text(strip=True)
+                if 'by' in date_text:
+                    date = date_text.split('by')[0].strip()
+            
+            discussions.append({
+                'title': title,
+                'link': href,
+                'replies': replies,
+                'author': author,
+                'date': date
+            })
+            
+        print(f"Scraped {len(discussions)} discussions for {imdb_id}")
+        return Response({'discussions': discussions})
+        
+    except Exception as e:
+        print(f"Error scraping TMDB discussions: {e}")
+        return Response({'discussions': []})
+
+@api_view(['GET'])
+def fetch_tmdb_discussion_thread(request):
+    """
+    Fetch replies for a specific TMDB discussion thread.
+    Required query parameter: 'path' (e.g., /movie/603/discuss/5ed...)
+    """
+    path = request.query_params.get('path')
+    if not path:
+        return Response({'replies': []})
+        
+    url = f"https://www.themoviedb.org{path}" if not path.startswith('http') else path
+    headers = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
+    }
+    
+    try:
+        print(f"Scraping TMDB thread replies from {url}")
+        response = requests.get(url, headers=headers, timeout=10)
+        if response.status_code != 200:
+            return Response({'replies': []})
+            
+        soup = BeautifulSoup(response.text, 'html.parser')
+        replies = []
+        
+        # In a TMDB thread:
+        # The first post is usually in a div.content following the header info.
+        # Replies are usually preceded by an h2.no_capitalize with the user info.
+        
+        # Let's find all content blocks first
+        content_blocks = soup.find_all('div', class_='content')
+        
+        # Find headers for replies
+        # We look for h2 with class no_capitalize or similar
+        headers_found = soup.find_all(['h2', 'h3'], class_='no_capitalize')
+        
+        for h in headers_found:
+            user_tag = h.find('a')
+            if not user_tag:
+                continue
+                
+            author = user_tag.get_text(strip=True)
+            text = h.get_text(strip=True)
+            date = "Recent"
+            if 'on' in text:
+                date = text.split('on')[-1].strip()
+                
+            # Content should be the next sibling div.content or inside a parent
+            # Usually it's a sibling of a container
+            content_div = h.find_next_sibling('div', class_='content')
+            if not content_div:
+                # Sometimes it's nested differently
+                parent = h.parent
+                if parent:
+                    content_div = parent.find('div', class_='content')
+            
+            if content_div:
+                content = content_div.get_text(strip=True)
+                # Avoid duplicates if multiple selectors find same content
+                if not any(r['content'] == content for r in replies):
+                    replies.append({
+                        'author': author,
+                        'date': date,
+                        'content': content
+                    })
+        
+        # If no replies found with headers, try a fallback of just getting all content divs
+        # excluding the first one (breadcrumb/title info if applicable)
+        if not replies:
+            for p in content_blocks:
+                content = p.get_text(strip=True)
+                if len(content) > 10: # Avoid tiny fragments
+                    replies.append({
+                        'author': "User",
+                        'date': "Recent",
+                        'content': content
+                    })
+                    
+        return Response({'replies': replies})
+        
+    except Exception as e:
+        print(f"Error scraping TMDB thread: {e}")
+        return Response({'replies': []})

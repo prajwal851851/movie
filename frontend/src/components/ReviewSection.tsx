@@ -20,6 +20,12 @@ export const ReviewSection: React.FC<ReviewSectionProps> = ({ imdbId, reviews: i
     const [editComment, setEditComment] = useState('');
     const [tmdbReviews, setTmdbReviews] = useState<any[]>([]);
     const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>('newest');
+    const [activeTab, setActiveTab] = useState<'reviews' | 'discussions'>('reviews');
+    const [tmdbDiscussions, setTmdbDiscussions] = useState<any[]>([]);
+    const [loadingDiscussions, setLoadingDiscussions] = useState(false);
+    const [expandedThread, setExpandedThread] = useState<string | null>(null);
+    const [threadReplies, setThreadReplies] = useState<any[]>([]);
+    const [loadingReplies, setLoadingReplies] = useState(false);
 
     // Fetch TMDB reviews on mount
     useEffect(() => {
@@ -35,6 +41,54 @@ export const ReviewSection: React.FC<ReviewSectionProps> = ({ imdbId, reviews: i
 
         fetchTmdbReviews();
     }, [imdbId]);
+
+    // Fetch TMDB discussions when tab switched
+    useEffect(() => {
+        if (activeTab === 'discussions' && tmdbDiscussions.length === 0) {
+            const fetchDiscussions = async () => {
+                setLoadingDiscussions(true);
+                try {
+                    const data = await apiService.getTmdbDiscussions(imdbId);
+                    setTmdbDiscussions(data.discussions || []);
+                } catch (error) {
+                    console.log('Failed to fetch TMDB discussions:', error);
+                } finally {
+                    setLoadingDiscussions(false);
+                }
+            };
+            fetchDiscussions();
+        }
+    }, [activeTab, imdbId, tmdbDiscussions.length]);
+
+    const handleThreadClick = async (thread: any) => {
+        if (expandedThread === thread.link) {
+            setExpandedThread(null);
+            return;
+        }
+
+        setExpandedThread(thread.link);
+        setThreadReplies([]);
+        setLoadingReplies(true);
+
+        try {
+            // Extract path from link if it's a full URL
+            const url = new URL(thread.link);
+            const path = url.pathname;
+            const data = await apiService.getTmdbThreadReplies(path);
+            setThreadReplies(data.replies || []);
+        } catch (error) {
+            console.error('Failed to fetch replies:', error);
+            // Fallback: try using original link if URL parsing fails
+            try {
+                const data = await apiService.getTmdbThreadReplies(thread.link);
+                setThreadReplies(data.replies || []);
+            } catch (e) {
+                console.error('Final fallback failed:', e);
+            }
+        } finally {
+            setLoadingReplies(false);
+        }
+    };
 
     // Merge local and TMDB reviews
     const allReviews = [
@@ -126,11 +180,28 @@ export const ReviewSection: React.FC<ReviewSectionProps> = ({ imdbId, reviews: i
 
     return (
         <div className="mt-12 bg-dark-800/50 backdrop-blur-md rounded-3xl p-8 border border-white/5">
+            <div className="flex items-center gap-6 mb-8 border-b border-white/10">
+                <button
+                    onClick={() => setActiveTab('reviews')}
+                    className={`pb-4 text-xl font-bold transition-all relative ${activeTab === 'reviews' ? 'text-white' : 'text-dark-400 hover:text-white'}`}
+                >
+                    Reviews
+                    {activeTab === 'reviews' && <div className="absolute bottom-0 left-0 right-0 h-1 bg-primary rounded-full" />}
+                </button>
+                <button
+                    onClick={() => setActiveTab('discussions')}
+                    className={`pb-4 text-xl font-bold transition-all relative ${activeTab === 'discussions' ? 'text-white' : 'text-dark-400 hover:text-white'}`}
+                >
+                    Discussions
+                    {activeTab === 'discussions' && <div className="absolute bottom-0 left-0 right-0 h-1 bg-primary rounded-full" />}
+                </button>
+            </div>
+
             <h2 className="text-2xl font-bold text-white mb-8 flex items-center gap-4">
                 <span className="text-yellow-400">⭐</span>
                 <div className="flex flex-col">
-                    <span>Community Reviews</span>
-                    {allReviews.length > 0 && (
+                    <span>{activeTab === 'reviews' ? 'Community Reviews' : 'Community Discussions'}</span>
+                    {activeTab === 'reviews' && allReviews.length > 0 && (
                         <div className="flex items-center gap-2 mt-1">
                             <div className="flex text-yellow-500 text-xs">
                                 {Array.from({ length: 5 }).map((_, i) => {
@@ -145,181 +216,252 @@ export const ReviewSection: React.FC<ReviewSectionProps> = ({ imdbId, reviews: i
                     )}
                 </div>
                 <div className="ml-auto flex items-center gap-3">
-                    <select
-                        value={sortOrder}
-                        onChange={(e) => setSortOrder(e.target.value as 'newest' | 'oldest')}
-                        className="bg-white/5 border border-white/10 rounded-lg px-3 py-1.5 text-sm text-white focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
-                    >
-                        <option value="newest">Newest First</option>
-                        <option value="oldest">Oldest First</option>
-                    </select>
+                    {activeTab === 'reviews' && (
+                        <select
+                            value={sortOrder}
+                            onChange={(e) => setSortOrder(e.target.value as 'newest' | 'oldest')}
+                            className="bg-white/5 border border-white/10 rounded-lg px-3 py-1.5 text-sm text-white focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
+                        >
+                            <option value="newest">Newest First</option>
+                            <option value="oldest">Oldest First</option>
+                        </select>
+                    )}
                     <span className="text-sm font-normal text-dark-400 bg-white/5 px-4 py-1 rounded-full border border-white/5">
-                        {allReviews.length} {allReviews.length === 1 ? 'Review' : 'Reviews'}
+                        {activeTab === 'reviews' ? allReviews.length : tmdbDiscussions.length} {activeTab === 'reviews' ? (allReviews.length === 1 ? 'Review' : 'Reviews') : (tmdbDiscussions.length === 1 ? 'Thread' : 'Threads')}
                     </span>
                 </div>
             </h2>
 
-            {/* Review Form */}
-            {user ? (
-                <form onSubmit={handleSubmit} className="mb-12 bg-white/5 rounded-2xl p-6 border border-white/5">
-                    <div className="flex items-center gap-4 mb-4">
-                        <div className="flex gap-1">
-                            {[1, 2, 3, 4, 5].map((star) => (
-                                <button
-                                    key={star}
-                                    type="button"
-                                    onClick={() => setRating(star)}
-                                    className={`text-2xl transition-all hover:scale-125 ${star <= rating ? 'text-yellow-400' : 'text-dark-500'
-                                        }`}
-                                >
-                                    ★
-                                </button>
-                            ))}
+            {/* Review Form - Only show in Reviews tab */}
+            {activeTab === 'reviews' && (
+                user ? (
+                    <form onSubmit={handleSubmit} className="mb-12 bg-white/5 rounded-2xl p-6 border border-white/5">
+                        <div className="flex items-center gap-4 mb-4">
+                            <div className="flex gap-1">
+                                {[1, 2, 3, 4, 5].map((star) => (
+                                    <button
+                                        key={star}
+                                        type="button"
+                                        onClick={() => setRating(star)}
+                                        className={`text-2xl transition-all hover:scale-125 ${star <= rating ? 'text-yellow-400' : 'text-dark-500'
+                                            }`}
+                                    >
+                                        ★
+                                    </button>
+                                ))}
+                            </div>
+                            <span className="text-sm font-bold text-yellow-400/80 uppercase tracking-widest">
+                                {rating === 5 ? 'Masterpiece' : rating === 4 ? 'Great' : rating === 3 ? 'Good' : rating === 2 ? 'Meh' : 'Avoid'}
+                            </span>
                         </div>
-                        <span className="text-sm font-bold text-yellow-400/80 uppercase tracking-widest">
-                            {rating === 5 ? 'Masterpiece' : rating === 4 ? 'Great' : rating === 3 ? 'Good' : rating === 2 ? 'Meh' : 'Avoid'}
-                        </span>
+
+                        <textarea
+                            value={comment}
+                            onChange={(e) => setComment(e.target.value)}
+                            placeholder="Write your thoughts about this movie..."
+                            className="w-full bg-dark-900/50 border border-white/10 rounded-xl p-4 text-white placeholder-dark-500 focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all resize-none h-24 mb-4"
+                            required
+                        />
+
+                        {error && <p className="text-red-500 text-sm mb-4 bg-red-500/10 p-3 rounded-lg border border-red-500/20">{error}</p>}
+
+                        <button
+                            type="submit"
+                            disabled={submitting}
+                            className="bg-primary hover:bg-primary-hover text-white px-8 py-3 rounded-xl font-bold transition-all hover:scale-105 active:scale-95 disabled:opacity-50 disabled:scale-100 flex items-center gap-2"
+                        >
+                            {submitting ? (
+                                <div className="w-5 h-5 border-2 border-white/20 border-t-white rounded-full animate-spin" />
+                            ) : null}
+                            {submitting ? 'Posting...' : 'Post Review'}
+                        </button>
+                    </form>
+                ) : (
+                    <div className="mb-12 bg-white/5 rounded-2xl p-8 border border-white/5 text-center">
+                        <p className="text-dark-300 mb-4">You need to be logged in to share your thoughts!</p>
+                        <button
+                            onClick={() => window.location.href = '/login'}
+                            className="bg-white/10 hover:bg-white/20 text-white px-8 py-2 rounded-full font-bold transition-all"
+                        >
+                            Sign In to Review
+                        </button>
                     </div>
-
-                    <textarea
-                        value={comment}
-                        onChange={(e) => setComment(e.target.value)}
-                        placeholder="Write your thoughts about this movie..."
-                        className="w-full bg-dark-900/50 border border-white/10 rounded-xl p-4 text-white placeholder-dark-500 focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all resize-none h-24 mb-4"
-                        required
-                    />
-
-                    {error && <p className="text-red-500 text-sm mb-4 bg-red-500/10 p-3 rounded-lg border border-red-500/20">{error}</p>}
-
-                    <button
-                        type="submit"
-                        disabled={submitting}
-                        className="bg-primary hover:bg-primary-hover text-white px-8 py-3 rounded-xl font-bold transition-all hover:scale-105 active:scale-95 disabled:opacity-50 disabled:scale-100 flex items-center gap-2"
-                    >
-                        {submitting ? (
-                            <div className="w-5 h-5 border-2 border-white/20 border-t-white rounded-full animate-spin" />
-                        ) : null}
-                        {submitting ? 'Posting...' : 'Post Review'}
-                    </button>
-                </form>
-            ) : (
-                <div className="mb-12 bg-white/5 rounded-2xl p-8 border border-white/5 text-center">
-                    <p className="text-dark-300 mb-4">You need to be logged in to share your thoughts!</p>
-                    <button
-                        onClick={() => window.location.href = '/login'}
-                        className="bg-white/10 hover:bg-white/20 text-white px-8 py-2 rounded-full font-bold transition-all"
-                    >
-                        Sign In to Review
-                    </button>
-                </div>
+                )
             )}
 
-            {/* Review List */}
-            <div className="space-y-6 max-h-[500px] overflow-y-auto pr-6 custom-scrollbar scroll-smooth">
-                {sortedReviews.length > 0 ? (
-                    sortedReviews.map((review) => (
-                        <div key={review.id} className="bg-white/5 rounded-2xl p-6 border border-white/5 animate-fade-in group hover:bg-white/[0.07] transition-all">
-                            <div className="flex justify-between items-start mb-4">
-                                <div className="flex items-center gap-3">
-                                    <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary to-purple-600 flex items-center justify-center text-white font-bold text-lg shadow-lg">
-                                        {(review.user_name || review.user_email || 'U')[0].toUpperCase()}
-                                    </div>
-                                    <div>
-                                        <h4 className="text-white font-bold">
-                                            {review.user_name || review.user_email.split('@')[0]}
-                                        </h4>
-                                        <div className="flex items-center gap-2">
-                                            <div className="flex text-yellow-400 text-xs">
-                                                {Array.from({ length: 5 }).map((_, i) => (
-                                                    <span key={i} className={i < review.rating ? '' : 'text-dark-600'}>★</span>
-                                                ))}
+            {/* Content List */}
+            <div className="space-y-6 max-h-[600px] overflow-y-auto pr-6 custom-scrollbar scroll-smooth">
+                {activeTab === 'reviews' ? (
+                    sortedReviews.length > 0 ? (
+                        sortedReviews.map((review) => (
+                            <div key={review.id} className="bg-white/5 rounded-2xl p-6 border border-white/5 animate-fade-in group hover:bg-white/[0.07] transition-all">
+                                {/* Review content... same as before */}
+                                <div className="flex justify-between items-start mb-4">
+                                    <div className="flex items-center gap-3">
+                                        <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold border border-primary/20 group-hover:scale-110 transition-transform">
+                                            {review.user_name.charAt(0).toUpperCase()}
+                                        </div>
+                                        <div>
+                                            <div className="text-white font-bold flex items-center gap-2">
+                                                {review.user_name}
                                             </div>
-                                            <span className="text-dark-500 text-[10px]">•</span>
-                                            <span className="text-dark-500 text-xs">
-                                                {new Date(review.created_at).toLocaleDateString(undefined, {
-                                                    year: 'numeric',
-                                                    month: 'short',
-                                                    day: 'numeric'
-                                                })}
-                                            </span>
+                                            <div className="flex text-yellow-500 text-[10px] gap-0.5 mt-0.5">
+                                                {Array.from({ length: 5 }).map((_, i) => (
+                                                    <span key={i}>{i < review.rating ? '★' : '☆'}</span>
+                                                ))}
+                                                <span className="text-dark-400 ml-1">
+                                                    {new Date(review.created_at).toLocaleDateString()}
+                                                </span>
+                                            </div>
                                         </div>
                                     </div>
-                                </div>
-                                {user && review.id > 0 && (user.id === review.user || user.email === review.user_email) && (
-                                    <div className="flex gap-2">
-                                        <button
-                                            onClick={() => handleEdit(review)}
-                                            className="text-gray-400 hover:text-white transition-colors p-2 bg-white/5 rounded-lg hover:bg-white/10"
-                                            title="Edit Review"
-                                        >
-                                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                                            </svg>
-                                        </button>
-                                        <button
-                                            onClick={() => handleDelete(review.id)}
-                                            className="text-gray-400 hover:text-primary transition-colors p-2 bg-white/5 rounded-lg hover:bg-white/10"
-                                            title="Delete Review"
-                                        >
-                                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-4v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                            </svg>
-                                        </button>
-                                    </div>
-                                )}
-                            </div>
 
-                            {editingReviewId === review.id ? (
-                                <form onSubmit={handleUpdate} className="mt-4 animate-fade-in">
-                                    <div className="flex items-center gap-4 mb-3">
-                                        <div className="flex gap-1">
-                                            {[1, 2, 3, 4, 5].map((star) => (
+                                    {review.id > 0 && user && (user.email === review.user_email || user.is_staff) && (
+                                        <div className="flex gap-2">
+                                            <button
+                                                onClick={() => handleEdit(review)}
+                                                className="text-dark-400 hover:text-white transition-colors"
+                                            >
+                                                Edit
+                                            </button>
+                                            <button
+                                                onClick={() => handleDelete(review.id)}
+                                                className="text-red-500/50 hover:text-red-500 transition-colors"
+                                            >
+                                                Delete
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
+
+                                {editingReviewId === review.id ? (
+                                    <div className="space-y-4">
+                                        {/* Edit form... */}
+                                        <div className="flex gap-2">
+                                            {[1, 2, 3, 4, 5].map((s) => (
                                                 <button
-                                                    key={star}
+                                                    key={s}
                                                     type="button"
-                                                    onClick={() => setEditRating(star)}
-                                                    className={`text-xl transition-all hover:scale-125 ${star <= editRating ? 'text-yellow-400' : 'text-dark-500'}`}
+                                                    onClick={() => setEditRating(s)}
+                                                    className={`text-2xl transition-all ${s <= editRating ? 'text-yellow-500 scale-110' : 'text-dark-600 grayscale'}`}
                                                 >
                                                     ★
                                                 </button>
                                             ))}
                                         </div>
+                                        <textarea
+                                            value={editComment}
+                                            onChange={(e) => setEditComment(e.target.value)}
+                                            className="w-full bg-dark-900/50 border border-white/10 rounded-xl p-4 text-white focus:ring-2 focus:ring-primary/50 outline-none min-h-[100px]"
+                                        />
+                                        <div className="flex gap-3">
+                                            <button
+                                                onClick={(e) => handleUpdate(e)}
+                                                className="bg-primary text-white px-6 py-2 rounded-xl font-bold hover:bg-primary-dark transition-all"
+                                            >
+                                                Save Changes
+                                            </button>
+                                            <button
+                                                onClick={() => setEditingReviewId(null)}
+                                                className="bg-white/5 text-white px-6 py-2 rounded-xl font-bold hover:bg-white/10 transition-all"
+                                            >
+                                                Cancel
+                                            </button>
+                                        </div>
                                     </div>
-                                    <textarea
-                                        value={editComment}
-                                        onChange={(e) => setEditComment(e.target.value)}
-                                        className="w-full bg-dark-900/50 border border-primary/30 rounded-xl p-4 text-white placeholder-dark-500 focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all resize-none h-24 mb-3"
-                                        required
-                                    />
-                                    <div className="flex gap-3">
-                                        <button
-                                            type="submit"
-                                            disabled={submitting}
-                                            className="bg-primary hover:bg-primary-hover text-white px-6 py-2 rounded-lg font-bold transition-all text-sm"
-                                        >
-                                            Save Changes
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => setEditingReviewId(null)}
-                                            className="bg-white/10 hover:bg-white/20 text-white px-6 py-2 rounded-lg font-bold transition-all text-sm"
-                                        >
-                                            Cancel
-                                        </button>
-                                    </div>
-                                </form>
-                            ) : (
-                                <p className="text-dark-200 leading-relaxed italic border-l-2 border-primary/30 pl-4 py-1">
-                                    "{review.comment}"
-                                </p>
-                            )}
+                                ) : (
+                                    <p className="text-gray-300 leading-relaxed italic">{review.comment}</p>
+                                )}
+                            </div>
+                        ))
+                    ) : (
+                        <div className="text-center py-12 bg-white/5 rounded-3xl border border-white/5">
+                            <div className="text-4xl mb-4">✍️</div>
+                            <h3 className="text-xl font-bold text-white mb-2">No reviews yet</h3>
+                            <p className="text-dark-400">Be the first to share your thoughts!</p>
                         </div>
-                    ))
+                    )
                 ) : (
-                    <div className="text-center py-12 text-dark-500">
-                        <span className="text-4xl block mb-4">🎭</span>
-                        <p>No reviews yet. Be the first to share your thoughts!</p>
-                    </div>
+                    /* Discussions Tab */
+                    loadingDiscussions ? (
+                        <div className="flex flex-col items-center justify-center py-12 animate-pulse">
+                            <div className="w-12 h-12 border-4 border-primary/20 border-t-primary rounded-full animate-spin mb-4" />
+                            <p className="text-dark-400">Fetching conversations...</p>
+                        </div>
+                    ) : tmdbDiscussions.length > 0 ? (
+                        tmdbDiscussions.map((thread, index) => (
+                            <div
+                                key={index}
+                                onClick={() => handleThreadClick(thread)}
+                                className="block bg-white/5 rounded-2xl p-6 border border-white/5 animate-fade-in group hover:bg-white/[0.07] hover:border-primary/30 transition-all relative overflow-hidden cursor-pointer"
+                            >
+                                <div className="absolute top-0 right-0 w-24 h-24 bg-primary/5 -mr-12 -mt-12 rounded-full blur-2xl group-hover:bg-primary/10 transition-all" />
+
+                                <div className="flex justify-between items-start">
+                                    <div className="flex-1">
+                                        <div className="flex items-center gap-3 mb-2">
+                                            <span className="text-[10px] px-2 py-0.5 bg-primary/20 text-primary rounded-full border border-primary/30 font-bold uppercase tracking-wider">
+                                                Discussion
+                                            </span>
+                                            <span className="text-dark-400 text-xs">{thread.date}</span>
+                                        </div>
+                                        <h3 className="text-lg font-bold text-white group-hover:text-primary transition-colors mb-2 line-clamp-2">
+                                            {thread.title}
+                                        </h3>
+                                        <div className="flex items-center gap-2 text-sm text-dark-400">
+                                            <div className="w-6 h-6 rounded-full bg-white/10 flex items-center justify-center text-[10px] font-bold">
+                                                {thread.author.charAt(0).toUpperCase()}
+                                            </div>
+                                            <span>{thread.author}</span>
+                                        </div>
+                                        <div className="mt-3 text-[11px] font-bold text-primary flex items-center gap-1.5 group-hover:translate-x-1 transition-transform">
+                                            {expandedThread === thread.link ? 'HIDE REPLIES' : 'VIEW REPLIES'}
+                                            <svg className={`w-3 h-3 transition-transform ${expandedThread === thread.link ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M19 9l-7 7-7-7" />
+                                            </svg>
+                                        </div>
+                                    </div>
+
+                                    <div className="flex flex-col items-center justify-center bg-white/10 px-4 py-2 rounded-xl min-w-[70px]">
+                                        <span className="text-xl font-black text-white">{thread.replies}</span>
+                                        <span className="text-[10px] text-dark-400 uppercase font-bold tracking-tighter">Replies</span>
+                                    </div>
+                                </div>
+
+                                {/* Expanded Replies Section */}
+                                {expandedThread === thread.link && (
+                                    <div className="mt-6 pt-6 border-t border-white/10 space-y-4 animate-slide-up">
+                                        {loadingReplies ? (
+                                            <div className="flex items-center justify-center py-4">
+                                                <div className="w-6 h-6 border-2 border-primary/20 border-t-primary rounded-full animate-spin" />
+                                            </div>
+                                        ) : threadReplies.length > 0 ? (
+                                            threadReplies.map((reply, rid) => (
+                                                <div key={rid} className="bg-white/5 rounded-xl p-4 border border-white/5">
+                                                    <div className="flex items-center gap-2 mb-2">
+                                                        <div className="w-6 h-6 rounded-full bg-primary/20 flex items-center justify-center text-[10px] font-bold text-primary">
+                                                            {reply.author.charAt(0).toUpperCase()}
+                                                        </div>
+                                                        <span className="text-xs font-bold text-white">{reply.author}</span>
+                                                        <span className="text-[10px] text-dark-400 ml-auto">{reply.date}</span>
+                                                    </div>
+                                                    <p className="text-sm text-dark-200 leading-relaxed">{reply.content}</p>
+                                                </div>
+                                            ))
+                                        ) : (
+                                            <p className="text-center text-sm text-dark-400 py-4">No expanded content available.</p>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        ))
+                    ) : (
+                        <div className="text-center py-12 bg-white/5 rounded-3xl border border-white/5">
+                            <div className="text-4xl mb-4">💬</div>
+                            <h3 className="text-xl font-bold text-white mb-2">No discussions found</h3>
+                            <p className="text-dark-400">There are no forum threads for this title yet.</p>
+                        </div>
+                    )
                 )}
             </div>
 

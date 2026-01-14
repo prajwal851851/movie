@@ -247,6 +247,14 @@ class ApiService {
         return this.request(`/tmdb-reviews/${imdbId}/`, 'GET', null, false); // No auth required
     }
 
+    async getTmdbDiscussions(imdbId: string): Promise<{ discussions: any[] }> {
+        return this.request(`/tmdb-discussions/${imdbId}/`, 'GET', null, false); // No auth required
+    }
+
+    async getTmdbThreadReplies(path: string): Promise<{ replies: any[] }> {
+        return this.request(`/tmdb-discussion-thread/?path=${encodeURIComponent(path)}`, 'GET', null, false);
+    }
+
     async getReviews(imdbId: string): Promise<Review[]> {
         return this.request(`/reviews/?movie=${imdbId}`, 'GET', null, false);
     }

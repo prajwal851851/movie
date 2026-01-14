@@ -883,7 +883,7 @@ export const Watch: React.FC = () => {
 
                                             return (
                                                 <span className="bg-orange-50 px-2 py-1 rounded text-xs text-gray-700">
-                                                     {percentage}% comminute Score
+                                                    {percentage}% Community Score
                                                 </span>
                                             );
                                         }

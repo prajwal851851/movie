@@ -5,6 +5,7 @@ interface User {
     email: string;
     date_joined: string;
     is_active: boolean;
+    is_staff?: boolean;
 }
 
 interface AuthContextType {
