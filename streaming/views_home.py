@@ -63,27 +63,70 @@ def home_data(request):
             random.shuffle(mix)
             return mix[:limit]
 
-        # 1. Hero Movies - Mixed recent hits (2022-2025)
-        hero_pool = get_mixed_year_pool(base_qs.filter(content_type='movie'), limit=10)
+        # 1. Hero Movies - Mixed recent hits (2025-2026)
+        hero_pool = get_mixed_year_pool(base_qs.filter(content_type='movie'), limit=10, years=[current_year, current_year-1])
         hero_data = MovieListSerializer(hero_pool, many=True).data
         
-        # 2. New Releases - Mixed recent arrivals (2022-2025)
-        new_pool = get_mixed_year_pool(base_qs, limit=18)
-        new_releases_data = MovieListSerializer(new_pool, many=True).data
+        # 2. New Releases - STRICTLY 2026
+        # The user requested only 2026 movies/shows for this section
+        new_releases_qs = base_qs.filter(year=current_year).order_by('-popularity', '-imdb_id')[:18]
+        new_releases_data = MovieListSerializer(new_releases_qs, many=True).data
         
-        # 3. Popular TV Series - Mixed modern series (2022-2025)
+        # 3. Popular TV Series - Mixed modern series
         series_pool = get_mixed_year_pool(base_qs.filter(content_type='series'), limit=20)
         popular_series_data = MovieListSerializer(series_pool, many=True).data
         
-        # 4. Animation Content - Mixed modern animation (2015-current)
-        animation_years = [current_year, current_year-1, current_year-2, current_year-3, current_year-4]
+        # 4. Animation Content - Mixed modern animation
+        animation_years = [current_year, current_year-1, current_year-2, current_year-3]
         animation_pool = get_mixed_year_pool(base_qs.filter(genre_list__icontains='Animation'), limit=20, years=animation_years)
         animation_data = MovieListSerializer(animation_pool, many=True).data
         
-        # 5. Trending Content - Mixed trending hits (2022-2025)
-        trending_pool = get_mixed_year_pool(base_qs, limit=25)
-        trending_data = MovieListSerializer(trending_pool, many=True).data
-        
+    # 5. Trending Content - Fetch from TMDB (Global Trends)
+        # Fetch real trending movies AND shows from TMDB
+        trending_data = []
+        try:
+            tmdb_api_key = os.getenv('TMDB_API_KEY', '9c179ef2342597bccad54c238061343e')
+            tmdb_url = "https://api.themoviedb.org/3/trending/all/week"
+            
+            trending_res = requests.get(tmdb_url, params={'api_key': tmdb_api_key}, timeout=2)
+            
+            if trending_res.status_code == 200:
+                trending_results = trending_res.json().get('results', [])
+                
+                # Collect titles/names to match against our DB
+                trending_titles = []
+                for item in trending_results:
+                    # TMDB returns 'title' for movies, 'name' for TV
+                    title = item.get('title') or item.get('name')
+                    if title:
+                        trending_titles.append(title)
+                
+                if trending_titles:
+                    # Find these items in our DB
+                    # We match by title. Since we want both movies and shows, this works well.
+                    # We preserve the TMDB order by manually sorting or just taking the hits.
+                    matched_items = list(base_qs.filter(
+                        title__in=trending_titles
+                    )[:25])
+                    
+                    if matched_items:
+                        # Sort matched items to match the order of trending_titles (popularity)
+                        # Create a map for O(1) lookup
+                        title_order = {t.lower(): i for i, t in enumerate(trending_titles)}
+                        matched_items.sort(key=lambda x: title_order.get(x.title.lower(), 999))
+                        
+                        trending_data = MovieListSerializer(matched_items, many=True).data
+
+        except Exception as e:
+            print(f"TMDB Trending fetch failed: {e}")
+            # Fallback to local logic below
+
+        # Fallback if TMDB failed or returned no matches
+        if not trending_data:
+            # Fallback to general popularity (mixed years)
+            trending_qs = base_qs.order_by('-popularity', '-imdb_id')[:25]
+            trending_data = MovieListSerializer(trending_qs, many=True).data
+
         # Combine all data
         response_data = {
             'hero': hero_data,
@@ -99,6 +142,8 @@ def home_data(request):
         return Response(response_data)
         
     except Exception as e:
+        import traceback
+        traceback.print_exc()
         return Response({
             'error': str(e),
             'hero': [],

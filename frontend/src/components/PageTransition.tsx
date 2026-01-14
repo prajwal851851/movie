@@ -24,14 +24,14 @@ export const PageTransition: React.FC = () => {
                     } else if (prev >= 80) {
                         return prev + 1;
                     } else if (prev >= 60) {
-                        return prev + 3;
-                    } else if (prev >= 30) {
                         return prev + 5;
+                    } else if (prev >= 30) {
+                        return prev + 10;
                     } else {
-                        return prev + 8;
+                        return prev + 15; // Fast initial progress
                     }
                 });
-            }, 150);
+            }, 60); // Faster updates (60ms)
 
             isInitialLoad.current = false;
             return;
@@ -41,7 +41,7 @@ export const PageTransition: React.FC = () => {
         if (previousLocation.current !== location.pathname) {
             // IMMEDIATELY show loading overlay
             setIsLoading(true);
-            setProgress(10); // Start at 10% immediately
+            setProgress(15); // Start at 15% immediately
 
             // Clear any existing timers
             if (progressInterval.current) clearInterval(progressInterval.current);
@@ -55,14 +55,14 @@ export const PageTransition: React.FC = () => {
                     } else if (prev >= 80) {
                         return prev + 1; // Slow down near the end
                     } else if (prev >= 60) {
-                        return prev + 3;
-                    } else if (prev >= 30) {
                         return prev + 5;
+                    } else if (prev >= 30) {
+                        return prev + 10;
                     } else {
-                        return prev + 8; // Fast initial progress
+                        return prev + 15; // Fast initial progress
                     }
                 });
-            }, 150);
+            }, 60); // Faster updates (60ms)
 
             previousLocation.current = location.pathname;
         }
@@ -79,73 +79,66 @@ export const PageTransition: React.FC = () => {
     useEffect(() => {
         if (isLoading) {
             let checkCount = 0;
-            const maxChecks = 50; // Check up to 50 times (5 seconds)
+            const maxChecks = 50;
 
             // Wait for images and content to load
             const checkContentLoaded = () => {
                 checkCount++;
 
-                // Check if main content exists (movie cards, page content, etc.)
+                // Check for both specific movie content and generic page content
                 const movieCards = document.querySelectorAll('.movie-card');
                 const heroSlider = document.querySelector('.hero-slider');
                 const carousels = document.querySelectorAll('[class*="carousel"]');
-                // Get all poster images (these are the critical ones)
+                const genericContent = document.querySelector('main, .page-container, .container, h1, #root > div > div');
                 const images = document.querySelectorAll('img[src*="tmdb"], img[src*="image"]');
 
-                // Count loaded images with actual dimensions (means they've loaded)
                 let loadedImages = 0;
                 images.forEach((img) => {
                     const htmlImg = img as HTMLImageElement;
-                    // Image is truly loaded if it has naturalWidth > 0
                     if (htmlImg.complete && htmlImg.naturalWidth > 0) {
                         loadedImages++;
                     }
                 });
 
-                // Content is ready if:
-                // 1. We have movie cards OR hero slider OR carousels
-                // 2. At least 70% of poster images are fully loaded with actual image data
-                const hasContent = movieCards.length > 0 || heroSlider || carousels.length > 0;
+                // Content ready if we found significant elements
+                const hasSpecificContent = movieCards.length > 0 || heroSlider || carousels.length > 0;
+                // Look for at least 2 children or a substantial element to avoid premature trigger
+                const hasGenericContent = genericContent && (genericContent.children?.length > 1 || genericContent.textContent?.length > 100);
                 const imagePercent = images.length > 0 ? (loadedImages / images.length) : 1;
-                const imagesReady = images.length === 0 || imagePercent >= 0.7 || checkCount >= 20;
 
-                if (hasContent && imagesReady) {
-                    // Jump to 100%
+                // BALANCE: Wait for 60% images OR a reasonable timeout (12 checks = 600ms) if content exists
+                const imagesReady = images.length === 0 || imagePercent >= 0.6 || (checkCount >= 12 && (hasSpecificContent || hasGenericContent));
+
+                if ((hasSpecificContent || hasGenericContent) && imagesReady) {
                     setProgress(100);
-
-                    // Hide overlay after showing 100% briefly
+                    // Slight buffer (150ms) to ensure DOM has settled
                     hideTimeout.current = setTimeout(() => {
                         setIsLoading(false);
                         setProgress(0);
-                        if (progressInterval.current) {
-                            clearInterval(progressInterval.current);
-                        }
-                    }, 500); // Show 100% for 500ms before hiding
+                        if (progressInterval.current) clearInterval(progressInterval.current);
+                    }, 150);
                 } else if (checkCount < maxChecks) {
-                    // Keep checking every 100ms
-                    setTimeout(checkContentLoaded, 100);
+                    setTimeout(checkContentLoaded, 50);
                 } else {
-                    // Force complete after max checks
                     setProgress(100);
                     hideTimeout.current = setTimeout(() => {
                         setIsLoading(false);
                         setProgress(0);
-                        if (progressInterval.current) {
-                            clearInterval(progressInterval.current);
-                        }
-                    }, 500);
+                        if (progressInterval.current) clearInterval(progressInterval.current);
+                    }, 150);
                 }
             };
 
-            // Start checking after a small delay
-            const startCheckTimer = setTimeout(checkContentLoaded, 300);
+            // Initial delay before first check to let React start rendering components
+            const startCheckTimer = setTimeout(checkContentLoaded, 100);
 
             return () => {
                 clearTimeout(startCheckTimer);
                 if (hideTimeout.current) clearTimeout(hideTimeout.current);
             };
         }
-    }, [location.key, isLoading]); // location.key changes when navigation completes
+    }, [location.key, isLoading]);
+    // location.key changes when navigation completes
 
     if (!isLoading) return null;
 
@@ -210,7 +203,7 @@ export const PageTransition: React.FC = () => {
                     background-size: 200% 100%;
                     animation: shimmer 1.5s ease-in-out infinite;
                     box-shadow: 0 0 20px rgba(220, 38, 38, 0.6), 0 0 40px rgba(220, 38, 38, 0.3);
-                    transition: width 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+                    transition: width 0.2s cubic-bezier(0.4, 0, 0.2, 1);
                 }
 
                 .page-transition-overlay {
@@ -220,14 +213,14 @@ export const PageTransition: React.FC = () => {
                     right: 0;
                     bottom: 0;
                     z-index: 99998;
-                    background: linear-gradient(135deg, rgba(10, 10, 10, 0.98) 0%, rgba(15, 15, 15, 0.98) 100%);
-                    backdrop-filter: blur(12px);
+                    background: linear-gradient(135deg, rgba(8, 8, 8, 0.99) 0%, rgba(12, 12, 12, 0.99) 100%);
+                    backdrop-filter: blur(8px);
                     display: flex;
                     align-items: center;
                     justify-content: center;
-                    animation: fadeIn 0.15s ease-out;
+                    animation: fadeIn 0.1s ease-out;
                     opacity: 1;
-                    transition: opacity 0.4s ease-out;
+                    transition: opacity 0.2s ease-out;
                 }
 
                 .page-transition-overlay.fade-out {

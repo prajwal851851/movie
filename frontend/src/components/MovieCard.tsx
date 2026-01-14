@@ -94,8 +94,8 @@ export const MovieCard: React.FC<MovieCardProps> = ({
                     )}
                 </div>
 
-                {/* Action Buttons */}
-                <div className="absolute top-3 left-3 z-30 flex flex-col gap-2 opacity-0 sm:opacity-40 group-hover/card:opacity-100 transition-all duration-300 transform -translate-x-2 group-hover/card:translate-x-0">
+                {/* Action Buttons (Shifted down to make room for rating) */}
+                <div className="absolute top-9 left-2 z-30 flex flex-col gap-2 opacity-0 sm:opacity-40 group-hover/card:opacity-100 transition-all duration-300 transform -translate-x-2 group-hover/card:translate-x-0">
                     {/* My List Button */}
                     <button
                         onClick={handleListClick}
@@ -143,9 +143,9 @@ export const MovieCard: React.FC<MovieCardProps> = ({
                     <Badge variant="type" text={movie.content_type === 'series' ? 'TV' : 'Movie'} />
                 </div>
 
-                {/* IMDb Rating Badge */}
+                {/* IMDb Rating Badge (Moved to Top Left) */}
                 {imdbRating && imdbRating > 0 && (
-                    <div className="absolute bottom-2 left-2 z-20 bg-yellow-500 text-black px-1.5 py-0.5 rounded text-[10px] font-black italic shadow-lg">
+                    <div className="absolute top-2 left-2 z-20 bg-yellow-500 text-black px-1.5 py-0.5 rounded text-[10px] font-black italic shadow-lg">
                         ★ {imdbRating.toFixed(1)}
                     </div>
                 )}
