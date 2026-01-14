@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { Movie } from '../types';
 import { useApp } from '../context/AppContext';
+import { apiService } from '../services/api.service';
 
 interface HeroSliderProps {
     movies: Movie[];
@@ -28,14 +29,32 @@ export const HeroSlider: React.FC<HeroSliderProps> = ({ movies }) => {
 
     const currentMovie = movies[currentIndex];
 
-    // Preload next image
+    // Preload next image and fetch missing ratings
+    const [sliderRatings, setSliderRatings] = useState<Record<string, number>>({});
+
     useEffect(() => {
         const nextIndex = (currentIndex + 1) % movies.length;
         const img = new Image();
         if (movies[nextIndex]?.poster_url) {
             img.src = movies[nextIndex].poster_url;
         }
-    }, [currentIndex, movies]);
+
+        // Fetch missing ratings for all movies in slider with staggered delay
+        movies.forEach((movie, index) => {
+            if (!movie.imdb_id) return; // Guard clause
+            // Fetch if rating is null/undefined/0. Skip if -1 (negative cache)
+            if ((movie.imdb_rating === undefined || movie.imdb_rating === null || movie.imdb_rating === 0) && !sliderRatings[movie.imdb_id]) {
+                const delay = index * 300 + Math.random() * 1000;
+                setTimeout(() => {
+                    apiService.getImdbRating(movie.imdb_id).then((data: { imdb_rating: number | null }) => {
+                        if (data && data.imdb_rating) {
+                            setSliderRatings(prev => ({ ...prev, [movie.imdb_id]: data.imdb_rating! }));
+                        }
+                    }).catch(() => { /* Silent fail */ });
+                }, delay);
+            }
+        });
+    }, [movies, sliderRatings]);
 
     const handlePlay = (e: React.MouseEvent) => {
         e.stopPropagation();
@@ -88,6 +107,17 @@ export const HeroSlider: React.FC<HeroSliderProps> = ({ movies }) => {
                     <div className="flex items-center gap-4 text-white/90 text-sm md:text-base font-medium">
                         <span className="text-green-400 font-bold">98% Match</span>
                         {currentMovie.year && <span>{currentMovie.year}</span>}
+                        {(() => {
+                            const rating = currentMovie.imdb_rating || sliderRatings[currentMovie.imdb_id];
+                            if (rating && rating > 0) {
+                                return (
+                                    <div className="flex items-center gap-1.5 bg-yellow-500 text-black px-2 py-0.5 rounded text-xs font-black italic shadow-lg">
+                                        ★ {rating.toFixed(1)}
+                                    </div>
+                                );
+                            }
+                            return null;
+                        })()}
                         <div className="flex items-center gap-2">
                             <span className="border border-white/40 px-2 py-0.5 text-xs rounded-sm">HD</span>
                             <button

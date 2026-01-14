@@ -35,10 +35,16 @@ export const CastSection: React.FC<CastSectionProps> = ({ cast, loading }) => {
 
     return (
         <section className="space-y-6 pt-12 border-t border-white/5">
-            <div className="flex items-center justify-between">
-                <h2 className="text-xl md:text-2xl font-black tracking-tight text-white uppercase italic text-center md:text-left w-full">
-                    Top Billed Cast
-                </h2>
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-2 border-b border-white/5 pb-4">
+                <div className="space-y-1 text-center md:text-left">
+                    <h2 className="text-xl md:text-2xl font-black tracking-tight text-white uppercase italic">
+                        Top Billed Cast
+                    </h2>
+                    <p className="text-[11px] md:text-xs text-gray-400 font-bold uppercase tracking-widest flex items-center justify-center md:justify-start gap-2">
+                        <span className="w-1.5 h-1.5 bg-primary rounded-full animate-pulse"></span>
+                        Click on an actor/actress to explore their full film history
+                    </p>
+                </div>
             </div>
 
             <div className="relative group">

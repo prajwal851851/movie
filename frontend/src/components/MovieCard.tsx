@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { Movie } from '../types';
 import { Badge } from './Badge';
 import { useApp } from '../context/AppContext';
 import { ShareButton } from './ShareButton';
+import { apiService } from '../services/api.service';
 
 interface MovieCardProps {
     movie: Movie;
@@ -20,6 +21,25 @@ export const MovieCard: React.FC<MovieCardProps> = ({
 }) => {
     const navigate = useNavigate();
     const { addToList, removeFromList, isInList, toggleFavorite, isFavorite } = useApp();
+    const [imdbRating, setImdbRating] = useState<number | undefined>(movie.imdb_rating);
+
+    useEffect(() => {
+        // If rating is missing (null/undefined/0), try to fetch it lazily with a staggered delay
+        // We skip -1 because it's a "negative cache" indicating no rating exists
+        if (imdbRating === undefined || imdbRating === null || imdbRating === 0) {
+            const delayTimer = setTimeout(() => {
+                apiService.getImdbRating(movie.imdb_id).then(data => {
+                    if (data && data.imdb_rating && data.imdb_rating > 0) {
+                        setImdbRating(data.imdb_rating);
+                    }
+                }).catch(() => {
+                    // Silent fail for background fetch
+                });
+            }, Math.random() * 2000); // Stagger requests up to 2 seconds
+
+            return () => clearTimeout(delayTimer);
+        }
+    }, [movie.imdb_id]);
 
     const handleClick = () => {
         navigate(`/watch/${movie.imdb_id}`);
@@ -122,6 +142,13 @@ export const MovieCard: React.FC<MovieCardProps> = ({
                 <div className="absolute top-2 right-2 z-20">
                     <Badge variant="type" text={movie.content_type === 'series' ? 'TV' : 'Movie'} />
                 </div>
+
+                {/* IMDb Rating Badge */}
+                {imdbRating && imdbRating > 0 && (
+                    <div className="absolute bottom-2 left-2 z-20 bg-yellow-500 text-black px-1.5 py-0.5 rounded text-[10px] font-black italic shadow-lg">
+                        ★ {imdbRating.toFixed(1)}
+                    </div>
+                )}
             </div>
 
             {/* Progress Bar */}

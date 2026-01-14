@@ -220,10 +220,8 @@ export const Watch: React.FC = () => {
                 // Fetch IMDb rating lazily (only when user visits this page)
                 fetchImdbRating(imdbId);
 
-                // Fetch TMDB reviews to calculate combined average
+                // Fetch TMDB reviews and cast (deduplicated by apiService)
                 fetchTmdbReviewsForAverage(imdbId);
-
-                // Fetch Top Billed Cast
                 fetchCast(imdbId);
             }
 
@@ -1017,33 +1015,6 @@ export const Watch: React.FC = () => {
                                 </div>
                             </div>
 
-                            {/* Troubleshooting & Download Hints */}
-                            <div className="flex flex-col sm:flex-row items-center gap-4 bg-primary/5 border border-primary/10 p-4 rounded-xl animate-fade-in mb-6">
-                                <div className="flex items-center gap-3">
-                                    <div className="w-10 h-10 bg-primary/20 rounded-full flex items-center justify-center shrink-0">
-                                        <svg className="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                        </svg>
-                                    </div>
-                                    <p className="text-sm text-gray-300 font-medium leading-tight">
-                                        <span className="text-white font-bold block mb-0.5 text-xs uppercase tracking-wider">Need a different server?</span>
-                                        Content not loading? <b>try different server from below ↓</b> or switch from the <b>dropdown in the player</b>!
-                                    </p>
-                                </div>
-                                <div className="h-px sm:h-8 w-full sm:w-px bg-white/10 hidden sm:block"></div>
-                                <div className="flex items-center gap-3">
-                                    <div className="w-10 h-10 bg-green-500/20 rounded-full flex items-center justify-center shrink-0">
-                                        <svg className="w-5 h-5 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                                        </svg>
-                                    </div>
-                                    <p className="text-sm text-gray-300 font-medium leading-tight">
-                                        <span className="text-green-500 font-bold block mb-0.5 text-xs uppercase tracking-wider">Fast Download Server</span>
-                                        You can download movies and TV shows directly using the <b>VidSrc VIP</b> server option!
-                                    </p>
-                                </div>
-                            </div>
-
                             {/* Actions */}
                             <div className="flex items-center justify-center md:justify-start gap-6 pb-6 border-b border-gray-800">
                                 <button
@@ -1116,6 +1087,33 @@ export const Watch: React.FC = () => {
                                     </div>
                                     <span className="text-[10px] font-black uppercase tracking-widest text-primary drop-shadow-sm">Watch Together</span>
                                 </button>
+                            </div>
+
+                            {/* Troubleshooting & Download Hints */}
+                            <div className="flex flex-col sm:flex-row items-center gap-4 bg-primary/5 border border-primary/10 p-4 rounded-xl animate-fade-in mb-6">
+                                <div className="flex items-center gap-3">
+                                    <div className="w-10 h-10 bg-primary/20 rounded-full flex items-center justify-center shrink-0">
+                                        <svg className="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                        </svg>
+                                    </div>
+                                    <p className="text-sm text-gray-300 font-medium leading-tight">
+                                        <span className="text-white font-bold block mb-0.5 text-xs uppercase tracking-wider">Need a different server?</span>
+                                        Content not loading? <b>try different server from below ↓</b> or switch from the <b>dropdown in the player</b>!
+                                    </p>
+                                </div>
+                                <div className="h-px sm:h-8 w-full sm:w-px bg-white/10 hidden sm:block"></div>
+                                <div className="flex items-center gap-3">
+                                    <div className="w-10 h-10 bg-green-500/20 rounded-full flex items-center justify-center shrink-0">
+                                        <svg className="w-5 h-5 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                                        </svg>
+                                    </div>
+                                    <p className="text-sm text-gray-300 font-medium leading-tight">
+                                        <span className="text-green-500 font-bold block mb-0.5 text-xs uppercase tracking-wider">Fast Download Server</span>
+                                        You can download movies and TV shows directly using the <b>VidSrc VIP</b> server option!
+                                    </p>
+                                </div>
                             </div>
 
                             {/* Synopsis */}
@@ -1301,6 +1299,11 @@ export const Watch: React.FC = () => {
                         </div>
                     )}
 
+                    {/* Cast Section */}
+                    <div className="mt-12">
+                        {imdbId && <CastSection cast={cast} loading={loadingCast} />}
+                    </div>
+
                     {/* Review Section */}
                     {movie && (
                         <div ref={reviewSectionRef}>
@@ -1312,12 +1315,6 @@ export const Watch: React.FC = () => {
                         </div>
                     )}
 
-                    {/* Cast Section */}
-                    {movie && (
-                        <div className="mt-12">
-                            <CastSection cast={cast} loading={loadingCast} />
-                        </div>
-                    )}
                     {/* Recommended for You - Full Width Carousel */}
                     <div className="w-full mt-12 mb-12 bg-black/20">
                         <MovieCarousel title="Recommended for You" movies={relatedMovies} />

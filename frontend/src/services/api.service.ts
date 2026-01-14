@@ -18,6 +18,7 @@ if (API_BASE) {
 
 class ApiService {
     private cache = new Map<string, any>();
+    private inflightRequests = new Map<string, Promise<any>>();
     private refreshPromise: Promise<boolean> | null = null;
 
     /**
@@ -315,15 +316,53 @@ class ApiService {
     /**
      * Helper for authenticated requests with optional caching
      */
-    private async request(path: string, method: string = 'GET', body: any = null, auth: boolean = true, useCache: boolean = false) {
-        if (useCache && method === 'GET') {
-            const cacheKey = `${path}-${auth}`;
-            if (this.cache.has(cacheKey)) {
-                // Return a deep copy to prevent accidental mutations of cached data
-                return JSON.parse(JSON.stringify(this.cache.get(cacheKey)));
-            }
+    private async request(path: string, method: string = 'GET', body: any = null, auth: boolean = true, useCache: boolean = false): Promise<any> {
+        // Strip _t= timestamp from path for consistent deduplication and caching
+        // Safe removal that maintains URL structure (e.g., ?_t=1&v=2 -> ?v=2)
+        const cleanPath = path.replace(/([?&])_t=\d+&?/, '$1').replace(/[?&]$/, '');
+        const cacheKey = `${cleanPath}-${auth}`;
+
+        // 1. Cache Check (for GET requests only)
+        if (useCache && method === 'GET' && this.cache.has(cacheKey)) {
+            // Return a deep copy to prevent accidental mutations of cached data
+            return JSON.parse(JSON.stringify(this.cache.get(cacheKey)));
         }
 
+        // 2. Inflight Deduplication (for GET requests only)
+        // If a GET request for this cacheKey is already in progress, return the existing promise.
+        if (method === 'GET' && this.inflightRequests.has(cacheKey)) {
+            return this.inflightRequests.get(cacheKey);
+        }
+
+        // 3. Execute the request and handle caching/inflight status
+        const requestPromise = (async () => {
+            try {
+                const res = await this.executeRequest(path, method, body, auth);
+                // Cache the result if applicable
+                if (useCache && method === 'GET') {
+                    this.cache.set(cacheKey, JSON.parse(JSON.stringify(res))); // Store a deep copy
+                }
+                return res;
+            } finally {
+                // Remove the request from inflightRequests once it's settled (resolved or rejected)
+                if (method === 'GET') {
+                    this.inflightRequests.delete(cacheKey);
+                }
+            }
+        })();
+
+        // If it's a GET request, store the promise in inflightRequests
+        if (method === 'GET') {
+            this.inflightRequests.set(cacheKey, requestPromise);
+        }
+
+        return requestPromise;
+    }
+
+    /**
+     * Internal request execution with full logic (auth, refresh, error handling)
+     */
+    private async executeRequest(path: string, method: string = 'GET', body: any = null, auth: boolean = true): Promise<any> {
         const headers: Record<string, string> = {
             'Content-Type': 'application/json',
         };
@@ -422,12 +461,6 @@ class ApiService {
         }
 
         const data = await response.json();
-
-        if (useCache && method === 'GET') {
-            const cacheKey = `${path}-${auth}`;
-            this.cache.set(cacheKey, data);
-        }
-
         return data;
     }
 

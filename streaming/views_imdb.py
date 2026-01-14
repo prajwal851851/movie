@@ -130,13 +130,15 @@ def fetch_imdb_rating(request, imdb_id):
                     'source': 'tmdb'
                 })
             
-            # Neither OMDb nor TMDB have rating
-            print(f"No rating available from OMDb or TMDB for {imdb_id}")
+            # Neither OMDb nor TMDB have rating - cache this as -1 to avoid redundant checks
+            print(f"No rating available from OMDb or TMDB for {imdb_id}. Saving negative cache.")
+            movie.imdb_rating = -1.0
+            movie.save(update_fields=['imdb_rating'])
             return Response({
                 'imdb_id': imdb_id,
-                'imdb_rating': None,
+                'imdb_rating': -1.0,
                 'cached': False,
-                'message': 'Rating not available'
+                'message': 'Rating not available (cached)'
             })
         
         return Response(
@@ -165,6 +167,11 @@ def fetch_tmdb_reviews(request, imdb_id):
     try:
         movie = Movie.objects.get(imdb_id=imdb_id)
         
+        # Check if we already have these reviews cached in metadata
+        if movie.metadata and 'tmdb_reviews' in movie.metadata:
+            print(f"Returning CACHED TMDB reviews for {imdb_id}")
+            return Response({'reviews': movie.metadata['tmdb_reviews']})
+
         # Extract TMDB ID from source_url
         if not movie.source_url:
             return Response({'reviews': []})
@@ -185,28 +192,23 @@ def fetch_tmdb_reviews(request, imdb_id):
         if response.status_code == 200:
             data = response.json()
             reviews = []
-            total_pages = min(data.get('total_pages', 1), 5)  # Fetch up to 5 pages (100 reviews max)
-            
-            print(f"TMDB Reviews for {imdb_id}: Total pages available: {data.get('total_pages')}, fetching: {total_pages}")
+            total_pages = min(data.get('total_pages', 1), 3)  # Fetch up to 3 pages (balanced for storage)
             
             # Fetch first page
             for review in data.get('results', []):
-                # Convert TMDB rating (0-10) to our 1-5 scale
                 rating = None
                 if review.get('author_details', {}).get('rating'):
                     tmdb_rating = review['author_details']['rating']
-                    rating = round((tmdb_rating / 10) * 5)  # Convert 0-10 to 1-5
+                    rating = round((tmdb_rating / 10) * 5)
                 
                 reviews.append({
                     'user_name': review.get('author', 'Anonymous'),
-                    'user_email': '',  # TMDB doesn't provide email
-                    'rating': rating or 5,  # Default to 5 if no rating
-                    'comment': review.get('content', '')[:500],  # Limit length
+                    'user_email': '',
+                    'rating': rating or 5,
+                    'comment': review.get('content', '')[:1000],  # Increased slightly
                     'created_at': review.get('created_at', ''),
-                    'source': 'tmdb'  # Mark as TMDB review (for internal use)
+                    'source': 'tmdb'
                 })
-            
-            print(f"Fetched {len(reviews)} reviews from page 1")
             
             # Fetch additional pages if available
             for page in range(2, total_pages + 1):
@@ -215,28 +217,30 @@ def fetch_tmdb_reviews(request, imdb_id):
                     page_response = requests.get(url, params=page_params, timeout=5)
                     if page_response.status_code == 200:
                         page_data = page_response.json()
-                        page_reviews = []
                         for review in page_data.get('results', []):
                             rating = None
                             if review.get('author_details', {}).get('rating'):
                                 tmdb_rating = review['author_details']['rating']
                                 rating = round((tmdb_rating / 10) * 5)
                             
-                            page_reviews.append({
+                            reviews.append({
                                 'user_name': review.get('author', 'Anonymous'),
                                 'user_email': '',
                                 'rating': rating or 5,
-                                'comment': review.get('content', '')[:500],
+                                'comment': review.get('content', '')[:1000],
                                 'created_at': review.get('created_at', ''),
                                 'source': 'tmdb'
                             })
-                        reviews.extend(page_reviews)
-                        print(f"Fetched {len(page_reviews)} reviews from page {page}, total now: {len(reviews)}")
-                except Exception as e:
-                    print(f"Error fetching TMDB reviews page {page}: {e}")
+                except Exception:
                     break
             
-            print(f"Total TMDB reviews fetched for {imdb_id}: {len(reviews)}")
+            # Cache the results in metadata
+            if not movie.metadata:
+                movie.metadata = {}
+            movie.metadata['tmdb_reviews'] = reviews
+            movie.save(update_fields=['metadata'])
+            
+            print(f"Total TMDB reviews fetched and CACHED for {imdb_id}: {len(reviews)}")
             return Response({'reviews': reviews})
             
     except Movie.DoesNotExist:
@@ -422,6 +426,13 @@ def fetch_tmdb_cast(request, imdb_id):
     Uses the /find endpoint to map IMDb ID to TMDB ID first.
     """
     try:
+        movie_obj = Movie.objects.get(imdb_id=imdb_id)
+        
+        # Check if we already have this cast cached in metadata
+        if movie_obj.metadata and 'tmdb_cast' in movie_obj.metadata:
+            print(f"Returning CACHED TMDB cast for {imdb_id}")
+            return Response({'cast': movie_obj.metadata['tmdb_cast']})
+
         # Use TMDB find endpoint to map IMDb ID to TMDB ID
         find_url = f"https://api.themoviedb.org/3/find/{imdb_id}"
         params = {
@@ -451,15 +462,11 @@ def fetch_tmdb_cast(request, imdb_id):
             
         if not tmdb_id:
             # Fallback: check if we have a source_url in our DB that might contain it
-            try:
-                movie_obj = Movie.objects.get(imdb_id=imdb_id)
-                if movie_obj.source_url:
-                    tmdb_match = re.search(r'/(movie|tv)/(\d+)', movie_obj.source_url)
-                    if tmdb_match:
-                        media_type = tmdb_match.group(1)
-                        tmdb_id = tmdb_match.group(2)
-            except Movie.DoesNotExist:
-                pass
+            if movie_obj.source_url:
+                tmdb_match = re.search(r'/(movie|tv)/(\d+)', movie_obj.source_url)
+                if tmdb_match:
+                    media_type = tmdb_match.group(1)
+                    tmdb_id = tmdb_match.group(2)
                 
         if not tmdb_id:
             return Response({'cast': []})
@@ -479,8 +486,18 @@ def fetch_tmdb_cast(request, imdb_id):
                     'character': member.get('character'),
                     'profile_path': member.get('profile_path')
                 })
+            
+            # Cache the results in metadata
+            if not movie_obj.metadata:
+                movie_obj.metadata = {}
+            movie_obj.metadata['tmdb_cast'] = formatted_cast
+            movie_obj.save(update_fields=['metadata'])
+            
+            print(f"Total TMDB cast fetched and CACHED for {imdb_id}: {len(formatted_cast)}")
             return Response({'cast': formatted_cast})
             
+        return Response({'cast': []})
+    except Movie.DoesNotExist:
         return Response({'cast': []})
     except Exception as e:
         print(f"Error fetching TMDB cast for {imdb_id}: {e}")
