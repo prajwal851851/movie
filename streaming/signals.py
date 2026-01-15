@@ -45,3 +45,22 @@ def update_movie_rating_cache(sender, instance, **kwargs):
         cached_average_rating=avg_rating,
         cached_stats_updated=timezone.now()
     )
+
+from .models import StreamingLink
+
+@receiver([post_save, post_delete], sender=StreamingLink)
+def update_movie_active_links_status(sender, instance, **kwargs):
+    """
+    Update the has_active_links status on the parent Movie whenever a link changes.
+    This enables fast global filtering without distinct/joins.
+    """
+    movie = instance.movie
+    
+    # Check if ANY active link exists for this movie
+    has_active = StreamingLink.objects.filter(movie=movie, is_active=True).exists()
+    
+    # Update field ONLY if it's different to minimize writes
+    if movie.has_active_links != has_active:
+        movie.has_active_links = has_active
+        movie.save(update_fields=['has_active_links'])
+

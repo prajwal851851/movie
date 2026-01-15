@@ -44,7 +44,8 @@ def get_random_movies(limit=15, content_type=None, is_kids=False, genre_name=Non
     current_year = timezone.now().year
     
     # BASE QUERY: Active Links + Valid Posters + Modern/Capped Years
-    query = Q(links__is_active=True, poster_url__isnull=False)
+    # PERFORMANCE: Use denormalized has_active_links
+    query = Q(has_active_links=True, poster_url__isnull=False)
     query &= ~Q(poster_url='')
     
     # Apply Year Caps
@@ -89,7 +90,7 @@ def get_random_movies(limit=15, content_type=None, is_kids=False, genre_name=Non
             remaining = limit - len(results)
             new_exclude = (exclude_ids or []) + [m.imdb_id for m in results]
             fallback_qs = Movie.objects.filter(
-                links__is_active=True, 
+                has_active_links=True, 
                 poster_url__isnull=False, 
                 year__lte=current_year,
                 year__gte=2010
@@ -120,7 +121,7 @@ class RecommendationViewSet(viewsets.ViewSet):
                     year__gte=2018,
                     year__lte=current_year,
                     poster_url__isnull=False,
-                    links__is_active=True
+                    has_active_links=True
                 ).exclude(poster_url='').order_by('-popularity').distinct()[:10]
                 
                 # Get recent popular TV shows (2018-2026)
@@ -129,7 +130,7 @@ class RecommendationViewSet(viewsets.ViewSet):
                     year__gte=2018,
                     year__lte=current_year,
                     poster_url__isnull=False,
-                    links__is_active=True
+                    has_active_links=True
                 ).exclude(poster_url='').order_by('-popularity').distinct()[:10]
                 
                 # Mix them 50/50
@@ -202,7 +203,7 @@ class RecommendationViewSet(viewsets.ViewSet):
         
         # Match movies we actually have links and posters for
         current_year = timezone.now().year
-        q_filter = (Q(imdb_id__in=imdb_ids) | Q(title__in=titles)) & Q(links__is_active=True, poster_url__isnull=False)
+        q_filter = (Q(imdb_id__in=imdb_ids) | Q(title__in=titles)) & Q(has_active_links=True, poster_url__isnull=False)
         q_filter &= Q(year__lte=current_year, year__gte=2015) # Strictly modern
         q_filter &= ~Q(poster_url='')
         
@@ -277,7 +278,7 @@ class RecommendationViewSet(viewsets.ViewSet):
             interacted_ids = list(set(list(history_ids) + list(favorite_ids) + list(watchlist_ids)))
             
             if interacted_ids:
-                p_query = Q(imdb_id__in=interacted_ids, links__is_active=True)
+                p_query = Q(imdb_id__in=interacted_ids, has_active_links=True)
                 if media_type: p_query &= Q(content_type=media_type)
                 if year: p_query &= Q(year=year)
                 if genre_name: p_query &= Q(genre_list__icontains=genre_name)
@@ -339,7 +340,7 @@ class RecommendationViewSet(viewsets.ViewSet):
         titles = list(set([item['title'] for item in all_tmdb_items])) # Distinct titles pool
         
         # Filter discovery pool against local DB for quality & year relevancy
-        db_query = Q(title__in=titles, links__is_active=True, poster_url__isnull=False)
+        db_query = Q(title__in=titles, has_active_links=True, poster_url__isnull=False)
         db_query &= ~Q(poster_url='')
         db_query &= Q(year__lte=current_year)
         

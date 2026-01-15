@@ -293,7 +293,7 @@ class ApiService {
     }
 
     async updateReview(id: number, data: { rating: number; comment: string }) {
-        return this.request(`/reviews/${id}/`, 'PUT', data);
+        return this.request(`/reviews/${id}/`, 'PATCH', data);
     }
 
     async deleteReview(id: number) {
@@ -317,10 +317,10 @@ class ApiService {
      * Helper for authenticated requests with optional caching
      */
     private async request(path: string, method: string = 'GET', body: any = null, auth: boolean = true, useCache: boolean = false): Promise<any> {
-        // Strip _t= timestamp from path for consistent deduplication and caching
-        // Safe removal that maintains URL structure (e.g., ?_t=1&v=2 -> ?v=2)
-        const cleanPath = path.replace(/([?&])_t=\d+&?/, '$1').replace(/[?&]$/, '');
-        const cacheKey = `${cleanPath}-${auth}`;
+        // We only strip _t for caching IF we want a consistent key, 
+        // but if _t is present, it usually means we WANT a fresh request.
+        // If useCache is true, we should probably check if path has _t.
+        const cacheKey = `${path}-${auth}`;
 
         // 1. Cache Check (for GET requests only)
         if (useCache && method === 'GET' && this.cache.has(cacheKey)) {

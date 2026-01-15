@@ -30,6 +30,9 @@ class Movie(models.Model):
     cached_dislikes_count = models.IntegerField(default=0, db_index=True, help_text="Cached count of dislikes")
     cached_average_rating = models.FloatField(null=True, blank=True, db_index=True, help_text="Cached average rating")
     cached_stats_updated = models.DateTimeField(null=True, blank=True, help_text="Last time cached stats were updated")
+    
+    # Performance optimization: Denormalized field to avoid expensive joins
+    has_active_links = models.BooleanField(default=False, db_index=True, help_text="True if movie has at least one active streaming link")
 
     def save(self, *args, **kwargs):
         # Automatically populate genre_list from metadata for fast searching

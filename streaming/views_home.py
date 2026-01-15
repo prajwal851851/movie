@@ -32,11 +32,12 @@ def home_data(request):
         current_year = timezone.now().year
         
         # BASE QUERYSET: Items with active links and posters, strictly capped at current year
+        # PERFORMANCE: Use denormalized has_active_links to avoid expensive JOIN+DISTINCT
         base_qs = Movie.objects.filter(
             poster_url__isnull=False,
-            links__is_active=True,
+            has_active_links=True,
             year__lte=current_year
-        ).exclude(poster_url='').distinct()
+        ).exclude(poster_url='')
 
         # Helper to get a stable sorted list
         def get_sorted_list(queryset, limit=20, min_year=None):

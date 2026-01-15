@@ -36,8 +36,16 @@ export const Shuffle: React.FC = () => {
     const TOTAL_ITEMS = 30; // Total items to fetch
     const ANIMATION_DURATION = 4000; // 4 seconds
 
+    // Race condition prevention
+    const shuffleIdRef = React.useRef(0);
+
     const startShuffle = async (typeOverride?: 'movie' | 'series') => {
         const type = typeOverride || shuffleType;
+
+        // Increment shuffle ID to invalidate previous attempts
+        const currentShuffleId = shuffleIdRef.current + 1;
+        shuffleIdRef.current = currentShuffleId;
+
         // Reset animation state instantly
         setIsShuffling(true);
         setHasStarted(true);
@@ -46,7 +54,7 @@ export const Shuffle: React.FC = () => {
         setScrollPosition(0);     // Jump to top
 
         try {
-            console.log(`🎲 Shuffling ${type}: Year=${selectedYear}, Genre=${selectedGenre}`);
+            console.log(`🎲 Shuffling ${type}: Year=${selectedYear}, Genre=${selectedGenre} (ID: ${currentShuffleId})`);
 
             // Fetch a batch of movies/series with filters
             const data = await apiService.getMovies({
@@ -56,6 +64,12 @@ export const Shuffle: React.FC = () => {
                 year: selectedYear ? parseInt(selectedYear) : undefined,
                 genre: selectedGenre || undefined
             });
+
+            // Prevent race condition: If a newer shuffle started, abort here
+            if (shuffleIdRef.current !== currentShuffleId) {
+                console.log(`🚫 Shuffle ${currentShuffleId} aborted (stale)`);
+                return;
+            }
 
             console.log(`✅ Shuffle results: ${data.results.length} items found`);
 
@@ -82,6 +96,9 @@ export const Shuffle: React.FC = () => {
 
                 // Trigger animation
                 setTimeout(() => {
+                    // Check validity again before starting animation
+                    if (shuffleIdRef.current !== currentShuffleId) return;
+
                     setTransitionDuration(ANIMATION_DURATION);
                     requestAnimationFrame(() => {
                         setScrollPosition(WINNER_INDEX * ITEM_HEIGHT);
@@ -89,6 +106,8 @@ export const Shuffle: React.FC = () => {
 
                     // Set winner state exactly to the pre-selected movie
                     setTimeout(() => {
+                        if (shuffleIdRef.current !== currentShuffleId) return;
+
                         setWinner(winningMovie);
                         setIsShuffling(false);
                     }, ANIMATION_DURATION);
@@ -102,9 +121,11 @@ export const Shuffle: React.FC = () => {
             }
 
         } catch (error) {
-            console.error('Error fetching shuffle items:', error);
-            setIsShuffling(false);
-            setHasStarted(false);
+            if (shuffleIdRef.current === currentShuffleId) {
+                console.error('Error fetching shuffle items:', error);
+                setIsShuffling(false);
+                setHasStarted(false);
+            }
         }
     };
 

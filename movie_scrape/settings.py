@@ -128,7 +128,7 @@ CHANNEL_LAYERS = {
 DATABASES = {
     'default': dj_database_url.config(
         default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
-        conn_max_age=600,
+        conn_max_age=0,
     )
 }
 
@@ -223,7 +223,7 @@ else:
 
 # Essential for Production POST requests (Login, Favorites, Reviews)
 # If this is missing, Django blocks POST requests from external domains even if CORS is allowed
-CSRF_TRUSTED_ORIGINS = os.getenv('CSRF_TRUSTED_ORIGINS', 'https://streammux.netlify.app,https://streammux.digital,https://www.streammux.digital,https://movie-backend-g3sn.onrender.com,http://localhost:5173,http://127.0.0.1:5173').split(',')
+CSRF_TRUSTED_ORIGINS = os.getenv('CSRF_TRUSTED_ORIGINS', 'https://streammux.netlify.app,https://streammux.digital,https://www.streammux.digital,https://movie-backend-g3sn.onrender.com,http://localhost:5173,http://127.0.0.1:5173,http://localhost:8001,http://127.0.0.1:8001').split(',')
 
 CORS_ALLOW_CREDENTIALS = True
 USE_X_FORWARDED_HOST = True

@@ -131,7 +131,10 @@ export const ReviewSection: React.FC<ReviewSectionProps> = ({ imdbId, reviews: i
             setComment('');
             onReviewAdded();
         } catch (err: any) {
-            setError(err.message || 'Failed to post review');
+            console.error('❌ Review Submission Error:', err);
+            // If it's an object with a 'detail' or 'message' field, try to show that
+            const msg = err.response?.data?.detail || err.response?.data?.error || err.message || 'Failed to post review';
+            setError(msg);
         } finally {
             setSubmitting(false);
         }
@@ -157,7 +160,9 @@ export const ReviewSection: React.FC<ReviewSectionProps> = ({ imdbId, reviews: i
             setEditingReviewId(null);
             onReviewAdded();
         } catch (err: any) {
-            setError(err.message || 'Failed to update review');
+            console.error('❌ Review Update Error:', err);
+            const msg = err.response?.data?.detail || err.response?.data?.error || err.message || 'Failed to update review';
+            setError(msg);
         } finally {
             setSubmitting(false);
         }
@@ -172,7 +177,9 @@ export const ReviewSection: React.FC<ReviewSectionProps> = ({ imdbId, reviews: i
             await apiService.deleteReview(id);
             onReviewAdded();
         } catch (err: any) {
-            setError(err.message || 'Failed to delete review');
+            console.error('❌ Review Deletion Error:', err);
+            const msg = err.response?.data?.detail || err.response?.data?.error || err.message || 'Failed to delete review';
+            setError(msg);
         } finally {
             setSubmitting(false);
         }

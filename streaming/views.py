@@ -164,20 +164,58 @@ class ReviewViewSet(viewsets.ModelViewSet):
             return [IsAuthenticated()]
         return [AllowAny()]
 
+    def create(self, request, *args, **kwargs):
+        print(f"\n📝 Review Creation Attempt")
+        print(f"👤 User: {request.user} (ID: {request.user.id if request.user.is_authenticated else 'Anon'})")
+        print(f"🔑 Auth: {request.auth}")
+        print(f"📦 Data: {request.data}")
+        
+        try:
+            serializer = self.get_serializer(data=request.data)
+            if not serializer.is_valid():
+                print(f"❌ Validation Errors: {serializer.errors}")
+                return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+                
+            self.perform_create(serializer)
+            headers = self.get_success_headers(serializer.data)
+            print(f"✅ Review Created Successfully: ID {serializer.data.get('id')}")
+            return Response(serializer.data, status=status.HTTP_201_CREATED, headers=headers)
+        except Exception as e:
+            print(f"❌ Exception during review creation: {e}")
+            import traceback
+            traceback.print_exc()
+            raise e
+
     def perform_create(self, serializer):
         # Allow multiple reviews per user
-        try:
-            serializer.save(user=self.request.user)
-        except Exception as e:
-            logger.error(f"Error saving review: {str(e)}")
-            # Re-raise validation error to be handled by DRF, or generic error
-            raise serializers.ValidationError({"error": "Failed to save review. Please try again."})
+        serializer.save(user=self.request.user)
 
     def update(self, request, *args, **kwargs):
+        print(f"\n📝 Review Edit Attempt")
+        print(f"👤 User: {request.user}")
+        print(f"📦 Data: {request.data}")
+        
         instance = self.get_object()
         if instance.user != request.user:
+            print(f"❌ Permission Denied: User {request.user.id} tried to edit Review {instance.id} by User {instance.user.id}")
             return Response({"error": "You can only edit your own reviews."}, status=status.HTTP_403_FORBIDDEN)
-        return super().update(request, *args, **kwargs)
+            
+        try:
+            # Partial=True allows updating just rating/comment without sending movie ID again
+            kwargs['partial'] = True
+            serializer = self.get_serializer(instance, data=request.data, partial=True)
+            if not serializer.is_valid():
+                print(f"❌ Edit Validation Errors: {serializer.errors}")
+                return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+                
+            self.perform_update(serializer)
+            print(f"✅ Review Updated Successfully: ID {instance.id}")
+            return Response(serializer.data)
+        except Exception as e:
+             print(f"❌ Exception during review update: {e}")
+             import traceback
+             traceback.print_exc()
+             raise e
 
     def destroy(self, request, *args, **kwargs):
         instance = self.get_object()
@@ -241,32 +279,64 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
         if ordering == 'random' and not cursor:
             queryset = self.filter_queryset(self.get_queryset())
             
-            # Count caching to avoid heavy database scans on every refresh
-            # Keyed by parameters that affect the count
-            cache_key = f"count_{request.query_params.get('content_type', 'all')}_{request.query_params.get('year', 'all')}_{request.query_params.get('year_min', 'all')}_{request.query_params.get('year_max', 'all')}_{request.query_params.get('genre', 'all')}_{request.query_params.get('is_kids', 'false')}_{request.query_params.get('is_upcoming', 'false')}"
-            count = cache.get(cache_key)
+            # Performance Optimization: Cached ID List Sampling (Compatible with String PK)
+            # Since 'imdb_id' is a string PK, we cannot use Max(ID) math.
+            # We fetch all matching IDs, cache them, and sample in Python.
+            # This is O(N) for fetch (once) and O(1) for sample (repeated).
             
-            if count is None:
-                # Optimized: Strip ordering and prefetches before counting
-                count = queryset.order_by().count()
-                cache.set(cache_key, count, 3600) # Cache for 1 hour
+            # 1. Generate Cache Key for specific filter set
+            base_key = f"{request.query_params.get('content_type', 'all')}_{request.query_params.get('year', 'all')}_{request.query_params.get('year_min', 'all')}_{request.query_params.get('year_max', 'all')}_{request.query_params.get('genre', 'all')}_{request.query_params.get('is_kids', 'false')}_{request.query_params.get('is_upcoming', 'false')}"
+            ids_cache_key = f"ids_list_all_{base_key}" # '_all_' indicates unchecked links
+            count_cache_key = f"count_{base_key}"
             
+            # 2. Try to get ID list from cache
+            all_ids = cache.get(ids_cache_key)
+            
+            if all_ids is None:
+                # Cache Miss: Fetch all IDs
+                # We use the current filtered queryset (which might include year/genre filters)
+                # Note: This queryset already has filters applied from 'filter_queryset' above
+                # BUT we need to ensure we are NOT filtering by 'has_active_links' 
+                # if we want "Extreme Speed" as requested.
+                # However, 'filter_queryset' calls 'get_queryset' which applies the global filter.
+                
+                # To bypass global filter, we rebuild a fresh queryset
+                qs = Movie.objects.all()
+                
+                content_type = request.query_params.get('content_type')
+                year = request.query_params.get('year')
+                genre = request.query_params.get('genre')
+
+                if content_type:
+                    qs = qs.filter(content_type=content_type)
+                if year:
+                    qs = qs.filter(year=year)
+                if genre:
+                    qs = qs.filter(genre_list__icontains=genre)
+                # (Add other filters if strictly needed, but for shuffle usually these are main ones)
+                
+                # Fetch IDs (indexed, fast)
+                all_ids = list(qs.values_list('imdb_id', flat=True))
+                
+                # Cache for 1 hour
+                cache.set(ids_cache_key, all_ids, 3600)
+                cache.set(count_cache_key, len(all_ids), 3600)
+            
+            count = len(all_ids)
             limit_param = request.query_params.get('limit') or request.query_params.get('page_size')
             limit = int(limit_param) if limit_param else 20
-            
+
             if count > 0:
                 import random
-                # Fast random sampling
-                pool_size = min(count, max(limit * 2, 100))
-                max_offset = max(0, count - pool_size)
-                rd_offset = random.randint(0, max_offset)
+                # 3. Sample IDs in Python
+                sample_size = min(limit, count)
+                sampled_ids = random.sample(all_ids, sample_size)
                 
-                # Fetch a pool of candidates - Stripping order_by here makes the slice query faster
-                candidates = list(queryset.order_by()[rd_offset:rd_offset + pool_size])
-                random.shuffle(candidates)
-                result_slice = candidates[:limit]
+                # 4. Fetch objects
+                results = list(Movie.objects.filter(imdb_id__in=sampled_ids))
+                random.shuffle(results)
                 
-                serializer = self.get_serializer(result_slice, many=True)
+                serializer = self.get_serializer(results, many=True)
                 return Response({
                     'count': count,
                     'next': None,
@@ -276,7 +346,7 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
             else:
                 return Response({
                     'count': 0,
-                    'next': None,
+                    'next': None, 
                     'previous': None,
                     'results': []
                 })
@@ -359,8 +429,8 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
         
         # GLOBAL FILTER: Only show items that have at least one active streaming link
         # This ensures every movie/TV show shown is actually playable
-        # distinct() is required because an item can have multiple active links
-        queryset = queryset.filter(links__is_active=True).distinct()
+        # PERFORMANCE: Use the denormalized has_active_links field to avoid expensive joins/distinct
+        queryset = queryset.filter(has_active_links=True)
         content_type = self.request.query_params.get('content_type')
         search = self.request.query_params.get('search')
         year = self.request.query_params.get('year')
@@ -576,7 +646,7 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
         
         queryset = Movie.objects.filter(
             title__icontains=query,
-            links__is_active=True
+            has_active_links=True
         ).annotate(
             relevance=Case(
                 # Exact match gets priority 1

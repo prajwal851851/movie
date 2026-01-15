@@ -31,7 +31,7 @@ class ChatBotView(APIView):
             if mode == 'violent':
                 # No year filter, but MUST be Released and have active links
                 local_context_movies = Movie.objects.filter(
-                    links__is_active=True,
+                    has_active_links=True,
                     status='Released'
                 ).distinct().order_by('?')[:70]
                 
@@ -66,7 +66,7 @@ class ChatBotView(APIView):
             else:
                 # Filter strictly for Released movies with active links
                 local_context_movies = Movie.objects.filter(
-                    links__is_active=True,
+                    has_active_links=True,
                     status='Released',
                     year__lte=current_year
                 ).distinct().order_by('-year', '-imdb_id')[:70]
