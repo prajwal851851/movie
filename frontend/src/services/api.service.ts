@@ -17,15 +17,25 @@ if (API_BASE) {
 }
 
 class ApiService {
-    private cache = new Map<string, any>();
+    private cache = new Map<string, { data: any; timestamp: number }>();
     private inflightRequests = new Map<string, Promise<any>>();
     private refreshPromise: Promise<boolean> | null = null;
+    private readonly CACHE_TTL = 5 * 60 * 1000; // 5 minutes in milliseconds
 
     /**
      * Clear all cached data
      */
     clearCache() {
         this.cache.clear();
+    }
+
+    /**
+     * Check if cache entry is still valid
+     */
+    private isCacheValid(cacheKey: string): boolean {
+        const cached = this.cache.get(cacheKey);
+        if (!cached) return false;
+        return Date.now() - cached.timestamp < this.CACHE_TTL;
     }
 
     /**
@@ -131,10 +141,11 @@ class ApiService {
     /**
      * Get AI recommendations for the user
      */
-    async getRecommendations(contentType?: string, isKids?: boolean, auth: boolean = true): Promise<Movie[]> {
+    async getRecommendations(contentType?: string, isKids?: boolean, auth: boolean = true, movieId?: string): Promise<Movie[]> {
         const query = new URLSearchParams();
         if (contentType) query.append('content_type', contentType);
         if (isKids) query.append('is_kids', 'true');
+        if (movieId) query.append('movie_id', movieId);
 
         return this.request(`/recs/suggested/?${query.toString()}`, 'GET', null, auth, true);
     }
@@ -317,15 +328,12 @@ class ApiService {
      * Helper for authenticated requests with optional caching
      */
     private async request(path: string, method: string = 'GET', body: any = null, auth: boolean = true, useCache: boolean = false): Promise<any> {
-        // We only strip _t for caching IF we want a consistent key, 
-        // but if _t is present, it usually means we WANT a fresh request.
-        // If useCache is true, we should probably check if path has _t.
         const cacheKey = `${path}-${auth}`;
 
-        // 1. Cache Check (for GET requests only)
-        if (useCache && method === 'GET' && this.cache.has(cacheKey)) {
+        // 1. Cache Check (for GET requests only) - AGGRESSIVE CACHING ENABLED BY DEFAULT
+        if (method === 'GET' && this.isCacheValid(cacheKey)) {
             // Return a deep copy to prevent accidental mutations of cached data
-            return JSON.parse(JSON.stringify(this.cache.get(cacheKey)));
+            return JSON.parse(JSON.stringify(this.cache.get(cacheKey)!.data));
         }
 
         // 2. Inflight Deduplication (for GET requests only)
@@ -338,9 +346,12 @@ class ApiService {
         const requestPromise = (async () => {
             try {
                 const res = await this.executeRequest(path, method, body, auth);
-                // Cache the result if applicable
-                if (useCache && method === 'GET') {
-                    this.cache.set(cacheKey, JSON.parse(JSON.stringify(res))); // Store a deep copy
+                // Cache ALL GET requests with timestamp (5 min TTL)
+                if (method === 'GET') {
+                    this.cache.set(cacheKey, {
+                        data: JSON.parse(JSON.stringify(res)),
+                        timestamp: Date.now()
+                    });
                 }
                 return res;
             } finally {

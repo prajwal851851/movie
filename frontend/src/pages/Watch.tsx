@@ -252,8 +252,7 @@ export const Watch: React.FC = () => {
 
             // Load recommendations based on content type and genres
             const contentType = data.content_type === 'series' ? 'series' : 'movie';
-            const genres = (data.metadata as any)?.genres || [];
-            loadRecommendations(contentType, genres);
+            loadRecommendations(contentType);
 
         } catch (err) {
             console.error('Error loading movie:', err);
@@ -265,44 +264,17 @@ export const Watch: React.FC = () => {
 
 
 
-    const loadRecommendations = async (contentType: 'movie' | 'series', genres: string[] = []) => {
+    const loadRecommendations = async (contentType: 'movie' | 'series') => {
         try {
-            // Priority: Fetch items with matching genres
-            let allRelated: Movie[] = [];
-
-            if (genres.length > 0) {
-                // Fetch for each of the first 3 genres separately for max accuracy
-                const genreToFetch = genres.slice(0, 3);
-
-                const genrePromises = genreToFetch.map(g =>
-                    apiService.getMovies({
-                        content_type: contentType,
-                        genre: g,
-                        limit: 12,
-                        ordering: '-year'
-                    })
-                );
-
-                const responses = await Promise.all(genrePromises);
-
-                // Collect and deduplicate
-                const seenIds = new Set<string>();
-                seenIds.add(imdbId!); // Exclude current
-
-                responses.forEach(res => {
-                    res.results.forEach(m => {
-                        if (!seenIds.has(m.imdb_id)) {
-                            allRelated.push(m);
-                            seenIds.add(m.imdb_id);
-                        }
-                    });
-                });
-            }
-
-            // The user specifically said "ONLY related to that currently watching movie or tv show genera"
-            // So we will respect that and NOT backfill with random.
-
-            setRelatedMovies(allRelated.slice(0, 20));
+            // OPTIMIZED: Use the AI recommendation endpoint with contextual movie_id
+            // This is much faster and more accurate than manual genre-based fetching
+            const recommendations = await apiService.getRecommendations(
+                contentType,
+                undefined,
+                !!user,
+                imdbId
+            );
+            setRelatedMovies(recommendations);
         } catch (err) {
             console.error('Error loading recommendations:', err);
         }

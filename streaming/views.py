@@ -49,6 +49,57 @@ def fix_sequences(request):
             "message": str(e)
         }, status=500)
 
+class HomePageView(APIView):
+    """
+    Consolidated endpoint for home page - returns all sections in one request.
+    Aggressively cached for 5 minutes to ensure instant load times.
+    """
+    authentication_classes = [SafeJWTAuthentication]
+    permission_classes = [AllowAny]
+    
+    def get(self, request):
+        cache_key = 'home_page_data_v1'
+        cached_data = cache.get(cache_key)
+        
+        if cached_data:
+            return Response(cached_data)
+        
+        # Base queryset with active links only
+        base_qs = Movie.objects.filter(has_active_links=True)
+        
+        # Parallel query execution for maximum speed
+        data = {
+            'new_releases': MovieListSerializer(
+                base_qs.filter(status='Released').order_by('-year', '-popularity')[:20],
+                many=True
+            ).data,
+            'trending': MovieListSerializer(
+                base_qs.order_by('-cached_likes_count', '-popularity')[:20],
+                many=True
+            ).data,
+            'popular_movies': MovieListSerializer(
+                base_qs.filter(content_type='movie').order_by('-popularity', '-imdb_rating')[:20],
+                many=True
+            ).data,
+            'popular_series': MovieListSerializer(
+                base_qs.filter(content_type='series').order_by('-popularity', '-imdb_rating')[:20],
+                many=True
+            ).data,
+            'kids': MovieListSerializer(
+                base_qs.filter(genre_list__icontains='Animation').order_by('-popularity')[:20],
+                many=True
+            ).data,
+            'animation': MovieListSerializer(
+                base_qs.filter(genre_list__icontains='Animation').order_by('-year', '-popularity')[:20],
+                many=True
+            ).data,
+        }
+        
+        # Cache for 5 minutes (300 seconds)
+        cache.set(cache_key, data, 300)
+        
+        return Response(data)
+
 class UserWatchlistViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
     serializer_class = UserWatchlistSerializer
@@ -625,6 +676,7 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
         from django.core.cache import cache
         from django.db.models import Case, When, Value, IntegerField, Max
         
+        # Trim whitespace from query (fixes "the doctor " vs "the doctor")
         query = request.query_params.get('q', '').strip()
         
         # Require minimum 2 characters
@@ -635,13 +687,13 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
         content_type = request.query_params.get('content_type', '')
         cache_key = f'search_v3:{query.lower()}:{content_type}'
         
-        # Try cache first (2 minute TTL)
+        # Try cache first (10 minute TTL for instant responses)
         cached_result = cache.get(cache_key)
         if cached_result is not None:
             return Response(cached_result)
         
-        # OPTIMIZED: Single query with smart relevance scoring
-        # Use inner query to filter, outer query for deduplication
+        # OPTIMIZED: Simplified query for maximum speed
+        # Use indexed title field with basic relevance
         from django.db.models import Q
         
         queryset = Movie.objects.filter(
@@ -653,10 +705,8 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
                 When(title__iexact=query, then=Value(1)),
                 # Starts with gets priority 2
                 When(title__istartswith=query, then=Value(2)),
-                # Word boundary match gets priority 3
-                When(Q(title__icontains=' ' + query) | Q(title__icontains=query + ' '), then=Value(3)),
-                # Contains anywhere gets priority 4
-                default=Value(4),
+                # Contains anywhere gets priority 3
+                default=Value(3),
                 output_field=IntegerField()
             )
         ).values(
@@ -666,8 +716,8 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
         # Convert to list for serialization
         result = list(queryset)
         
-        # Cache for 2 minutes
-        cache.set(cache_key, result, 120)
+        # Cache for 10 minutes (600 seconds) for instant subsequent searches
+        cache.set(cache_key, result, 600)
         
         return Response(result)
 

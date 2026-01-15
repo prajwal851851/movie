@@ -110,124 +110,141 @@ class RecommendationViewSet(viewsets.ViewSet):
         user = request.user
         content_type = request.query_params.get('content_type') # 'movie' or 'series'
         is_kids = request.query_params.get('is_kids', 'false').lower() == 'true'
+        movie_id = request.query_params.get('movie_id') # Contextual recommendation target
         
-        # 0. Handle Guests - Show "Popular Picks" with 50/50 mix of recent movies and TV shows
-        if not user.is_authenticated:
+        # Cache Key logic
+        cache_key = f"recs_v4_{user.id if user.is_authenticated else 'guest'}_{content_type}_{is_kids}_{movie_id}"
+        cached_res = cache.get(cache_key)
+        if cached_res:
+            return Response(cached_res)
+
+        # 0. Handle Contextual Case (Watch Page)
+        if movie_id:
             try:
-                # Get recent popular movies
-                current_year = timezone.now().year
-                recent_movies = Movie.objects.filter(
-                    content_type='movie',
-                    year__gte=2018,
-                    year__lte=current_year,
-                    poster_url__isnull=False,
-                    has_active_links=True
-                ).exclude(poster_url='').order_by('-popularity').distinct()[:10]
-                
-                # Get recent popular TV shows (2018-2026)
-                recent_series = Movie.objects.filter(
-                    content_type='series',
-                    year__gte=2018,
-                    year__lte=current_year,
-                    poster_url__isnull=False,
-                    has_active_links=True
-                ).exclude(poster_url='').order_by('-popularity').distinct()[:10]
-                
-                # Mix them 50/50
-                popular_picks = []
-                for i in range(max(len(recent_movies), len(recent_series))):
-                    if i < len(recent_movies):
-                        popular_picks.append(recent_movies[i])
-                    if i < len(recent_series):
-                        popular_picks.append(recent_series[i])
-                
-                # Shuffle for variety and limit to 20
-                random.shuffle(popular_picks)
-                popular_picks = popular_picks[:20]
-                
-                # FINAL SAFETY FILTER removed - already filtering for links__is_active=True
-                # This was causing N+1 queries
-                
-                # Final check: Ensure we never return 1900s even in lists
-                popular_picks = [m for m in popular_picks if m.year and m.year >= 2015]
-                
-                return Response(MovieListSerializer(popular_picks, many=True).data)
+                # 1. Fetch TMDB Recommendations
+                tmdb_recs = get_tmdb_recommendations(movie_id)
+                if tmdb_recs:
+                    # 2. Match against local DB
+                    imdb_ids = []
+                    for rec in tmdb_recs[:15]: # Limit lookup for speed
+                        resolved_id = get_imdb_id_for_tmdb(rec['tmdb_id'], rec['media_type'])
+                        if resolved_id:
+                            imdb_ids.append(resolved_id)
+                    
+                    current_year = timezone.now().year
+                    local_matches = Movie.objects.filter(
+                        imdb_id__in=imdb_ids,
+                        has_active_links=True,
+                        poster_url__isnull=False,
+                        year__lte=current_year,
+                        year__gte=2015
+                    ).exclude(poster_url='').distinct()[:20]
+                    
+                    if local_matches.exists():
+                        data = MovieListSerializer(local_matches, many=True).data
+                        cache.set(cache_key, data, 3600) # Cache for 1 hour
+                        return Response(data)
             except Exception as e:
-                print(f"Error in guest recommendations: {e}")
+                print(f"Error in contextual recommendations: {e}")
+
+        # 1. Handle Guest / No History - "Similar to Trending"
+        # Instead of mirroring trending, we show content similar to what's trending
+        if not user.is_authenticated or not WatchHistory.objects.filter(user=user).exists():
+            try:
+                # Cache lookup first (already handled above, but for clarity)
+                current_year = timezone.now().year
+                
+                # A. Get top trending seeds (3 movies, 3 series)
+                movie_seeds = Movie.objects.filter(
+                    content_type='movie', has_active_links=True, poster_url__isnull=False
+                ).order_by('-popularity')[:3]
+                
+                series_seeds = Movie.objects.filter(
+                    content_type='series', has_active_links=True, poster_url__isnull=False
+                ).order_by('-popularity')[:3]
+                
+                seeds = list(movie_seeds) + list(series_seeds)
+                
+                # B. Fetch recommendations for these seeds
+                all_recs_imdb_ids = []
+                for seed in seeds:
+                    tmdb_recs = get_tmdb_recommendations(seed.imdb_id)
+                    for rec in tmdb_recs[:5]: # Take top 5 from each
+                        resolved_id = get_imdb_id_for_tmdb(rec['tmdb_id'], rec['media_type'])
+                        if resolved_id:
+                            all_recs_imdb_ids.append(resolved_id)
+                
+                # C. Fetch those similar items from our DB
+                similar_qs = Movie.objects.filter(
+                    imdb_id__in=all_recs_imdb_ids,
+                    has_active_links=True,
+                    poster_url__isnull=False,
+                    year__lte=current_year,
+                    year__gte=2015
+                ).exclude(imdb_id__in=[s.imdb_id for s in seeds]).distinct()[:20]
+                
+                # D. Fallback if not enough similar items (legacy popular picks mix)
+                results = list(similar_qs)
+                if len(results) < 10:
+                    trending_fallback = Movie.objects.filter(
+                        has_active_links=True, poster_url__isnull=False, year__gte=current_year-2
+                    ).order_by('-popularity')[:20]
+                    for m in trending_fallback:
+                        if m not in results:
+                            results.append(m)
+                
+                random.shuffle(results)
+                data = MovieListSerializer(results[:20], many=True).data
+                cache.set(cache_key, data, 3600)
+                return Response(data)
+            except Exception as e:
+                print(f"Error in 'Similar to Trending' guest recommendations: {e}")
                 return Response([])
         
-        # 1. Get user's recent interests
+        # 2. Personalized Logic (Authenticated with History)
+        # Fetching existing recent interests logic
         recent_watches = WatchHistory.objects.filter(user=user).order_by('-last_watched')[:3]
-        favorites = UserFavorite.objects.filter(user=user).order_by('-added_at')[:3]
-        watchlist = UserWatchlist.objects.filter(user=user).order_by('-added_at')[:3]
+        favorites = UserFavorite.objects.filter(user=user).order_by('-added_at')[:2]
         
-        base_movies = []
-        for wh in recent_watches:
-            base_movies.append(wh.movie)
+        base_movies = [wh.movie for wh in recent_watches]
         for fav in favorites:
             if fav.movie not in base_movies:
                 base_movies.append(fav.movie)
-        for wl in watchlist:
-            if wl.movie not in base_movies:
-                base_movies.append(wl.movie)
         
-        if not base_movies:
-            try:
-                movies = get_random_movies(15, content_type=content_type, is_kids=is_kids)
-                return Response(MovieListSerializer(movies, many=True).data)
-            except Exception as e:
-                print(f"Error in fallback recommendations: {e}")
-                return Response([])
-
-        # 2. Fetch recommendations for each base movie
-        all_recs = []
-        seen_tmdb_ids = set()
+        # Sample base movies to avoid too many TMDB calls
+        sampled_base = random.sample(base_movies, min(len(base_movies), 2))
         
-        # To avoid being too slow, we'll pick recommendations from a subset of base movies
-        sampled_base = random.sample(list(base_movies), min(len(base_movies), 3))
-        
+        all_recs_imdb_ids = []
         for movie in sampled_base:
             tmdb_recs = get_tmdb_recommendations(movie.imdb_id)
-            for rec in tmdb_recs:
-                if rec['tmdb_id'] not in seen_tmdb_ids:
-                    all_recs.append(rec)
-                    seen_tmdb_ids.add(rec['tmdb_id'])
+            for rec in tmdb_recs[:10]:
+                resolved_id = get_imdb_id_for_tmdb(rec['tmdb_id'], rec['media_type'])
+                if resolved_id:
+                    all_recs_imdb_ids.append(resolved_id)
 
-        # 3. Filter against our local database
-        # Proactively fetch IMDb IDs for the top 8 recommendations for better matching
-        for rec in all_recs[:8]:
-            rec['imdb_id'] = get_imdb_id_for_tmdb(rec['tmdb_id'], rec['media_type'])
-
-        imdb_ids = [r['imdb_id'] for r in all_recs if r.get('imdb_id')]
-        titles = [r['title'] for r in all_recs]
-        
-        # Match movies we actually have links and posters for
+        # Match localized results
         current_year = timezone.now().year
-        q_filter = (Q(imdb_id__in=imdb_ids) | Q(title__in=titles)) & Q(has_active_links=True, poster_url__isnull=False)
-        q_filter &= Q(year__lte=current_year, year__gte=2015) # Strictly modern
-        q_filter &= ~Q(poster_url='')
+        q_filter = Q(imdb_id__in=all_recs_imdb_ids) & Q(has_active_links=True, poster_url__isnull=False)
+        q_filter &= Q(year__lte=current_year, year__gte=2015)
         
         if content_type:
             q_filter &= Q(content_type=content_type)
         if is_kids:
-            q_filter &= Q(genre_list__icontains='Animation', year__gte=2012)
+            q_filter &= Q(genre_list__icontains='Animation')
             
         local_matches = Movie.objects.filter(q_filter).distinct()[:20]
         
-        # If no specific matches found, return random active movies as fallback
-        if not local_matches:
-            try:
-                local_matches = get_random_movies(15, content_type=content_type, is_kids=is_kids)
-            except Exception as e:
-                print(f"Error in match fallback: {e}")
-                local_matches = []
+        # Fallback to trending if no specific matches
+        if not local_matches.exists():
+            local_matches = Movie.objects.filter(
+                has_active_links=True, 
+                poster_url__isnull=False,
+                year__gte=2018
+            ).order_by('-popularity')[:20]
         
-        # Final safety check removed - we already filter for links__is_active=True in the query
-        # Keeping this check was causing N+1 query problem (150+ extra database queries!)
-        
-        # Use MovieListSerializer for personalized suggestions list
-        serializer = MovieListSerializer(local_matches, many=True)
-        return Response(serializer.data)
+        data = MovieListSerializer(local_matches, many=True).data
+        cache.set(cache_key, data, 3600)
+        return Response(data)
 
     @action(detail=False, methods=['get'])
     def discover(self, request):

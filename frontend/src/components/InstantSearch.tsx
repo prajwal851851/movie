@@ -40,6 +40,8 @@ export const InstantSearch: React.FC<InstantSearchProps> = ({
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
 
+    const latestQueryId = useRef(0);
+
     const fetchSuggestions = async (query: string) => {
         if (!query.trim() || query.length < 2) {
             setSuggestions([]);
@@ -47,27 +49,40 @@ export const InstantSearch: React.FC<InstantSearchProps> = ({
             return;
         }
 
+        const queryId = ++latestQueryId.current;
         setLoading(true);
         try {
             const data = await apiService.getSuggestions(query, contentType);
-            setSuggestions(data);
-            setIsOpen(data.length > 0);
-            setSelectedIndex(-1);
+
+            // Only update if this is still the latest request
+            if (queryId === latestQueryId.current) {
+                setSuggestions(data);
+                setIsOpen(data.length > 0);
+                setSelectedIndex(-1);
+            }
         } catch (error) {
             console.error('Error fetching suggestions:', error);
         } finally {
-            setLoading(false);
+            if (queryId === latestQueryId.current) {
+                setLoading(false);
+            }
         }
     };
 
     const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const newValue = e.target.value;
+        const lastChar = newValue.slice(-1);
         onChange(newValue);
 
         if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+
+        // If user typed a space, they likely completed a word - trigger search faster (50ms)
+        // Otherwise, wait for 400ms of inactivity to prevent laggy typing
+        const delay = lastChar === ' ' ? 50 : 400;
+
         debounceTimerRef.current = setTimeout(() => {
             fetchSuggestions(newValue);
-        }, 150); // Fast response while preventing excessive requests
+        }, delay);
     };
 
     const handleKeyDown = (e: React.KeyboardEvent) => {
