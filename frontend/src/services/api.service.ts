@@ -87,28 +87,28 @@ class ApiService {
 
         const url = `/movies/?${params}`;
         console.log(`🔍 Fetching: ${url}`);
-        return this.request(url, 'GET', null, true, !(filters.ordering === 'random' || filters.cursor));
+        return this.request(url, 'GET', null, true);
     }
 
     /**
      * Get movie details by IMDb ID
      */
     async getMovieDetails(imdbId: string): Promise<Movie> {
-        return this.request(`/movies/${imdbId}/`, 'GET', null, true, true);
+        return this.request(`/movies/${imdbId}/`, 'GET', null, true);
     }
 
     /**
      * Get streaming links for a movie
      */
     async getStreamingLinks(imdbId: string): Promise<Movie> {
-        return this.request(`/watch/${imdbId}/?_t=${Date.now()}`, 'GET', null, true, true);
+        return this.request(`/watch/${imdbId}/?_t=${Date.now()}`, 'GET', null, true);
     }
 
     /**
      * Get statistics
      */
     async getStats(): Promise<Stats> {
-        return this.request(`/movies/stats/`, 'GET', null, false, true);
+        return this.request(`/movies/stats/`, 'GET', null, false);
     }
 
     /**
@@ -121,21 +121,21 @@ class ApiService {
         animation: Movie[];
         trending: Movie[];
     }> {
-        return this.request(`/home/`, 'GET', null, false, true);
+        return this.request(`/home/`, 'GET', null, false);
     }
 
     /**
      * Get available years for filtering
      */
     async getYears(): Promise<number[]> {
-        return this.request(`/movies/years/`, 'GET', null, false, true);
+        return this.request(`/movies/years/`, 'GET', null, false);
     }
 
     /**
      * Get available genres for filtering
      */
     async getGenres(): Promise<string[]> {
-        return this.request(`/movies/genres/`, 'GET', null, false, true);
+        return this.request(`/movies/genres/`, 'GET', null, false);
     }
 
     /**
@@ -147,7 +147,7 @@ class ApiService {
         if (isKids) query.append('is_kids', 'true');
         if (movieId) query.append('movie_id', movieId);
 
-        return this.request(`/recs/suggested/?${query.toString()}`, 'GET', null, auth, true);
+        return this.request(`/recs/suggested/?${query.toString()}`, 'GET', null, auth);
     }
 
     /**
@@ -163,7 +163,7 @@ class ApiService {
         if (genre_name) query.append('genre', genre_name);
         if (!personal) query.append('personal', 'false');
 
-        return this.request(`/recs/discover/?${query.toString()}`, 'GET', null, true, true);
+        return this.request(`/recs/discover/?${query.toString()}`, 'GET', null, true);
     }
 
     /**
@@ -174,7 +174,7 @@ class ApiService {
         params.append('q', searchQuery);
         if (contentType) params.append('content_type', contentType);
 
-        return this.request(`/movies/suggestions/?${params.toString()}`, 'GET', null, false, false);
+        return this.request(`/movies/suggestions/?${params.toString()}`, 'GET', null, false);
     }
 
     /**
@@ -327,7 +327,7 @@ class ApiService {
     /**
      * Helper for authenticated requests with optional caching
      */
-    private async request(path: string, method: string = 'GET', body: any = null, auth: boolean = true, useCache: boolean = false): Promise<any> {
+    private async request(path: string, method: string = 'GET', body: any = null, auth: boolean = true): Promise<any> {
         const cacheKey = `${path}-${auth}`;
 
         // 1. Cache Check (for GET requests only) - AGGRESSIVE CACHING ENABLED BY DEFAULT

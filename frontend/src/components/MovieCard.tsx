@@ -61,7 +61,7 @@ export const MovieCard: React.FC<MovieCardProps> = ({
 
     return (
         <div
-            className="relative group/card cursor-pointer card-hover"
+            className="relative group/card cursor-pointer card-hover movie-card"
             style={{ animationDelay: `${delay}ms` }}
             onClick={handleClick}
         >

@@ -126,7 +126,7 @@ class RecommendationViewSet(viewsets.ViewSet):
                 if tmdb_recs:
                     # 2. Match against local DB
                     imdb_ids = []
-                    for rec in tmdb_recs[:15]: # Limit lookup for speed
+                    for rec in tmdb_recs[:40]: # Increased pool for better variety and count
                         resolved_id = get_imdb_id_for_tmdb(rec['tmdb_id'], rec['media_type'])
                         if resolved_id:
                             imdb_ids.append(resolved_id)
