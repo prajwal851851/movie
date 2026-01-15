@@ -17,8 +17,8 @@ class MovieSitemap(Sitemap):
     def location(self, item):
         return f"/watch/{item.imdb_id}"
     
-    def get_urls(self, site=None, **kwargs):
-        return super().get_urls(site=CustomSite(), protocol='https', **kwargs)
+    def get_urls(self, page=1, site=None, protocol=None):
+        return super().get_urls(page=page, site=CustomSite(), protocol='https')
 
 class StaticSitemap(Sitemap):
     priority = 1.0
@@ -30,5 +30,5 @@ class StaticSitemap(Sitemap):
     def location(self, item):
         return item
 
-    def get_urls(self, site=None, **kwargs):
-        return super().get_urls(site=CustomSite(), protocol='https', **kwargs)
+    def get_urls(self, page=1, site=None, protocol=None):
+        return super().get_urls(page=page, site=CustomSite(), protocol='https')
