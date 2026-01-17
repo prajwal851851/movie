@@ -74,7 +74,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             const saved = localStorage.getItem('appState');
             if (saved) {
                 try {
-                    setState(prev => ({ ...prev, ...JSON.parse(saved) }));
+                    const parsed = JSON.parse(saved);
+                    if (parsed.watchHistory) parsed.watchHistory = parsed.watchHistory.slice(0, 8);
+                    if (parsed.myList) parsed.myList = parsed.myList.slice(0, 10);
+                    if (parsed.favorites) parsed.favorites = parsed.favorites.slice(0, 10);
+                    setState(prev => ({ ...prev, ...parsed }));
                 } catch (e) {
                     console.error("Failed to parse appState", e);
                 }
@@ -98,8 +102,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
             setState(prev => ({
                 ...prev,
-                favorites: favs.map((f: any) => f.movie),
-                myList: wl.map((w: any) => w.movie),
+                favorites: favs.map((f: any) => f.movie).slice(0, 10),
+                myList: wl.map((w: any) => w.movie).slice(0, 10),
                 watchHistory: hist.map((h: any) => {
                     if (!h.movie_details) return null;
                     return {
@@ -111,9 +115,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                         timestamp: h.last_watched ? new Date(h.last_watched).getTime() : Date.now(),
                         title: h.movie_details.title,
                         poster_url: h.movie_details.poster_url,
-                        contentType: h.movie_details.content_type
+                        contentType: h.movie_details.contentType || h.movie_details.content_type
                     };
-                }).filter((h: any) => h !== null)
+                }).filter((h: any) => h !== null).slice(0, 8)
             }));
         } catch (err) {
             console.error("Failed to fetch user data", err);
@@ -161,8 +165,15 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             } else {
                 await apiService.addToFavorites(imdbId);
             }
-        } catch (err) {
+        } catch (err: any) {
             console.error("Failed to toggle favorite", err);
+
+            // Show error message to user if it's a limit error
+            const errorMsg = err.response?.data?.error || err.message;
+            if (errorMsg && errorMsg.includes('can only add')) {
+                alert(errorMsg);
+            }
+
             // Revert on error
             setState(prev => ({
                 ...prev,
@@ -185,8 +196,15 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
             try {
                 await apiService.addToWatchlist(imdbId);
-            } catch (err) {
+            } catch (err: any) {
                 console.error("Failed to add to list", err);
+
+                // Show error message to user if it's a limit error
+                const errorMsg = err.response?.data?.error || err.message;
+                if (errorMsg && errorMsg.includes('can only add')) {
+                    alert(errorMsg);
+                }
+
                 // Revert
                 setState(prev => ({ ...prev, myList: prev.myList.filter(id => id !== imdbId) }));
             }
@@ -247,7 +265,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             const filtered = prev.watchHistory.filter(w => w.imdb_id !== imdbId);
             return {
                 ...prev,
-                watchHistory: [updatedItem, ...filtered],
+                watchHistory: [updatedItem, ...filtered].slice(0, 8),
             };
         });
 

@@ -119,6 +119,14 @@ class UserWatchlistViewSet(viewsets.ModelViewSet):
             serializer = self.get_serializer(existing)
             return Response(serializer.data, status=status.HTTP_200_OK)
 
+        # Limit to 10 items per user to optimize Supabase free tier usage
+        MAX_WATCHLIST_ITEMS = 12
+        current_count = UserWatchlist.objects.filter(user=request.user).count()
+        if current_count >= MAX_WATCHLIST_ITEMS:
+            return Response({
+                "error": "You can only add 12 movies to your list or favorites. Remove any movies to store more."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
         return super().create(request, *args, **kwargs)
 
     def perform_create(self, serializer):
@@ -143,6 +151,14 @@ class UserFavoriteViewSet(viewsets.ModelViewSet):
             serializer = self.get_serializer(existing)
             return Response(serializer.data, status=status.HTTP_200_OK)
 
+        # Limit to 10 items per user to optimize Supabase free tier usage
+        MAX_FAVORITE_ITEMS = 10
+        current_count = UserFavorite.objects.filter(user=request.user).count()
+        if current_count >= MAX_FAVORITE_ITEMS:
+            return Response({
+                "error": "You can only add 10 movies to your list or favorites. Remove any movies to store more."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
         return super().create(request, *args, **kwargs)
 
     def perform_create(self, serializer):
@@ -153,7 +169,7 @@ class WatchHistoryViewSet(viewsets.ModelViewSet):
     serializer_class = WatchHistorySerializer
 
     def get_queryset(self):
-        return WatchHistory.objects.filter(user=self.request.user).select_related('movie').order_by('-last_watched')
+        return WatchHistory.objects.filter(user=self.request.user).select_related('movie').order_by('-last_watched')[:8]
 
     @action(detail=False, methods=['delete'])
     def clear_all(self, request):
@@ -190,8 +206,9 @@ class WatchHistoryViewSet(viewsets.ModelViewSet):
         user_history = WatchHistory.objects.filter(user=request.user).order_by('-last_watched')
         if user_history.count() > MAX_WATCH_HISTORY:
             # Delete old items beyond the limit
-            items_to_delete = user_history[MAX_WATCH_HISTORY:]
-            items_to_delete.delete()
+            # Can't delete sliced queryset directly, so get IDs first
+            ids_to_delete = list(user_history[MAX_WATCH_HISTORY:].values_list('id', flat=True))
+            WatchHistory.objects.filter(id__in=ids_to_delete).delete()
         
         serializer = self.get_serializer(history)
         return Response(serializer.data, status=status.HTTP_200_OK)
