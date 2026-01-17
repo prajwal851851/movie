@@ -63,8 +63,8 @@ class MovieListSerializer(serializers.ModelSerializer):
 
 class MovieSerializer(serializers.ModelSerializer):
     # Full serializer for detail views (Watch Page)
+    # Reviews removed for lazy loading - fetch via /reviews/?movie={imdb_id}
     links = StreamingLinkSerializer(many=True, read_only=True)
-    reviews = ReviewSerializer(many=True, read_only=True)
     
     # These are read from cached database fields for instant performance
     average_rating = serializers.FloatField(source='cached_average_rating', read_only=True)
@@ -85,7 +85,7 @@ class MovieSerializer(serializers.ModelSerializer):
         fields = [
             'imdb_id', 'tmdb_id', 'title', 'year', 'synopsis', 'poster_url', 
             'source_url', 'source_site', 'content_type', 'metadata', 
-            'links', 'reviews', 'average_rating', 'likes_count', 'dislikes_count',
+            'links', 'average_rating', 'likes_count', 'dislikes_count',
             'is_kids', 'imdb_rating'
         ]
 

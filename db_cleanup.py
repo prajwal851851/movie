@@ -196,17 +196,20 @@ def cleanup_watch_history(keep_per_user=8):
         # Get all watch history for this user, ordered by last_watched
         history_items = WatchHistory.objects.filter(user=user).order_by('-last_watched')
         
-        # Get items to delete (everything after the first N)
-        items_to_delete = history_items[keep_per_user:]
-        
-        if items_to_delete:
+        # Get IDs to delete (everything after the first N)
+        if history_items.count() > keep_per_user:
+            ids_to_keep = list(history_items.values_list('id', flat=True)[:keep_per_user])
+            items_to_delete = WatchHistory.objects.filter(user=user).exclude(id__in=ids_to_keep)
+            
             count = items_to_delete.count()
-            items_to_delete.delete()
-            total_deleted += count
-            print(f"  Deleted {count} old items for {user.email}")
+            if count > 0:
+                items_to_delete.delete()
+                total_deleted += count
+                print(f"  Deleted {count} old items for {user.email}")
     
     print(f"[OK] Deleted {total_deleted} old watch history items")
     return total_deleted
+
 
 def cleanup_old_watch_history(days=60):
     """
@@ -281,13 +284,19 @@ def cleanup_duplicates():
         ).order_by('-has_active_links', '-popularity')
         
         # Keep the first one (best one), delete the rest
-        movies_to_delete = movies[1:]
-        count = movies_to_delete.count()
-        
-        if count > 0:
-            print(f"  Deleting {count} duplicates of '{dup['title']}' ({dup['year']})")
-            movies_to_delete.delete()
-            total_deleted += count
+        if movies.count() > 1:
+            best_movie_id = movies.first().imdb_id
+            movies_to_delete = Movie.objects.filter(
+                title=dup['title'],
+                year=dup['year']
+            ).exclude(imdb_id=best_movie_id)
+            
+            count = movies_to_delete.count()
+            
+            if count > 0:
+                print(f"  Deleting {count} duplicates of '{dup['title']}' ({dup['year']})")
+                movies_to_delete.delete()
+                total_deleted += count
     
     if total_deleted > 0:
         print(f"[OK] Deleted {total_deleted} duplicate movies")

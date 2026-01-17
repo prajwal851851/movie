@@ -256,3 +256,6 @@ GOOGLE_AI_API_KEY = os.getenv("GOOGLE_AI_API_KEY")
 
 # OpenAI API Key
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
+
+# TMDB API Key (for fetching movie metadata dynamically)
+TMDB_API_KEY = os.getenv("TMDB_API_KEY")

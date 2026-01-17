@@ -105,6 +105,14 @@ class ApiService {
     }
 
     /**
+     * Get TMDB metadata independently (synopsis, directors, etc.)
+     * Used for lazy-loading on the watch page
+     */
+    async getTmdbMetadata(imdbId: string): Promise<{ synopsis: string; metadata: any }> {
+        return this.request(`/movies/${imdbId}/tmdb_metadata/`, 'GET', null, false);
+    }
+
+    /**
      * Get statistics
      */
     async getStats(): Promise<Stats> {

@@ -5,11 +5,10 @@ import { useAuth } from '../context/AuthContext';
 
 interface ReviewSectionProps {
     imdbId: string;
-    reviews: Review[];
     onReviewAdded: () => void;
 }
 
-export const ReviewSection: React.FC<ReviewSectionProps> = ({ imdbId, reviews: initialReviews, onReviewAdded }) => {
+export const ReviewSection: React.FC<ReviewSectionProps> = ({ imdbId, onReviewAdded }) => {
     const { user } = useAuth();
     const [rating, setRating] = useState(5);
     const [comment, setComment] = useState('');
@@ -19,6 +18,7 @@ export const ReviewSection: React.FC<ReviewSectionProps> = ({ imdbId, reviews: i
     const [editRating, setEditRating] = useState(5);
     const [editComment, setEditComment] = useState('');
     const [tmdbReviews, setTmdbReviews] = useState<any[]>([]);
+    const [localReviews, setLocalReviews] = useState<Review[]>([]);
     const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>('newest');
     const [activeTab, setActiveTab] = useState<'reviews' | 'discussions'>('reviews');
     const [tmdbDiscussions, setTmdbDiscussions] = useState<any[]>([]);
@@ -26,6 +26,21 @@ export const ReviewSection: React.FC<ReviewSectionProps> = ({ imdbId, reviews: i
     const [expandedThread, setExpandedThread] = useState<string | null>(null);
     const [threadReplies, setThreadReplies] = useState<any[]>([]);
     const [loadingReplies, setLoadingReplies] = useState(false);
+
+    // Fetch local database reviews on mount
+    useEffect(() => {
+        const fetchLocalReviews = async () => {
+            try {
+                const data = await apiService.getReviews(imdbId);
+                setLocalReviews(data || []);
+            } catch (error) {
+                console.log('Failed to fetch local reviews:', error);
+                // Silent fail - not critical
+            }
+        };
+
+        fetchLocalReviews();
+    }, [imdbId]);
 
     // Fetch TMDB reviews on mount
     useEffect(() => {
@@ -92,7 +107,7 @@ export const ReviewSection: React.FC<ReviewSectionProps> = ({ imdbId, reviews: i
 
     // Merge local and TMDB reviews
     const allReviews = [
-        ...initialReviews,
+        ...localReviews,
         ...tmdbReviews.map((review, index) => ({
             id: -(index + 1), // Negative IDs for TMDB reviews
             movie: imdbId,

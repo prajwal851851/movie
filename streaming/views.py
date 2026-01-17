@@ -465,6 +465,25 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
             "interaction_type": interaction_type
         })
     
+    @action(detail=True, methods=['get'])
+    def tmdb_metadata(self, request, imdb_id=None):
+        """
+        Fetch TMDB metadata (synopsis, directors, etc.) independently.
+        Used for lazy-loading on the frontend to improve initial page load.
+        """
+        movie = self.get_object()
+        from streaming.services import TMDBService
+        
+        tmdb_data = TMDBService.get_movie_details(
+            movie.imdb_id,
+            movie.content_type
+        )
+        
+        if not tmdb_data:
+            return Response({"error": "Metadata not found"}, status=status.HTTP_404_NOT_FOUND)
+            
+        return Response(tmdb_data)
+    
     def get_queryset(self):
         # PERFORMANCE: Skip heavy annotations for suggestions/simple lookups
         is_simple = self.request.query_params.get('simple', 'false').lower() == 'true'
@@ -479,12 +498,11 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
             # These are automatically updated by signals when interactions/reviews change
             queryset = Movie.objects.all()
         
-        # Only prefetch links/reviews when viewing the detail (which uses MovieSerializer)
+        # Only prefetch links when viewing the detail (which uses MovieSerializer)
         if self.action == 'retrieve':
             from django.db.models import Prefetch
             queryset = queryset.prefetch_related(
-                Prefetch('links', queryset=StreamingLink.objects.filter(is_active=True)),
-                'reviews'
+                Prefetch('links', queryset=StreamingLink.objects.filter(is_active=True))
             )
         
         # GLOBAL FILTER: Only show items that have at least one active streaming link
@@ -877,17 +895,11 @@ class MovieWatchView(APIView):
     permission_classes = [AllowAny]
     
     def get(self, request, imdb_id):
-        # Optimization: Use the same annotation as MovieViewSet for consistency
-        # Only fetch active links for the watch page
+        # PERFORMANCE: Use cached fields from database instead of expensive annotations
         from django.db.models import Prefetch
         movie = get_object_or_404(
-            Movie.objects.annotate(
-                likes_count=Count('interactions', filter=Q(interactions__interaction_type='like')),
-                dislikes_count=Count('interactions', filter=Q(interactions__interaction_type='dislike')),
-                average_rating=Avg('reviews__rating')
-            ).prefetch_related(
-                Prefetch('links', queryset=StreamingLink.objects.filter(is_active=True)),
-                'reviews'
+            Movie.objects.prefetch_related(
+                Prefetch('links', queryset=StreamingLink.objects.filter(is_active=True))
             ), 
             imdb_id=imdb_id
         )
@@ -896,15 +908,10 @@ class MovieWatchView(APIView):
         data = serializer.data
         
         # Domains that MUST use proxy due to X-Frame-Options or other restrictions
-        # Synced with StreamingLinkSerializer list
         PROXY_DOMAINS = [
             'vidsrc.to', 'vidsrc.pro', 'vidsrc.su', 'vidsrc.xyz', 'vidsrc.pm', 'vidsrc.cc',
             'vidplay.to', 'smashystream.com', 'superembed.stream', '2embed.cc', 'autoembed.cc', 'multiembed.mov'
         ]
-        
-        print(f"\n{'='*60}")
-        print(f"Processing movie: {movie.title}")
-        print(f"{'='*60}")
         
         # Priority mapping for servers (higher = better)
         SERVER_PRIORITY = {
@@ -920,7 +927,8 @@ class MovieWatchView(APIView):
             'doodstream': 10,
             'vidsrc pro': 5,
         }
-          # Extract TMDB ID for certain providers
+
+        # Extract TMDB ID for certain providers
         tmdb_id = ""
         if movie.source_url:
             import re
@@ -928,7 +936,7 @@ class MovieWatchView(APIView):
             if tmdb_match:
                 tmdb_id = tmdb_match.group(2)
 
-        # INJECTION: Add standard backup servers to ensure redundancy if primary VidSrc is "Fetching"
+        # INJECTION: Add standard backup servers to ensure redundancy
         backup_servers = [
             {'name': 'VidSrc ME', 'base': 'https://vidsrc.me/embed/', 'type': 'vidsrc_v2', 'priority': 1000},
             {'name': 'VidSrc VIP', 'base': 'https://vidsrc.vip/embed/', 'type': 'vidsrc_v2', 'priority': 950},
@@ -979,26 +987,15 @@ class MovieWatchView(APIView):
             })
 
         processed_links = []
-        # Add original links
+        # Add original links from the serializer (already prefetched)
         for link in data.get('links', []):
             link['is_injected'] = False
             stream_url = link.get('stream_url', '').lower()
             server_name = link.get('server_name', '').lower()
             
-            # Check if URL contains any problematic domain
-            needs_proxy = any(domain in stream_url for domain in PROXY_DOMAINS)
-            
-            # Get the actual StreamingLink ID for proxy URL
-            try:
-                streaming_link = StreamingLink.objects.filter(
-                    movie=movie, 
-                    stream_url=link['stream_url']
-                ).first()
-                link['link_id'] = streaming_link.id if streaming_link else None
-            except:
-                link['link_id'] = None
-            
-            link['needs_proxy'] = needs_proxy
+            # Use already present 'id' from serializer instead of DB lookup
+            link['link_id'] = link.get('id')
+            link['needs_proxy'] = any(domain in stream_url for domain in PROXY_DOMAINS)
             
             # Add priority for sorting
             prio = 0
@@ -1007,37 +1004,23 @@ class MovieWatchView(APIView):
                     prio = p
                     break
             link['priority'] = prio
-            
-            # Debug logging
-            print(f"\nServer: {link.get('server_name')}")
-            print(f"   URL: {link.get('stream_url')[:60]}...")
-            print(f"   Link ID: {link['link_id']}")
-            print(f"   Needs Proxy: {needs_proxy}")
-            
-            if needs_proxy and link['link_id']:
-                proxy_url = f"/player/{imdb_id}/{link['link_id']}/"
-                print(f"   Proxy URL: {proxy_url}")
-            else:
-                print(f"   Direct embed (may fail)")
-            
             processed_links.append(link)
         
-        # Merge Injected + Original
-        # We only add injected if they aren't already there (by domain)
+        # Merge Injected + Original (avoid duplicates)
         final_processed = processed_links.copy()
         existing_domains = [l['stream_url'].split('/')[2] for l in processed_links if '/' in l.get('stream_url', '')]
         
         for inj in injected_links:
-            inj_domain = inj['stream_url'].split('/')[2]
-            if inj_domain not in existing_domains:
-                final_processed.append(inj)
+            try:
+                inj_domain = inj['stream_url'].split('/')[2]
+                if inj_domain not in existing_domains:
+                    final_processed.append(inj)
+            except IndexError:
+                continue
 
         # Sort links: Priority High to Low
         final_processed.sort(key=lambda x: x.get('priority', 0), reverse=True)
         data['links'] = final_processed
-        
-        print(f"{'='*60}\n")
-
         
         return Response(data)
 

@@ -56,6 +56,35 @@ export const Watch: React.FC = () => {
     const { addToList, isInList, isFavorite, setProgress, getWatchItem } = useApp();
     const saveTimeoutRef = useRef<any>(null);
 
+    // MOVE HOOKS TO TOP TO AVOID ORDER VIOLATIONS
+    const movieMetadata = useMemo(() => movie?.metadata as any, [movie?.metadata]);
+
+    const isHlsOrDirect = useMemo(() => selectedLink && (
+        selectedLink.stream_url.toLowerCase().endsWith('.m3u8') ||
+        selectedLink.stream_url.toLowerCase().endsWith('.mp4') ||
+        selectedLink.stream_url.toLowerCase().endsWith('.webm')
+    ), [selectedLink]);
+
+    const schemaMarkup = useMemo(() => {
+        if (!movie) return undefined;
+        const schema = {
+            "@context": "https://schema.org",
+            "@type": movie.content_type === 'series' ? "TVSeries" : "Movie",
+            "name": movie.title,
+            "url": `https://streammux.digital/watch/${movie.imdb_id}`,
+            "image": movie.poster_url,
+            "description": movie.synopsis,
+            "datePublished": movie.year,
+            "aggregateRating": movie.average_rating ? {
+                "@type": "AggregateRating",
+                "ratingValue": movie.average_rating,
+                "bestRating": "5",
+                "reviewCount": movie.reviews?.length || 10
+            } : undefined
+        };
+        return JSON.stringify(schema);
+    }, [movie]);
+
     useEffect(() => {
         if (imdbId) {
             // Reset modal state when movie changes
@@ -164,6 +193,39 @@ export const Watch: React.FC = () => {
         }
     };
 
+    const fetchTmdbMetadata = async (id: string) => {
+        try {
+            const data = await apiService.getTmdbMetadata(id);
+            if (data) {
+                setMovie(prev => prev ? {
+                    ...prev,
+                    synopsis: data.synopsis,
+                    metadata: data.metadata
+                } : null);
+            }
+        } catch (err) {
+            console.error("Failed to fetch TMDB metadata:", err);
+        }
+    };
+
+    // LAZY LOADING: Load non-critical metadata in the background after player is ready
+    const loadMetadataInBackground = async (movieId: string, hasSynopsis: boolean) => {
+        // Use Promise.allSettled to ensure one failure doesn't block others
+        await Promise.allSettled([
+            // Fetch IMDb rating
+            fetchImdbRating(movieId),
+
+            // Fetch TMDB reviews for average rating
+            fetchTmdbReviewsForAverage(movieId),
+
+            // Fetch cast information
+            fetchCast(movieId),
+
+            // Fetch TMDB metadata if synopsis is missing
+            !hasSynopsis ? fetchTmdbMetadata(movieId) : Promise.resolve()
+        ]);
+    };
+
     const loadMovie = async () => {
         try {
             setLoading(true);
@@ -200,6 +262,7 @@ export const Watch: React.FC = () => {
                 }
             }
 
+            // PRIORITY 1: Fetch only essential data for player
             const data = await apiService.getStreamingLinks(currentImdbId);
             console.log("🎬 Watch Data Response:", {
                 title: data.title,
@@ -211,21 +274,7 @@ export const Watch: React.FC = () => {
             setDislikesCount(data.dislikes_count || 0);
             setMatchPercentage(Math.floor(Math.random() * (95 - 70 + 1)) + 70);
 
-            // Fetch user specific status (watchlist, favorite, interaction)
-            if (imdbId) {
-                apiService.getUserStatus(imdbId).then(status => {
-                    setUserInteraction(status.interaction_type || null);
-                }).catch(err => console.error("Error fetching user status:", err));
-
-                // Fetch IMDb rating lazily (only when user visits this page)
-                fetchImdbRating(imdbId);
-
-                // Fetch TMDB reviews and cast (deduplicated by apiService)
-                fetchTmdbReviewsForAverage(imdbId);
-                fetchCast(imdbId);
-            }
-
-            // Check for previous progress
+            // Check for previous progress (needed for player seeking)
             const history = getWatchItem(imdbId!);
             if (history) {
                 if (history.currentTime) {
@@ -241,7 +290,7 @@ export const Watch: React.FC = () => {
                 estimatedTimeRef.current = 0;
             }
 
-            // Select first active link
+            // Select first active link (needed for player)
             const activeLinks = data.links.filter(link => link.is_active && link.stream_url);
             if (activeLinks.length > 0) {
                 setSelectedLink(activeLinks[0]);
@@ -250,14 +299,27 @@ export const Watch: React.FC = () => {
                 setError("opps!!! the movie likely not released or we don't have the link for this movie please visit later for this movie");
             }
 
-            // Load recommendations based on content type and genres
-            const contentType = data.content_type === 'series' ? 'series' : 'movie';
-            loadRecommendations(contentType);
+            // PRIORITY 2: Show the player immediately
+            setLoading(false);
+
+            // PRIORITY 3: Load non-critical data in background (doesn't block player)
+            if (imdbId) {
+                // User status (watchlist, favorite, interaction) - fire and forget
+                apiService.getUserStatus(imdbId).then(status => {
+                    setUserInteraction(status.interaction_type || null);
+                }).catch(err => console.error("Error fetching user status:", err));
+
+                // Load metadata in background (IMDb rating, TMDB reviews, cast, synopsis)
+                loadMetadataInBackground(imdbId, !!data.synopsis);
+
+                // Load recommendations in background
+                const contentType = data.content_type === 'series' ? 'series' : 'movie';
+                loadRecommendations(contentType);
+            }
 
         } catch (err) {
             console.error('Error loading movie:', err);
             setError("opps!!! the movie likely not released or we don't have the link for this movie please visit later for this movie");
-        } finally {
             setLoading(false);
         }
     };
@@ -371,11 +433,6 @@ export const Watch: React.FC = () => {
         }
     }, [selectedSeason, selectedEpisode]);
 
-    const isHlsOrDirect = selectedLink && (
-        selectedLink.stream_url.toLowerCase().endsWith('.m3u8') ||
-        selectedLink.stream_url.toLowerCase().endsWith('.mp4') ||
-        selectedLink.stream_url.toLowerCase().endsWith('.webm')
-    );
 
     // Shadow timer for iframes
     useEffect(() => {
@@ -649,31 +706,11 @@ export const Watch: React.FC = () => {
         }
     };
 
-    const schemaMarkup = useMemo(() => {
-        if (!movie) return undefined;
-        const schema = {
-            "@context": "https://schema.org",
-            "@type": movie.content_type === 'series' ? "TVSeries" : "Movie",
-            "name": movie.title,
-            "url": `https://streammux.digital/watch/${movie.imdb_id}`,
-            "image": movie.poster_url,
-            "description": movie.synopsis,
-            "datePublished": movie.year,
-            "aggregateRating": movie.average_rating ? {
-                "@type": "AggregateRating",
-                "ratingValue": movie.average_rating,
-                "bestRating": "5",
-                "reviewCount": movie.reviews?.length || 10
-            } : undefined
-        };
-        return JSON.stringify(schema);
-    }, [movie]);
-
+    // Conditional returns MUST come after all Hooks
     if (loading) return <div className="min-h-screen bg-black flex items-center justify-center"><LoadingSpinner size="lg" /></div>;
     if (!movie) return <div className="min-h-screen bg-black flex items-center justify-center text-white">Opps!! We didn't have this movie yet, Please try again letter</div>;
 
-    const activeLinks = movie.links.filter(link => link.is_active && link.stream_url);
-    const movieMetadata = movie.metadata as any;
+    const activeLinks = movie?.links.filter(link => link.is_active && link.stream_url) || [];
 
     return (
         <div className="min-h-screen bg-dark-900 text-white font-sans flex flex-col">
@@ -1276,13 +1313,13 @@ export const Watch: React.FC = () => {
                         {imdbId && <CastSection cast={cast} loading={loadingCast} />}
                     </div>
 
+
                     {/* Review Section */}
                     {movie && (
                         <div ref={reviewSectionRef}>
                             <ReviewSection
                                 imdbId={movie.imdb_id}
-                                reviews={movie.reviews || []}
-                                onReviewAdded={loadMovie}
+                                onReviewAdded={() => { loadMovie(); }}
                             />
                         </div>
                     )}
