@@ -15,6 +15,9 @@ python manage.py collectstatic --no-input
 python manage.py makemigrations streaming
 python manage.py migrate --no-input
 
+# Create superuser if it doesn't exist
+python create_admin.py
+
 # Fix database sequence desync (Fixes 500 error on Review creation)
 python manage.py fix_review_sequence
 

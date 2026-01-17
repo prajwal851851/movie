@@ -184,6 +184,15 @@ class WatchHistoryViewSet(viewsets.ModelViewSet):
             }
         )
         
+        # Automatically limit watch history to 8 items per user
+        # This prevents database bloat and keeps Supabase free tier usage low
+        MAX_WATCH_HISTORY = 8
+        user_history = WatchHistory.objects.filter(user=request.user).order_by('-last_watched')
+        if user_history.count() > MAX_WATCH_HISTORY:
+            # Delete old items beyond the limit
+            items_to_delete = user_history[MAX_WATCH_HISTORY:]
+            items_to_delete.delete()
+        
         serializer = self.get_serializer(history)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
