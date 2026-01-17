@@ -12,12 +12,24 @@ def create_superuser():
     email = 'prajwaldhital851@gmail.com'
     password = 'Movie123@'
 
-    if not User.objects.filter(email=email).exists():
+    user, created = User.objects.get_or_create(email=email)
+    
+    if created:
         print(f"Creating superuser: {email}")
-        User.objects.create_superuser(email=email, password=password)
+        user.set_password(password)
+        user.is_staff = True
+        user.is_superuser = True
+        user.is_active = True
+        user.save()
         print("Superuser created successfully.")
     else:
-        print(f"Superuser {email} already exists.")
+        print(f"Superuser {email} already exists. Updating permissions and password.")
+        user.set_password(password)
+        user.is_staff = True
+        user.is_superuser = True
+        user.is_active = True
+        user.save()
+        print("Superuser updated successfully.")
 
 if __name__ == "__main__":
     create_superuser()
