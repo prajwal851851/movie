@@ -119,7 +119,7 @@ class UserWatchlistViewSet(viewsets.ModelViewSet):
             serializer = self.get_serializer(existing)
             return Response(serializer.data, status=status.HTTP_200_OK)
 
-        # Limit to 10 items per user to optimize Supabase free tier usage
+        # Limit to 12 items per user to optimize Supabase free tier usage
         MAX_WATCHLIST_ITEMS = 12
         current_count = UserWatchlist.objects.filter(user=request.user).count()
         if current_count >= MAX_WATCHLIST_ITEMS:
@@ -151,12 +151,12 @@ class UserFavoriteViewSet(viewsets.ModelViewSet):
             serializer = self.get_serializer(existing)
             return Response(serializer.data, status=status.HTTP_200_OK)
 
-        # Limit to 10 items per user to optimize Supabase free tier usage
-        MAX_FAVORITE_ITEMS = 10
+        # Limit to 12 items per user to optimize Supabase free tier usage
+        MAX_FAVORITE_ITEMS = 12
         current_count = UserFavorite.objects.filter(user=request.user).count()
         if current_count >= MAX_FAVORITE_ITEMS:
             return Response({
-                "error": "You can only add 10 movies to your list or favorites. Remove any movies to store more."
+                "error": "You can only add 12 movies to your list or favorites. Remove any movies to store more."
             }, status=status.HTTP_400_BAD_REQUEST)
 
         return super().create(request, *args, **kwargs)

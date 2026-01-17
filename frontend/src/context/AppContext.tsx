@@ -76,8 +76,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                 try {
                     const parsed = JSON.parse(saved);
                     if (parsed.watchHistory) parsed.watchHistory = parsed.watchHistory.slice(0, 8);
-                    if (parsed.myList) parsed.myList = parsed.myList.slice(0, 10);
-                    if (parsed.favorites) parsed.favorites = parsed.favorites.slice(0, 10);
+                    if (parsed.myList) parsed.myList = parsed.myList.slice(0, 12);
+                    if (parsed.favorites) parsed.favorites = parsed.favorites.slice(0, 12);
                     setState(prev => ({ ...prev, ...parsed }));
                 } catch (e) {
                     console.error("Failed to parse appState", e);
@@ -102,8 +102,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
             setState(prev => ({
                 ...prev,
-                favorites: favs.map((f: any) => f.movie).slice(0, 10),
-                myList: wl.map((w: any) => w.movie).slice(0, 10),
+                favorites: favs.map((f: any) => f.movie).slice(0, 12),
+                myList: wl.map((w: any) => w.movie).slice(0, 12),
                 watchHistory: hist.map((h: any) => {
                     if (!h.movie_details) return null;
                     return {
