@@ -194,8 +194,9 @@ export const TvShows: React.FC = () => {
     return (
         <div className="min-h-screen bg-dark-900 pb-20">
             <SEOMeta
-                title={searchQuery ? `TV Search: ${searchQuery}` : (genreFilter ? `${genreFilter} TV Shows` : "TV Shows Archive")}
-                description={`Explore the best ${genreFilter || 'free'} TV series on StreamMux. Stream in HD with no monthly fees.`}
+                title={searchQuery ? `Search: ${searchQuery} TV Series` : (genreFilter ? `${genreFilter} TV Shows - StreamMux` : "Browse TV Shows - StreamMux")}
+                description={`Explore the best ${genreFilter || 'free'} TV series on StreamMux.digital. Stream your favorite shows in HD without a subscription.`}
+                keywords={`watch tv shows online, ${genreFilter ? genreFilter + ' series,' : ''} free tv streaming, streammux series, watch episodes online`}
                 canonicalUrl="https://streammux.digital/series"
             />
             {/* Filter Bar */}

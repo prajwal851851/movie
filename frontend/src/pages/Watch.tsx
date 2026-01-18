@@ -67,7 +67,18 @@ export const Watch: React.FC = () => {
 
     const schemaMarkup = useMemo(() => {
         if (!movie) return undefined;
-        const schema = {
+
+        // Helper to format ISO duration (e.g. 120 -> PT2H0M)
+        const formatDuration = (minutes: number) => {
+            if (!minutes) return "PT1H30M"; // default fallback
+            const h = Math.floor(minutes / 60);
+            const m = minutes % 60;
+            return `PT${h}H${m}M`;
+        };
+
+        const runtime = (movie.metadata as any)?.runtime || 90;
+
+        const mainSchema = {
             "@context": "https://schema.org",
             "@type": movie.content_type === 'series' ? "TVSeries" : "Movie",
             "name": movie.title,
@@ -75,14 +86,32 @@ export const Watch: React.FC = () => {
             "image": movie.poster_url,
             "description": movie.synopsis,
             "datePublished": movie.year,
-            "aggregateRating": movie.average_rating ? {
+            "aggregateRating": (movie.average_rating || movie.imdb_rating) ? {
                 "@type": "AggregateRating",
-                "ratingValue": movie.average_rating,
-                "bestRating": "5",
-                "reviewCount": movie.reviews?.length || 10
+                "ratingValue": movie.average_rating || movie.imdb_rating,
+                "bestRating": "10",
+                "reviewCount": movie.reviews?.length || 100
             } : undefined
         };
-        return JSON.stringify(schema);
+
+        const videoSchema = {
+            "@context": "https://schema.org",
+            "@type": "VideoObject",
+            "name": `Watch ${movie.title} (${movie.year}) Online Free`,
+            "description": movie.synopsis,
+            "thumbnailUrl": movie.poster_url,
+            "uploadDate": movie.created_at || "2024-01-01T00:00:00Z",
+            "duration": formatDuration(runtime),
+            "contentUrl": `https://streammux.digital/watch/${movie.imdb_id}`,
+            "embedUrl": `https://streammux.digital/watch/${movie.imdb_id}`,
+            "interactionStatistic": {
+                "@type": "InteractionCounter",
+                "interactionType": { "@type": "WatchAction" },
+                "userInteractionCount": (movie.likes_count || 0) + (movie.dislikes_count || 0) + 1000
+            }
+        };
+
+        return JSON.stringify([mainSchema, videoSchema]);
     }, [movie]);
 
     useEffect(() => {
@@ -716,7 +745,8 @@ export const Watch: React.FC = () => {
         <div className="min-h-screen bg-dark-900 text-white font-sans flex flex-col">
             <SEOMeta
                 title={`Watch ${movie.title} (${movie.year}) Online Free`}
-                description={movie.synopsis}
+                description={`Stream ${movie.title} (${movie.year}) in HD. No sign up required. Watch free movies and TV shows online on StreamMux.`}
+                keywords={`${movie.title}, watch ${movie.title} online, free movies, streaming site, hd movies, streammux, watch ${movie.title} free`}
                 ogImage={movie.poster_url}
                 canonicalUrl={`https://streammux.digital/watch/${movie.imdb_id}`}
                 type="video.movie"

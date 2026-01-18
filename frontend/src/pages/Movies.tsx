@@ -196,8 +196,9 @@ export const Movies: React.FC = () => {
     return (
         <div className="min-h-screen bg-dark-900 pb-20">
             <SEOMeta
-                title={searchQuery ? `Search: ${searchQuery}` : (genreFilter ? `${genreFilter} Movies` : "All Movies")}
-                description={`Watch ${genreFilter || 'the latest'} movies for free on StreamMux. High quality, no registration required.`}
+                title={searchQuery ? `Search: ${searchQuery} Movies` : (genreFilter ? `${genreFilter} Movies - StreamMux` : "Browse All Movies - StreamMux")}
+                description={`Watch ${genreFilter || 'the latest'} movies for free on StreamMux. High quality HD streaming, no registration, no hidden fees.`}
+                keywords={`watch movies online, ${genreFilter ? genreFilter + ' movies,' : ''} free movie streaming, streammux movies, hd movies online`}
                 canonicalUrl="https://streammux.digital/movies"
             />
             {/* Filter Bar (Sticky) */}

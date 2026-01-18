@@ -6,6 +6,7 @@ import { InstantSearch } from '../components/InstantSearch';
 import { FilterDropdown } from '../components/FilterDropdown';
 import { apiService } from '../services/api.service';
 import { useApp } from '../context/AppContext';
+import { SEOMeta } from '../components/SEOMeta';
 import type { Movie } from '../types';
 
 const ITEMS_PER_PAGE = 54;
@@ -188,6 +189,12 @@ export const Trending: React.FC = () => {
 
     return (
         <div className="min-h-screen bg-dark-900 pb-20">
+            <SEOMeta
+                title="Trending Movies & TV Shows - StreamMux"
+                description="Stay updated with the most popular movies and TV series globally. Stream trending content in HD on StreamMux.digital for free."
+                keywords="trending movies, popular tv shows, top 10 movies, what to watch, streammux trending, free movies online"
+                canonicalUrl="https://streammux.digital/trending"
+            />
             {/* Hero Section for Rank #1 - Only on start and no search */}
             {!searchQuery && movies.length > 0 && (
                 <div className="relative group overflow-hidden">
