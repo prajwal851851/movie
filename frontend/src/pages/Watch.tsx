@@ -56,6 +56,9 @@ export const Watch: React.FC = () => {
     const { addToList, isInList, isFavorite, setProgress, getWatchItem } = useApp();
     const saveTimeoutRef = useRef<any>(null);
 
+    // Player Interaction State
+    const [hasStartedPlaying, setHasStartedPlaying] = useState(false);
+
     // MOVE HOOKS TO TOP TO AVOID ORDER VIOLATIONS
     const movieMetadata = useMemo(() => movie?.metadata as any, [movie?.metadata]);
 
@@ -661,8 +664,25 @@ export const Watch: React.FC = () => {
                 const proxyUrl = `${baseUrl}${params.toString() ? '?' + params.toString() : ''}`;
                 iframeRef.current.src = proxyUrl;
             } else {
-                // Load directly in the iframe - best for high-security providers like VidSrc.to
-                iframeRef.current.src = url;
+                // Handle YouTube specific parameters
+                let finalUrl = url;
+                if (url.includes('youtube.com') || url.includes('youtu.be')) {
+                    try {
+                        const ytUrl = new URL(url);
+                        ytUrl.searchParams.set('modestbranding', '1');
+                        ytUrl.searchParams.set('rel', '0');
+                        ytUrl.searchParams.set('showinfo', '0');
+                        ytUrl.searchParams.set('iv_load_policy', '3');
+                        ytUrl.searchParams.set('controls', '1');
+                        finalUrl = ytUrl.toString();
+                    } catch (e) {
+                        // Fallback if URL parsing fails
+                        finalUrl = url + (url.includes('?') ? '&' : '?') + 'modestbranding=1&rel=0&iv_load_policy=3';
+                    }
+                }
+
+                // Load directly in the iframe
+                iframeRef.current.src = finalUrl;
             }
         }, 0);
     };
@@ -818,12 +838,42 @@ export const Watch: React.FC = () => {
                         ) : !showAdBlockModal && isHlsOrDirect ? (
                             <video ref={videoRef} className="w-full h-full object-contain" controls autoPlay />
                         ) : !showAdBlockModal && (
-                            <iframe
-                                ref={iframeRef}
-                                className="w-full h-full border-0"
-                                allowFullScreen
-                                allow="autoplay; encrypted-media; picture-in-picture"
-                            />
+                            <div className="w-full h-full relative group/player">
+                                <iframe
+                                    ref={iframeRef}
+                                    className="w-full h-full border-0"
+                                    allowFullScreen
+                                    allow="autoplay; encrypted-media; picture-in-picture"
+                                />
+
+                                {/* YouTube Branding Overlay */}
+                                {(selectedLink?.server_name?.toLowerCase().includes('youtube')) && (
+                                    <div className="absolute inset-0 pointer-events-none z-10 overflow-hidden">
+                                        {/* 1. Aggressive Top Mask: Solid black for title strip */}
+                                        <div className="absolute top-0 left-0 right-0 h-14 bg-black pointer-events-none z-20">
+                                            <div className="absolute inset-0 bg-gradient-to-r from-primary/20 to-transparent opacity-30"></div>
+                                            <div className="flex items-center h-full px-6">
+                                                <span className="text-primary text-xl md:text-2xl font-black italic tracking-tighter animate-fade-in group-hover/player:scale-105 transition-transform">StreamMux</span>
+                                                <div className="ml-4 h-1 w-24 bg-primary/20 rounded-full hidden md:block"></div>
+                                            </div>
+                                        </div>
+
+                                        {/* 2. Custom Play Button: Covers YouTube's red button until play */}
+                                        {!hasStartedPlaying && (
+                                            <div className="absolute inset-0 flex items-center justify-center bg-black/40 backdrop-blur-[2px] z-30 pointer-events-auto cursor-pointer group/play" onClick={() => setHasStartedPlaying(true)}>
+                                                <div className="w-20 h-20 bg-primary/90 rounded-full flex items-center justify-center shadow-[0_0_50px_rgba(229,9,20,0.5)] group-hover/play:scale-110 transition-all duration-300">
+                                                    <svg className="w-10 h-10 text-white ml-2" fill="currentColor" viewBox="0 0 24 24">
+                                                        <path d="M8 5v14l11-7z" />
+                                                    </svg>
+                                                </div>
+                                                <p className="absolute bottom-[30%] text-white font-black text-xs uppercase tracking-[0.3em] opacity-60 group-hover/play:opacity-100 transition-opacity">Click to Stream</p>
+                                            </div>
+                                        )}
+
+                                        {/* 4. Small watermark removed for cleaner look as requested */}
+                                    </div>
+                                )}
+                            </div>
                         )}
                     </div>
 

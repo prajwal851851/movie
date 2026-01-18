@@ -127,9 +127,9 @@ class DjangoItemPipeline:
                 link_created = True
 
             if link_created:
-                spider.logger.info(f'✓ Created new {link.server_name} link for {movie.title}')
+                spider.logger.info(f'[SUCCESS] Created new {link.server_name} link for {movie.title}')
             else:
-                spider.logger.info(f'✓ Updated {link.server_name} link for {movie.title}')
+                spider.logger.info(f'[SUCCESS] Updated {link.server_name} link for {movie.title}')
 
         return adapter.item
 

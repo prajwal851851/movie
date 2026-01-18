@@ -18,6 +18,7 @@ import { History } from './pages/History';
 import { Search } from './pages/Search';
 import { Trending } from './pages/Trending';
 import { Kids } from './pages/Kids';
+import { NepaliMovies } from './pages/NepaliMovies';
 import { Profile } from './pages/Profile';
 import { Shuffle } from './pages/Shuffle';
 import { Upcoming } from './pages/Upcoming';
@@ -58,6 +59,7 @@ function App() {
                             <Route path="/movies" element={<Movies />} />
                             <Route path="/tv-shows" element={<TvShows />} />
                             <Route path="/kids" element={<Kids />} />
+                            <Route path="/nepali" element={<NepaliMovies />} />
                             <Route path="/watch/:imdbId" element={<Watch />} />
                             <Route path="/watch-party/:code" element={<WatchParty />} />
                             <Route path="/favorites" element={<Favorites />} />

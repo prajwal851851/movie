@@ -930,6 +930,9 @@ class MovieWatchView(APIView):
             'vidplay.to', 'smashystream.com', 'superembed.stream', '2embed.cc', 'autoembed.cc', 'multiembed.mov'
         ]
         
+        # Condition: Check if this is a Nepali movie
+        is_nepali = 'Nepali' in (movie.genre_list or "") or (movie.metadata or {}).get('original_language') == 'ne'
+
         # Priority mapping for servers (higher = better)
         SERVER_PRIORITY = {
             'vidsrc me': 1000,
@@ -944,6 +947,10 @@ class MovieWatchView(APIView):
             'doodstream': 10,
             'vidsrc pro': 5,
         }
+        
+        # If Nepali, YouTube is the ONLY priority server
+        if is_nepali:
+            SERVER_PRIORITY['youtube'] = 2000
 
         # Extract TMDB ID for certain providers
         tmdb_id = ""
@@ -954,21 +961,24 @@ class MovieWatchView(APIView):
                 tmdb_id = tmdb_match.group(2)
 
         # INJECTION: Add standard backup servers to ensure redundancy
-        backup_servers = [
-            {'name': 'VidSrc ME', 'base': 'https://vidsrc.me/embed/', 'type': 'vidsrc_v2', 'priority': 1000},
-            {'name': 'VidSrc VIP', 'base': 'https://vidsrc.vip/embed/', 'type': 'vidsrc_v2', 'priority': 950},
-            {'name': 'MultiEmbed HD', 'base': 'https://multiembed.mov/?video_id=', 'type': 'multiembed', 'priority': 900},
-            {'name': 'VidSrc CC', 'base': 'https://vidsrc.cc/v2/embed/', 'type': 'vidsrc_v2', 'priority': 850},
-            {'name': 'VidSrc TO', 'base': 'https://vidsrc.to/embed/', 'type': 'vidsrc_v2', 'priority': 800},
-            {'name': 'VidSrc SU', 'base': 'https://vidsrc.su/embed/', 'type': 'vidsrc_v2', 'priority': 750},
-            {'name': 'VidSrc XYZ', 'base': 'https://vidsrc.xyz/embed/', 'type': 'vidsrc_v2', 'priority': 700},
-            {'name': 'VidSrc PM', 'base': 'https://vidsrc.pm/v2/embed/', 'type': 'vidsrc_v2', 'priority': 650},
-            {'name': 'SuperEmbed HD', 'base': 'https://superembed.stream/embed.php?video_id=', 'type': 'superembed', 'priority': 600},
-            {'name': '2Embed', 'base': 'https://www.2embed.cc/embed/', 'type': '2embed', 'priority': 550},
-            {'name': 'SmashyStream', 'base': 'https://embed.smashystream.com/play/', 'type': 'smashystream', 'priority': 520},
-            {'name': 'AutoEmbed', 'base': 'https://player.autoembed.cc/embed/', 'type': 'autoembed', 'priority': 510},
-            {'name': 'VidSrc PRO', 'base': 'https://vidsrc.pro/v2/embed/', 'type': 'vidsrc_v2', 'priority': 500},
-        ]
+        # !!! SKIP VidSrc injection for Nepali movies as requested !!!
+        backup_servers = []
+        if not is_nepali:
+            backup_servers = [
+                {'name': 'VidSrc ME', 'base': 'https://vidsrc.me/embed/', 'type': 'vidsrc_v2', 'priority': 1000},
+                {'name': 'VidSrc VIP', 'base': 'https://vidsrc.vip/embed/', 'type': 'vidsrc_v2', 'priority': 950},
+                {'name': 'MultiEmbed HD', 'base': 'https://multiembed.mov/?video_id=', 'type': 'multiembed', 'priority': 900},
+                {'name': 'VidSrc CC', 'base': 'https://vidsrc.cc/v2/embed/', 'type': 'vidsrc_v2', 'priority': 850},
+                {'name': 'VidSrc TO', 'base': 'https://vidsrc.to/embed/', 'type': 'vidsrc_v2', 'priority': 800},
+                {'name': 'VidSrc SU', 'base': 'https://vidsrc.su/embed/', 'type': 'vidsrc_v2', 'priority': 750},
+                {'name': 'VidSrc XYZ', 'base': 'https://vidsrc.xyz/embed/', 'type': 'vidsrc_v2', 'priority': 700},
+                {'name': 'VidSrc PM', 'base': 'https://vidsrc.pm/v2/embed/', 'type': 'vidsrc_v2', 'priority': 650},
+                {'name': 'SuperEmbed HD', 'base': 'https://superembed.stream/embed.php?video_id=', 'type': 'superembed', 'priority': 600},
+                {'name': '2Embed', 'base': 'https://www.2embed.cc/embed/', 'type': '2embed', 'priority': 550},
+                {'name': 'SmashyStream', 'base': 'https://embed.smashystream.com/play/', 'type': 'smashystream', 'priority': 520},
+                {'name': 'AutoEmbed', 'base': 'https://player.autoembed.cc/embed/', 'type': 'autoembed', 'priority': 510},
+                {'name': 'VidSrc PRO', 'base': 'https://vidsrc.pro/v2/embed/', 'type': 'vidsrc_v2', 'priority': 500},
+            ]
         
         injected_links = []
         for server in backup_servers:
@@ -1007,9 +1017,18 @@ class MovieWatchView(APIView):
         # Add original links from the serializer (already prefetched)
         for link in data.get('links', []):
             link['is_injected'] = False
-            stream_url = link.get('stream_url', '').lower()
-            server_name = link.get('server_name', '').lower()
+            stream_url = (link.get('stream_url') or '').lower()
+            server_name = (link.get('server_name') or '').lower()
             
+            # --- USER RULE: Only show YouTube for Nepali movies, Hide YouTube for others ---
+            if is_nepali:
+                if 'youtube' not in stream_url:
+                    continue # Hide internal embeds/VidSrc for Nepali movies
+            else:
+                if 'youtube' in stream_url:
+                    continue # Hide YouTube links for non-Nepali movies to avoid confusion
+            # ------------------------------------------------------------------------------
+
             # Use already present 'id' from serializer instead of DB lookup
             link['link_id'] = link.get('id')
             link['needs_proxy'] = any(domain in stream_url for domain in PROXY_DOMAINS)

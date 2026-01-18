@@ -65,6 +65,7 @@ export const Navigation: React.FC = () => {
         { path: '/movies', label: 'Movies' },
         { path: '/tv-shows', label: 'TV Shows' },
         { path: '/kids', label: 'Kids' },
+        { path: '/nepali', label: 'Nepali' },
         { path: '/upcoming', label: 'Upcoming' },
         { path: '/shuffle', label: 'Shuffle' },
         { path: '/trending', label: 'Trending' },
