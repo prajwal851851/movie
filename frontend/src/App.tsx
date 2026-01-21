@@ -33,7 +33,6 @@ import { VerifyOTP } from './pages/auth/VerifyOTP';
 import { ForgotPassword } from './pages/auth/ForgotPassword';
 import { ResetPassword } from './pages/auth/ResetPassword';
 import { Footer } from './components/Footer';
-import { AdBanner } from './components/AdBanner';
 
 function App() {
     const location = useLocation();
@@ -88,13 +87,6 @@ function App() {
                         </Routes>
                         <Footer />
                     </main>
-
-                    {/* Global Video Slider / Corner Ad */}
-                    <AdBanner
-                        type="slider"
-                        spot="a179ab2096c04f3398466853e958bd24"
-                        className="fixed bottom-4 right-4 z-[9999]"
-                    />
                 </div>
             </AppProvider>
         </AuthProvider>

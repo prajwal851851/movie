@@ -8,6 +8,7 @@ from streaming.serializers import MovieSerializer, MovieListSerializer
 from .utils import get_tmdb_recommendations, get_imdb_id_for_tmdb
 from django.db.models import Q
 import random
+import concurrent.futures
 from django.utils import timezone
 
 GENRE_MAP = {
@@ -124,12 +125,20 @@ class RecommendationViewSet(viewsets.ViewSet):
                 # 1. Fetch TMDB Recommendations
                 tmdb_recs = get_tmdb_recommendations(movie_id)
                 if tmdb_recs:
-                    # 2. Match against local DB
+                    # 2. Match against local DB using parallel fetching for speed
                     imdb_ids = []
-                    for rec in tmdb_recs[:40]: # Increased pool for better variety and count
-                        resolved_id = get_imdb_id_for_tmdb(rec['tmdb_id'], rec['media_type'])
-                        if resolved_id:
-                            imdb_ids.append(resolved_id)
+                    with concurrent.futures.ThreadPoolExecutor(max_workers=10) as executor:
+                        future_to_tmdb = {
+                            executor.submit(get_imdb_id_for_tmdb, rec['tmdb_id'], rec['media_type']): rec 
+                            for rec in tmdb_recs[:40]
+                        }
+                        for future in concurrent.futures.as_completed(future_to_tmdb):
+                            try:
+                                resolved_id = future.result()
+                                if resolved_id:
+                                    imdb_ids.append(resolved_id)
+                            except Exception:
+                                pass
                     
                     current_year = timezone.now().year
                     local_matches = Movie.objects.filter(
@@ -165,14 +174,24 @@ class RecommendationViewSet(viewsets.ViewSet):
                 
                 seeds = list(movie_seeds) + list(series_seeds)
                 
-                # B. Fetch recommendations for these seeds
+                # B. Fetch recommendations for these seeds in parallel
                 all_recs_imdb_ids = []
+                all_seed_recs = []
                 for seed in seeds:
-                    tmdb_recs = get_tmdb_recommendations(seed.imdb_id)
-                    for rec in tmdb_recs[:5]: # Take top 5 from each
-                        resolved_id = get_imdb_id_for_tmdb(rec['tmdb_id'], rec['media_type'])
-                        if resolved_id:
-                            all_recs_imdb_ids.append(resolved_id)
+                    all_seed_recs.extend(get_tmdb_recommendations(seed.imdb_id)[:5])
+                
+                with concurrent.futures.ThreadPoolExecutor(max_workers=10) as executor:
+                    future_to_rec = {
+                        executor.submit(get_imdb_id_for_tmdb, rec['tmdb_id'], rec['media_type']): rec 
+                        for rec in all_seed_recs
+                    }
+                    for future in concurrent.futures.as_completed(future_to_rec):
+                        try:
+                            resolved_id = future.result()
+                            if resolved_id:
+                                all_recs_imdb_ids.append(resolved_id)
+                        except Exception:
+                            pass
                 
                 # C. Fetch those similar items from our DB
                 similar_qs = Movie.objects.filter(
@@ -214,13 +233,24 @@ class RecommendationViewSet(viewsets.ViewSet):
         # Sample base movies to avoid too many TMDB calls
         sampled_base = random.sample(base_movies, min(len(base_movies), 2))
         
+        # Parallel ID resolution for personalized recs
         all_recs_imdb_ids = []
+        all_tmdb_recs = []
         for movie in sampled_base:
-            tmdb_recs = get_tmdb_recommendations(movie.imdb_id)
-            for rec in tmdb_recs[:10]:
-                resolved_id = get_imdb_id_for_tmdb(rec['tmdb_id'], rec['media_type'])
-                if resolved_id:
-                    all_recs_imdb_ids.append(resolved_id)
+            all_tmdb_recs.extend(get_tmdb_recommendations(movie.imdb_id)[:10])
+            
+        with concurrent.futures.ThreadPoolExecutor(max_workers=10) as executor:
+            future_to_rec = {
+                executor.submit(get_imdb_id_for_tmdb, rec['tmdb_id'], rec['media_type']): rec 
+                for rec in all_tmdb_recs
+            }
+            for future in concurrent.futures.as_completed(future_to_rec):
+                try:
+                    resolved_id = future.result()
+                    if resolved_id:
+                        all_recs_imdb_ids.append(resolved_id)
+                except Exception:
+                    pass
 
         # Match localized results
         current_year = timezone.now().year
