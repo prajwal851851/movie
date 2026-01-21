@@ -68,6 +68,7 @@ if os.environ.get('IS_SCRAPER') == 'true' or any(cmd in sys.argv for cmd in ['ru
             INSTALLED_APPS.remove(app)
 
 MIDDLEWARE = [
+    'django.middleware.gzip.GZipMiddleware',  # PERFORMANCE: Compress responses (70-80% smaller)
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',

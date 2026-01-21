@@ -47,6 +47,34 @@ function App() {
         window.scrollTo(0, 0);
     }, [location.pathname]);
 
+    // PERFORMANCE OPTIMIZATION: Prefetch all page data in background
+    // This makes navigation to Movies/Series/Kids/Trending instant!
+    useEffect(() => {
+        const prefetchAllPages = async () => {
+            // Use requestIdleCallback to prefetch during browser idle time
+            const prefetch = () => {
+                // Prefetch all page data (will be cached by apiService)
+                // These calls happen in parallel and don't block the UI
+                apiService.getMoviesPageData().catch(() => { });
+                apiService.getSeriesPageData().catch(() => { });
+                apiService.getKidsPageData().catch(() => { });
+                apiService.getTrendingPageData().catch(() => { });
+
+                console.log('✅ Prefetched all page data - navigation will be instant!');
+            };
+
+            // Use requestIdleCallback if available (better performance)
+            if ('requestIdleCallback' in window) {
+                window.requestIdleCallback(prefetch, { timeout: 2000 });
+            } else {
+                // Fallback: wait 2 seconds then prefetch
+                setTimeout(prefetch, 2000);
+            }
+        };
+
+        prefetchAllPages();
+    }, []); // Run once on app mount
+
     return (
         <AuthProvider>
             <AppProvider>

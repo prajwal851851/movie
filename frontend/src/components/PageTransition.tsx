@@ -81,7 +81,7 @@ export const PageTransition: React.FC = () => {
             let checkCount = 0;
             const maxChecks = 50;
 
-            // Wait for images and content to load
+            // Wait for content to render (but not images)
             const checkContentLoaded = () => {
                 checkCount++;
 
@@ -90,47 +90,37 @@ export const PageTransition: React.FC = () => {
                 const heroSlider = document.querySelector('.hero-slider');
                 const carousels = document.querySelectorAll('[class*="carousel"]');
                 const genericContent = document.querySelector('main, .page-container, .container, h1, #root > div > div');
-                const images = document.querySelectorAll('img[src*="tmdb"], img[src*="image"]');
-
-                let loadedImages = 0;
-                images.forEach((img) => {
-                    const htmlImg = img as HTMLImageElement;
-                    if (htmlImg.complete && htmlImg.naturalWidth > 0) {
-                        loadedImages++;
-                    }
-                });
 
                 // Content ready if we found significant elements
                 const hasSpecificContent = movieCards.length > 0 || heroSlider || carousels.length > 0;
                 // Look for at least 2 children or a substantial element to avoid premature trigger
                 const hasGenericContent = genericContent && (genericContent.children?.length > 1 || genericContent.textContent?.length > 100);
-                const imagePercent = images.length > 0 ? (loadedImages / images.length) : 1;
 
-                // BALANCE: Wait for 60% images OR a reasonable timeout (12 checks = 600ms) if content exists
-                const imagesReady = images.length === 0 || imagePercent >= 0.6 || (checkCount >= 12 && (hasSpecificContent || hasGenericContent));
-
-                if ((hasSpecificContent || hasGenericContent) && imagesReady) {
+                // PERFORMANCE: Don't wait for images - content is prefetched!
+                // Hide spinner as soon as DOM content is ready
+                if (hasSpecificContent || hasGenericContent) {
                     setProgress(100);
-                    // Slight buffer (150ms) to ensure DOM has settled
+                    // Instant hide (no delay) for better perceived performance
                     hideTimeout.current = setTimeout(() => {
                         setIsLoading(false);
                         setProgress(0);
                         if (progressInterval.current) clearInterval(progressInterval.current);
-                    }, 150);
+                    }, 50); // Reduced from 150ms to 50ms
                 } else if (checkCount < maxChecks) {
-                    setTimeout(checkContentLoaded, 50);
+                    setTimeout(checkContentLoaded, 30); // Reduced from 50ms to 30ms - check more frequently
                 } else {
+                    // Fallback: hide after max checks
                     setProgress(100);
                     hideTimeout.current = setTimeout(() => {
                         setIsLoading(false);
                         setProgress(0);
                         if (progressInterval.current) clearInterval(progressInterval.current);
-                    }, 150);
+                    }, 50);
                 }
             };
 
-            // Initial delay before first check to let React start rendering components
-            const startCheckTimer = setTimeout(checkContentLoaded, 100);
+            // Reduced initial delay from 100ms to 50ms
+            const startCheckTimer = setTimeout(checkContentLoaded, 50);
 
             return () => {
                 clearTimeout(startCheckTimer);
