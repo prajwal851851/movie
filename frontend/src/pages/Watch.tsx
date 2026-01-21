@@ -792,7 +792,7 @@ export const Watch: React.FC = () => {
                 {/* Standard Banner Ad */}
                 <div className="mb-8 w-full max-w-4xl animate-fade-in">
                     <div className="text-[10px] text-dark-400 uppercase tracking-widest mb-1 text-center font-bold font-sans">Sponsored</div>
-                    <AdBanner spot="a179ab2096c04f3398466853e958bd24" width="300" height="250" />
+                    <AdBanner spot="5021267" width="300" height="250" />
                 </div>
 
                 {/* Player Box - Restructured to allow dropdown overflow */}
