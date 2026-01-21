@@ -11,6 +11,7 @@ import { ReviewSection } from '../components/ReviewSection';
 import { CastSection } from '../components/CastSection';
 import { ShareButton } from '../components/ShareButton';
 import { SEOMeta } from '../components/SEOMeta';
+import { AdBanner } from '../components/AdBanner';
 import type { Movie, StreamingLink } from '../types';
 
 export const Watch: React.FC = () => {
@@ -787,6 +788,12 @@ export const Watch: React.FC = () => {
 
             {/* Container for Centered Player */}
             <div className="flex-1 flex flex-col items-center justify-center pt-48 md:pt-20 pb-8 px-4 bg-gradient-to-b from-dark-900 to-black">
+
+                {/* Standard Banner Ad */}
+                <div className="mb-8 w-full max-w-4xl animate-fade-in">
+                    <div className="text-[10px] text-dark-400 uppercase tracking-widest mb-1 text-center font-bold font-sans">Sponsored</div>
+                    <AdBanner spot="a179ab2096c04f3398466853e958bd24" width="300" height="250" />
+                </div>
 
                 {/* Player Box - Restructured to allow dropdown overflow */}
                 <div

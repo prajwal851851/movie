@@ -10,6 +10,7 @@ import { useAuth } from '../context/AuthContext';
 import { useApp } from '../context/AppContext';
 import { AIChatBot } from '../components/AIChatBot';
 import { SEOMeta } from '../components/SEOMeta';
+import { AdBanner } from '../components/AdBanner';
 import type { Movie } from '../types';
 
 export const Home: React.FC = () => {
@@ -150,7 +151,13 @@ export const Home: React.FC = () => {
                     </div>
 
                     {/* Sidebar */}
-                    <aside className="md:w-72 lg:w-80 shrink-0 order-1 md:order-2">
+                    <aside className="md:w-72 lg:w-80 shrink-0 order-1 md:order-2 space-y-8">
+                        {/* Sidebar Banner Ad */}
+                        <div className="animate-fade-in flex flex-col items-center p-4 bg-dark-800/20 rounded-2xl border border-white/5">
+                            <div className="text-[10px] text-dark-400 uppercase tracking-widest mb-2 font-bold font-sans">Sponsored</div>
+                            <AdBanner spot="a179ab2096c04f3398466853e958bd24" width="300" height="250" />
+                        </div>
+
                         <ContinueWatchingSidebar />
                     </aside>
                 </div>
