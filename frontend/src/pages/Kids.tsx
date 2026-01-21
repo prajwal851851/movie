@@ -40,6 +40,7 @@ export const Kids: React.FC = () => {
             const cached = pageCache['kids'];
             setMovies(cached.movies);
             setLoading(false);
+            return; // Skip loadKidsContent if using cached data
         }
 
         setGenreFilter(urlGenre);
@@ -50,35 +51,39 @@ export const Kids: React.FC = () => {
         setMovies(prev => (!urlGenre && !urlSearch && !urlYear && pageCache['kids']) ? prev : []);
         setCurrentPage(1);
         setHasMore(true);
-        loadKidsContent(1, true, { genre: urlGenre, search: urlSearch, year: urlYear });
+
+        // Only call loadKidsContent if filters are applied OR no initial data
+        if (urlGenre || urlSearch || urlYear || movies.length === 0) {
+            loadKidsContent(1, true, { genre: urlGenre, search: urlSearch, year: urlYear });
+        }
     }, [searchParams]);
 
-    // Initial Load
+    // Initial Load - OPTIMIZED: Single API call instead of 3 separate calls
     useEffect(() => {
         const init = async () => {
-            await Promise.all([loadGenres(), loadYears()]);
+            try {
+                // Single consolidated API call for years + genres + initial kids content
+                const pageData = await apiService.getKidsPageData();
+                setYears(pageData.years);
+                setGenres(pageData.genres);
+
+                // Use initial kids content from consolidated call if no filters
+                const urlGenre = searchParams.get('genre') || '';
+                const urlSearch = searchParams.get('search') || searchParams.get('q') || '';
+                const urlYear = searchParams.get('year') || '';
+
+                if (!urlGenre && !urlSearch && !urlYear && !pageCache['kids']) {
+                    setMovies(pageData.kids);
+                    setLoading(false);
+                    setPageCacheData('kids', { movies: pageData.kids });
+                }
+            } catch (error) {
+                console.error('Error loading kids page data:', error);
+            }
         };
         init();
     }, []);
 
-
-    const loadGenres = async () => {
-        try {
-            const genresData = await apiService.getGenres();
-            setGenres(genresData);
-        } catch (error) {
-            console.error('Error loading genres:', error);
-        }
-    };
-
-    const loadYears = async () => {
-        try {
-            const yearsData = await apiService.getYears();
-            setYears(yearsData);
-        } catch (error) {
-            console.error('Error loading years:', error);
-        }
-    };
 
     // Handle filter changes (Debounced)
     useEffect(() => {

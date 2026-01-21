@@ -42,6 +42,7 @@ export const Movies: React.FC = () => {
             const cached = pageCache['movies'];
             setMovies(cached.movies);
             setLoading(false);
+            return; // Skip loadMovies if using cached data
         }
 
         setGenreFilter(urlGenre);
@@ -52,13 +53,39 @@ export const Movies: React.FC = () => {
         setMovies(prev => (!urlGenre && !urlSearch && !urlYear && pageCache['movies']) ? prev : []);
         setNextCursor(null);
         setHasMore(true);
-        loadMovies(true, { genre: urlGenre, search: urlSearch, year: urlYear });
+
+        // Only call loadMovies if filters are applied OR no initial data from consolidated endpoint
+        // This prevents overwriting the initial movies from getMoviesPageData()
+        if (urlGenre || urlSearch || urlYear || movies.length === 0) {
+            loadMovies(true, { genre: urlGenre, search: urlSearch, year: urlYear });
+        }
     }, [searchParams]);
 
-    // Initial Load
+    // Initial Load - OPTIMIZED: Single API call instead of 3 separate calls
     useEffect(() => {
         const init = async () => {
-            await Promise.all([loadYears(), loadGenres()]);
+            try {
+                // Single consolidated API call for years + genres + initial movies
+                const pageData = await apiService.getMoviesPageData();
+                setYears(pageData.years);
+                const filteredGenres = pageData.genres.filter(g =>
+                    !["Action & Adventure", "Sci-Fi & Fantasy", "Soap", "Talk", "War & Politics"].includes(g)
+                );
+                setGenres(filteredGenres);
+
+                // Use initial movies from consolidated call if no filters
+                const urlGenre = searchParams.get('genre') || '';
+                const urlSearch = searchParams.get('search') || searchParams.get('q') || '';
+                const urlYear = searchParams.get('year') || '';
+
+                if (!urlGenre && !urlSearch && !urlYear && !pageCache['movies']) {
+                    setMovies(pageData.movies);
+                    setLoading(false);
+                    setPageCacheData('movies', { movies: pageData.movies });
+                }
+            } catch (error) {
+                console.error('Error loading movies page data:', error);
+            }
         };
         init();
     }, []);
@@ -85,27 +112,6 @@ export const Movies: React.FC = () => {
         }, 500);
         return () => clearTimeout(timeout);
     }, [searchQuery, yearFilter, genreFilter, setSearchParams]);
-
-    const loadYears = async () => {
-        try {
-            const yearsData = await apiService.getYears();
-            setYears(yearsData);
-        } catch (error) {
-            console.error('Error loading years:', error);
-        }
-    };
-
-    const loadGenres = async () => {
-        try {
-            const genresData = await apiService.getGenres();
-            const filteredGenres = genresData.filter(g =>
-                !["Action & Adventure", "Sci-Fi & Fantasy", "Soap", "Talk", "War & Politics"].includes(g)
-            );
-            setGenres(filteredGenres);
-        } catch (error) {
-            console.error('Error loading genres:', error);
-        }
-    };
 
     const loadMovies = async (isReset: boolean = false, overrides?: { search?: string, genre?: string, year?: string }) => {
         const currentSearch = overrides?.search !== undefined ? overrides.search : searchQuery;

@@ -166,6 +166,12 @@ class Command(BaseCommand):
                 self.stdout.write(f'Adding TMDB-VidSrc spider (Sync: {sync_trending})...')
                 process.crawl(TmdbVidsrcSpider, api_key=api_key, limit=limit, max_pages=max_pages, sync_trending=sync_trending)
 
+            if spider_choice == 'tmdb_vidsrc_v2':
+                api_key = options.get('api_key') or '9c179ef2342597bccad54c238061343e'
+                sync_trending = 'true' if options.get('sync_trending') else 'false'
+                self.stdout.write(f'Adding TMDB-VidSrc V2 (Movies) spider (Sync: {sync_trending})...')
+                process.crawl(TmdbVidsrcSpiderV2, api_key=api_key, limit=limit, max_pages=max_pages, sync_trending=sync_trending)
+
             if spider_choice == 'nepali' or spider_choice == 'all':
                 nepali_module = importlib.import_module('scraper.spiders.nepali_movie_spider')
                 NepaliMovieSpider = nepali_module.NepaliMovieSpider

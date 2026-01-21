@@ -21,6 +21,12 @@ urlpatterns = [
     # Combined home page data endpoint (performance optimization)
     path('api/home/', home_data, name='home-data'),
     
+    # Consolidated page data endpoints (performance optimization - single API calls)
+    path('api/movies-page-data/', views.MoviesPageView.as_view(), name='movies-page-data'),
+    path('api/series-page-data/', views.SeriesPageView.as_view(), name='series-page-data'),
+    path('api/kids-page-data/', views.KidsPageView.as_view(), name='kids-page-data'),
+    path('api/trending-page-data/', views.TrendingPageView.as_view(), name='trending-page-data'),
+    
     # IMDb rating fetch endpoint (lazy loading)
     path('api/imdb-rating/<str:imdb_id>/', fetch_imdb_rating, name='fetch-imdb-rating'),
     

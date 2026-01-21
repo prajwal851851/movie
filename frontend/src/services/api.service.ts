@@ -133,6 +133,50 @@ class ApiService {
     }
 
     /**
+     * Get consolidated Movies page data (optimized single endpoint)
+     */
+    async getMoviesPageData(): Promise<{
+        years: number[];
+        genres: string[];
+        movies: Movie[];
+    }> {
+        return this.request(`/movies-page-data/`, 'GET', null, false);
+    }
+
+    /**
+     * Get consolidated Series page data (optimized single endpoint)
+     */
+    async getSeriesPageData(): Promise<{
+        years: number[];
+        genres: string[];
+        series: Movie[];
+    }> {
+        return this.request(`/series-page-data/`, 'GET', null, false);
+    }
+
+    /**
+     * Get consolidated Kids page data (optimized single endpoint)
+     */
+    async getKidsPageData(): Promise<{
+        years: number[];
+        genres: string[];
+        kids: Movie[];
+    }> {
+        return this.request(`/kids-page-data/`, 'GET', null, false);
+    }
+
+    /**
+     * Get consolidated Trending page data (optimized single endpoint)
+     */
+    async getTrendingPageData(): Promise<{
+        years: number[];
+        genres: string[];
+        trending: Movie[];
+    }> {
+        return this.request(`/trending-page-data/`, 'GET', null, false);
+    }
+
+    /**
      * Get available years for filtering
      */
     async getYears(): Promise<number[]> {

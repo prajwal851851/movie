@@ -142,8 +142,8 @@ class TmdbVidsrcSpider(scrapy.Spider):
             'popularity.asc',
         ]
         
-        # 1. High-Volume: Monthly (2026 ONLY - Month 3 down to 1)
-        for year in range(2000, 2026):
+        # 1. High-Volume: Monthly (2000-2026 - All Series)
+        for year in range(2026, 1999, -1):
             for month in range(12, 0, -1):
                 startDate = f"{year}-{month:02d}-01"
                 import calendar

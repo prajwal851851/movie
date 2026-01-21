@@ -100,6 +100,198 @@ class HomePageView(APIView):
         
         return Response(data)
 
+
+class MoviesPageView(APIView):
+    """
+    Consolidated endpoint for Movies page - returns years, genres, and initial movies in one request.
+    Aggressively cached for 5 minutes to ensure instant load times.
+    """
+    authentication_classes = [SafeJWTAuthentication]
+    permission_classes = [AllowAny]
+    
+    def get(self, request):
+        cache_key = 'movies_page_data_v1'
+        cached_data = cache.get(cache_key)
+        
+        if cached_data:
+            return Response(cached_data)
+        
+        # Years - same logic as MovieViewSet.years
+        years = Movie.objects.exclude(year__isnull=True).values_list('year', flat=True).distinct().order_by('-year')
+        
+        # Genres - same logic as MovieViewSet.genres (with cache bypass for this aggregation)
+        all_genre_strings = Movie.objects.exclude(genre_list='').values_list('genre_list', flat=True)
+        unique_genres = set()
+        for gs in all_genre_strings:
+            if gs:
+                for genre in gs.split(','):
+                    genre = genre.strip()
+                    if genre:
+                        unique_genres.add(genre)
+        genres = sorted(list(unique_genres))
+        
+        # Initial movies data using discovery mode (trending movies)
+        base_qs = Movie.objects.filter(has_active_links=True, content_type='movie')
+        initial_movies = MovieListSerializer(
+            base_qs.order_by('-popularity', '-year')[:54],
+            many=True
+        ).data
+        
+        data = {
+            'years': list(years),
+            'genres': genres,
+            'movies': initial_movies
+        }
+        
+        # Cache for 5 minutes (300 seconds)
+        cache.set(cache_key, data, 300)
+        
+        return Response(data)
+
+
+class SeriesPageView(APIView):
+    """
+    Consolidated endpoint for Series page - returns years, genres, and initial series in one request.
+    Aggressively cached for 5 minutes to ensure instant load times.
+    """
+    authentication_classes = [SafeJWTAuthentication]
+    permission_classes = [AllowAny]
+    
+    def get(self, request):
+        cache_key = 'series_page_data_v1'
+        cached_data = cache.get(cache_key)
+        
+        if cached_data:
+            return Response(cached_data)
+        
+        # Years
+        years = Movie.objects.exclude(year__isnull=True).values_list('year', flat=True).distinct().order_by('-year')
+        
+        # Genres
+        all_genre_strings = Movie.objects.exclude(genre_list='').values_list('genre_list', flat=True)
+        unique_genres = set()
+        for gs in all_genre_strings:
+            if gs:
+                for genre in gs.split(','):
+                    genre = genre.strip()
+                    if genre:
+                        unique_genres.add(genre)
+        genres = sorted(list(unique_genres))
+        
+        # Initial series data
+        base_qs = Movie.objects.filter(has_active_links=True, content_type='series')
+        initial_series = MovieListSerializer(
+            base_qs.order_by('-popularity', '-year')[:54],
+            many=True
+        ).data
+        
+        data = {
+            'years': list(years),
+            'genres': genres,
+            'series': initial_series
+        }
+        
+        # Cache for 5 minutes (300 seconds)
+        cache.set(cache_key, data, 300)
+        
+        return Response(data)
+
+
+class KidsPageView(APIView):
+    """
+    Consolidated endpoint for Kids page - returns years, genres, and initial kids content in one request.
+    Aggressively cached for 5 minutes to ensure instant load times.
+    """
+    authentication_classes = [SafeJWTAuthentication]
+    permission_classes = [AllowAny]
+    
+    def get(self, request):
+        cache_key = 'kids_page_data_v1'
+        cached_data = cache.get(cache_key)
+        
+        if cached_data:
+            return Response(cached_data)
+        
+        # Years
+        years = Movie.objects.exclude(year__isnull=True).values_list('year', flat=True).distinct().order_by('-year')
+        
+        # Genres
+        all_genre_strings = Movie.objects.exclude(genre_list='').values_list('genre_list', flat=True)
+        unique_genres = set()
+        for gs in all_genre_strings:
+            if gs:
+                for genre in gs.split(','):
+                    genre = genre.strip()
+                    if genre:
+                        unique_genres.add(genre)
+        genres = sorted(list(unique_genres))
+        
+        # Initial kids content (Animation genre)
+        base_qs = Movie.objects.filter(has_active_links=True, genre_list__icontains='Animation')
+        initial_kids = MovieListSerializer(
+            base_qs.order_by('-popularity', '-year')[:54],
+            many=True
+        ).data
+        
+        data = {
+            'years': list(years),
+            'genres': genres,
+            'kids': initial_kids
+        }
+        
+        # Cache for 5 minutes (300 seconds)
+        cache.set(cache_key, data, 300)
+        
+        return Response(data)
+
+
+class TrendingPageView(APIView):
+    """
+    Consolidated endpoint for Trending page - returns years, genres, and initial trending content in one request.
+    Aggressively cached for 5 minutes to ensure instant load times.
+    """
+    authentication_classes = [SafeJWTAuthentication]
+    permission_classes = [AllowAny]
+    
+    def get(self, request):
+        cache_key = 'trending_page_data_v1'
+        cached_data = cache.get(cache_key)
+        
+        if cached_data:
+            return Response(cached_data)
+        
+        # Years
+        years = Movie.objects.exclude(year__isnull=True).values_list('year', flat=True).distinct().order_by('-year')
+        
+        # Genres
+        all_genre_strings = Movie.objects.exclude(genre_list='').values_list('genre_list', flat=True)
+        unique_genres = set()
+        for gs in all_genre_strings:
+            if gs:
+                for genre in gs.split(','):
+                    genre = genre.strip()
+                    if genre:
+                        unique_genres.add(genre)
+        genres = sorted(list(unique_genres))
+        
+        # Initial trending content (by cached likes count)
+        base_qs = Movie.objects.filter(has_active_links=True)
+        initial_trending = MovieListSerializer(
+            base_qs.order_by('-cached_likes_count', '-popularity', '-year')[:54],
+            many=True
+        ).data
+        
+        data = {
+            'years': list(years),
+            'genres': genres,
+            'trending': initial_trending
+        }
+        
+        # Cache for 5 minutes (300 seconds)
+        cache.set(cache_key, data, 300)
+        
+        return Response(data)
+
 class UserWatchlistViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
     serializer_class = UserWatchlistSerializer

@@ -144,8 +144,9 @@ class TmdbVidsrcSpiderV2(scrapy.Spider):
             'vote_average.asc',
         ]
         
-        # 1. High-Volume: Monthly (2026 ONLY - Month 3 down to 1)
-        for year in range(1990, 2000):
+        
+        # 1. Movies: Monthly crawl from 2026 back to 2000
+        for year in range(2026, 1999, -1):
             for month in range(12, 0, -1):
                 startDate = f"{year}-{month:02d}-01"
                 import calendar
@@ -156,7 +157,6 @@ class TmdbVidsrcSpiderV2(scrapy.Spider):
                 endDate = f"{year}-{month:02d}-{last_day}"
                 
                 for sort_method in sort_options:
-                    # ONLY yield page 1
                     url = (
                         f'https://api.themoviedb.org/3/discover/movie?'
                         f'api_key={self.api_key}&'
@@ -177,7 +177,7 @@ class TmdbVidsrcSpiderV2(scrapy.Spider):
                             'year': year,
                             'month': month
                         },
-                        priority=1 # Lowest priority: Discovery
+                        priority=1
                     )
 
         # 2. Deep Crawl: Historical (Temporarily Disabled to target 2026 Q1)

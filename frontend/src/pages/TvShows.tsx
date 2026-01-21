@@ -41,6 +41,7 @@ export const TvShows: React.FC = () => {
             const cached = pageCache['series'];
             setSeries(cached.series);
             setLoading(false);
+            return; // Skip loadSeries if using cached data
         }
 
         setGenreFilter(urlGenre);
@@ -51,13 +52,38 @@ export const TvShows: React.FC = () => {
         setSeries(prev => (!urlGenre && !urlSearch && !urlYear && pageCache['series']) ? prev : []);
         setNextCursor(null);
         setHasMore(true);
-        loadSeries(true, { genre: urlGenre, search: urlSearch, year: urlYear });
+
+        // Only call loadSeries if filters are applied OR no initial data
+        if (urlGenre || urlSearch || urlYear || series.length === 0) {
+            loadSeries(true, { genre: urlGenre, search: urlSearch, year: urlYear });
+        }
     }, [searchParams]);
 
-    // Initial Load & Genres
+    // Initial Load & Genres - OPTIMIZED: Single API call instead of 3 separate calls
     useEffect(() => {
         const init = async () => {
-            await Promise.all([loadGenres(), loadYears()]);
+            try {
+                // Single consolidated API call for years + genres + initial series
+                const pageData = await apiService.getSeriesPageData();
+                setYears(pageData.years);
+                const filteredGenres = pageData.genres.filter(g =>
+                    !["Thriller", "TV Movie", "Science Fiction", "Horror"].includes(g)
+                );
+                setGenres(filteredGenres);
+
+                // Use initial series from consolidated call if no filters
+                const urlGenre = searchParams.get('genre') || '';
+                const urlSearch = searchParams.get('search') || searchParams.get('q') || '';
+                const urlYear = searchParams.get('year') || '';
+
+                if (!urlGenre && !urlSearch && !urlYear && !pageCache['series']) {
+                    setSeries(pageData.series);
+                    setLoading(false);
+                    setPageCacheData('series', { series: pageData.series });
+                }
+            } catch (error) {
+                console.error('Error loading series page data:', error);
+            }
         };
         init();
     }, []);
@@ -84,27 +110,6 @@ export const TvShows: React.FC = () => {
         }, 500);
         return () => clearTimeout(timeout);
     }, [searchQuery, genreFilter, yearFilter, setSearchParams]);
-
-    const loadGenres = async () => {
-        try {
-            const genresData = await apiService.getGenres();
-            const filteredGenres = genresData.filter(g =>
-                !["Thriller", "TV Movie", "Science Fiction", "Horror"].includes(g)
-            );
-            setGenres(filteredGenres);
-        } catch (error) {
-            console.error('Error loading genres:', error);
-        }
-    };
-
-    const loadYears = async () => {
-        try {
-            const yearsData = await apiService.getYears();
-            setYears(yearsData);
-        } catch (error) {
-            console.error('Error loading years:', error);
-        }
-    };
 
     const loadSeries = async (isReset: boolean = false, overrides?: { search?: string, genre?: string, year?: string }) => {
         const currentSearch = overrides?.search !== undefined ? overrides.search : searchQuery;
