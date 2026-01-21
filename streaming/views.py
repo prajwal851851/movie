@@ -110,7 +110,7 @@ class MoviesPageView(APIView):
     permission_classes = [AllowAny]
     
     def get(self, request):
-        cache_key = 'movies_page_data_v1'
+        cache_key = 'movies_page_data_v2'  # v2 to clear old cache
         cached_data = cache.get(cache_key)
         
         if cached_data:
@@ -130,10 +130,16 @@ class MoviesPageView(APIView):
                         unique_genres.add(genre)
         genres = sorted(list(unique_genres))
         
-        # Initial movies data using discovery mode (trending movies)
-        base_qs = Movie.objects.filter(has_active_links=True, content_type='movie')
+        # Initial movies data - EXCLUDE Nepali to show diverse content
+        # Use the same logic as other pages for consistency
+        base_qs = Movie.objects.filter(
+            has_active_links=True, 
+            content_type='movie'
+        ).exclude(
+            genre_list__icontains='Nepali'  # Exclude Nepali movies for diverse initial content
+        )
         initial_movies = MovieListSerializer(
-            base_qs.order_by('-popularity', '-year')[:54],
+            base_qs.order_by('-popularity', '-year')[:150],
             many=True
         ).data
         
@@ -143,8 +149,8 @@ class MoviesPageView(APIView):
             'movies': initial_movies
         }
         
-        # Cache for 5 minutes (300 seconds)
-        cache.set(cache_key, data, 300)
+        # Cache for 5 minutes (300 seconds) - using v2 to invalidate old cache
+        cache.set('movies_page_data_v2', data, 300)
         
         return Response(data)
 
@@ -181,7 +187,7 @@ class SeriesPageView(APIView):
         # Initial series data
         base_qs = Movie.objects.filter(has_active_links=True, content_type='series')
         initial_series = MovieListSerializer(
-            base_qs.order_by('-popularity', '-year')[:54],
+            base_qs.order_by('-popularity', '-year')[:150],
             many=True
         ).data
         
@@ -229,7 +235,7 @@ class KidsPageView(APIView):
         # Initial kids content (Animation genre)
         base_qs = Movie.objects.filter(has_active_links=True, genre_list__icontains='Animation')
         initial_kids = MovieListSerializer(
-            base_qs.order_by('-popularity', '-year')[:54],
+            base_qs.order_by('-popularity', '-year')[:150],
             many=True
         ).data
         
@@ -277,7 +283,7 @@ class TrendingPageView(APIView):
         # Initial trending content (by cached likes count)
         base_qs = Movie.objects.filter(has_active_links=True)
         initial_trending = MovieListSerializer(
-            base_qs.order_by('-cached_likes_count', '-popularity', '-year')[:54],
+            base_qs.order_by('-cached_likes_count', '-popularity', '-year')[:150],
             many=True
         ).data
         

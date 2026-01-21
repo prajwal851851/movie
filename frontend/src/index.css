@@ -11,6 +11,15 @@
         /* Only hide horizontal on body */
     }
 
+    /* Desktop/Tablet only: 75% zoom for better fit on larger screens */
+    @media (min-width: 768px) {
+        body {
+            zoom: 75%;
+            -moz-transform: scale(0.75);
+            -moz-transform-origin: 0 0;
+        }
+    }
+
     * {
         @apply scrollbar-thin scrollbar-thumb-dark-600 scrollbar-track-dark-900;
     }

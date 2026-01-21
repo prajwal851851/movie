@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { MovieCard } from '../components/MovieCard';
 import { SkeletonGrid } from '../components/LoadingSpinner';
@@ -13,6 +13,11 @@ const ITEMS_PER_PAGE = 54; // Better for grids (divisible by 2, 3, 6, 9)
 
 export const Movies: React.FC = () => {
     const { pageCache, setPageCacheData } = useApp();
+
+    // Track if this is the very first mount to prevent race condition
+    const isInitialMount = useRef(true);
+    // Track if initial data from consolidated endpoint has been loaded
+    const hasLoadedInitialData = useRef(false);
 
     const [movies, setMovies] = useState<Movie[]>(pageCache['movies']?.movies || []);
     const [loading, setLoading] = useState(!pageCache['movies']);
@@ -37,12 +42,24 @@ export const Movies: React.FC = () => {
         const urlSearch = searchParams.get('search') || searchParams.get('q') || '';
         const urlYear = searchParams.get('year') || '';
 
-        // Restore from cache if it's the initial empty state
+        // CRITICAL FIX: Skip calling loadMovies on initial mount
+        // Let the initial data effect (below) handle the first load
+        if (isInitialMount.current) {
+            isInitialMount.current = false;
+            // Just set the filter states from URL, don't load data yet
+            setGenreFilter(urlGenre);
+            setSearchQuery(urlSearch);
+            setLocalSearchQuery(urlSearch);
+            setYearFilter(urlYear);
+            return;
+        }
+
+        // Restore from cache if returning to page with no filters
         if (!urlGenre && !urlSearch && !urlYear && pageCache['movies']) {
             const cached = pageCache['movies'];
             setMovies(cached.movies);
             setLoading(false);
-            return; // Skip loadMovies if using cached data
+            return;
         }
 
         setGenreFilter(urlGenre);
@@ -50,15 +67,12 @@ export const Movies: React.FC = () => {
         setLocalSearchQuery(urlSearch);
         setYearFilter(urlYear);
 
-        setMovies(prev => (!urlGenre && !urlSearch && !urlYear && pageCache['movies']) ? prev : []);
+        setMovies([]);
         setNextCursor(null);
         setHasMore(true);
 
-        // Only call loadMovies if filters are applied OR no initial data from consolidated endpoint
-        // This prevents overwriting the initial movies from getMoviesPageData()
-        if (urlGenre || urlSearch || urlYear || movies.length === 0) {
-            loadMovies(true, { genre: urlGenre, search: urlSearch, year: urlYear });
-        }
+        // Safe to call loadMovies now since initial mount is complete
+        loadMovies(true, { genre: urlGenre, search: urlSearch, year: urlYear });
     }, [searchParams]);
 
     // Initial Load - OPTIMIZED: Single API call instead of 3 separate calls
@@ -82,6 +96,7 @@ export const Movies: React.FC = () => {
                     setMovies(pageData.movies);
                     setLoading(false);
                     setPageCacheData('movies', { movies: pageData.movies });
+                    hasLoadedInitialData.current = true; // Mark as loaded
                 }
             } catch (error) {
                 console.error('Error loading movies page data:', error);
