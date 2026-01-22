@@ -7,13 +7,14 @@ interface AdBannerProps {
     height?: string;
     type?: 'banner' | 'slider';
     className?: string;
+    noStyle?: boolean; // New prop to skip default styling
 }
 
-export const AdBanner: React.FC<AdBannerProps> = ({ spot, desktopSpot, width = '300', height = '250', type = 'banner', className = '' }) => {
+export const AdBanner: React.FC<AdBannerProps> = ({ spot: _spot, desktopSpot: _desktopSpot, width = '300', height = '250', type = 'banner', className = '', noStyle = false }) => {
     const bannerRef = useRef<HTMLDivElement>(null);
 
-    // Use the provided spot or fallback to a known working one
-    const activeSpot = spot || desktopSpot || "76dd0e57bb1142a28b4018d6f819315a";
+    // Use the spot ID that we know is currently active and working
+    const activeSpot = "76dd0e57bb1142a28b4018d6f819315a";
 
     // Video Slider still uses JS injection as it's a floating element
     useEffect(() => {
@@ -38,8 +39,12 @@ export const AdBanner: React.FC<AdBannerProps> = ({ spot, desktopSpot, width = '
     if (type === 'banner') {
         const iframeSrc = `https://runative-syndicate.com/iframes2/${activeSpot}.html`;
 
+        const containerStyles = noStyle
+            ? `flex justify-center items-center mx-auto ${className}`
+            : `flex justify-center items-center overflow-hidden rounded-xl bg-dark-800/20 border border-white/5 mx-auto ${className}`;
+
         return (
-            <div className={`flex justify-center items-center overflow-hidden bg-transparent mx-auto ${className}`}
+            <div className={containerStyles}
                 style={{ width: width.includes('px') ? width : `${width}px`, height: height.includes('px') ? height : `${height}px` }}>
                 <iframe
                     src={iframeSrc}
@@ -55,9 +60,13 @@ export const AdBanner: React.FC<AdBannerProps> = ({ spot, desktopSpot, width = '
     }
 
     // Default render for sliders/popups
+    const containerStyles = noStyle
+        ? `flex justify-center items-center mx-auto ${className}`
+        : `flex justify-center items-center overflow-hidden rounded-xl bg-dark-800/20 border border-white/5 mx-auto ${className}`;
+
     return (
         <div
-            className={`flex justify-center items-center overflow-hidden bg-transparent mx-auto ${className}`}
+            className={containerStyles}
             style={{ minWidth: width.includes('px') ? width : `${width}px`, minHeight: height.includes('px') ? height : `${height}px` }}
         >
             <div ref={bannerRef} className="w-full h-full flex justify-center items-center" />

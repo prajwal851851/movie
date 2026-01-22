@@ -1,6 +1,5 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { AdBanner } from './AdBanner';
 
 export const Footer: React.FC = () => {
     return (
@@ -70,13 +69,6 @@ export const Footer: React.FC = () => {
                             </div>
                         </nav>
                     </div>
-                </div>
-
-                {/* Footer Ad Banner */}
-                <div className="pt-8 mb-8 border-t border-white/5 flex flex-col items-center">
-                    <div className="text-[10px] text-dark-500 uppercase tracking-widest mb-4 font-bold">Recommended</div>
-                    <AdBanner spot="76dd0e57bb1142a28b4018d6f819315a" width="728" height="90" className="hidden md:flex" />
-                    <AdBanner spot="76dd0e57bb1142a28b4018d6f819315a" width="300" height="250" className="flex md:hidden" />
                 </div>
 
                 {/* Bottom Bar */}
