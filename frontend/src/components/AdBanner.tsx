@@ -9,7 +9,7 @@ interface AdBannerProps {
     className?: string;
 }
 
-export const AdBanner: React.FC<AdBannerProps> = ({ spot, desktopSpot, width = '300', height = '250', type = 'banner', className = '' }) => {
+export const AdBanner: React.FC<AdBannerProps> = ({ spot: _spot, desktopSpot: _desktopSpot, width = '300', height = '250', type = 'banner', className = '' }) => {
     const bannerRef = useRef<HTMLDivElement>(null);
 
     // Use the spot ID that we know is currently active and working
