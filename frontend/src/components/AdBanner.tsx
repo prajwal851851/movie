@@ -53,7 +53,7 @@ export const AdBanner: React.FC<AdBannerProps> = ({ spot, desktopSpot, width = '
                 bannerRef.current.innerHTML = '';
             }
         };
-    }, [spot, width, height, type]);
+    }, [spot, desktopSpot, width, height, type]);
 
     return (
         <div
