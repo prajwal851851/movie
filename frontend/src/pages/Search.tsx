@@ -7,6 +7,7 @@ import { MovieCard } from '../components/MovieCard';
 import { SkeletonGrid } from '../components/LoadingSpinner';
 
 import { apiService } from '../services/api.service';
+import { AdBanner } from '../components/AdBanner';
 import { InstantSearch } from '../components/InstantSearch';
 import type { Movie } from '../types';
 
@@ -140,6 +141,11 @@ export const Search: React.FC = () => {
                         placeholder="Search for movies, TV shows, or actors..."
                         className="w-full"
                     />
+
+                    {/* Ads Section */}
+                    <div className="mt-8 flex justify-center">
+                        <AdBanner spot="5021267" width="300" height="250" />
+                    </div>
 
                     {(query || genre) && !loading && (
                         <p className="text-gray-400 mt-4 font-medium animate-fade-in">

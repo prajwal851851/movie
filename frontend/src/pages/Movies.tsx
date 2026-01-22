@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { MovieCard } from '../components/MovieCard';
+import { AdBanner } from '../components/AdBanner';
 import { SkeletonGrid } from '../components/LoadingSpinner';
 import { apiService } from '../services/api.service';
 import { FilterDropdown } from '../components/FilterDropdown';
@@ -290,8 +291,13 @@ export const Movies: React.FC = () => {
 
             {/* Content Grid */}
             <div className="px-6 md:px-12 space-y-8 pt-10">
-                {/* Main Grid Header */}
-                <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                {/* Ads Section */}
+                <div className="mb-10 flex justify-center">
+                    <AdBanner spot="5021267" width="300" height="250" />
+                </div>
+
+                {/* Filters Row */}
+                <div className="flex flex-wrap items-center gap-4 mb-10 p-6 bg-dark-800/30 rounded-3xl border border-white/5 backdrop-blur-xl sticky top-20 z-40 transition-all hover:bg-dark-800/50 shadow-2xl">
                     <h3 className="text-xl font-semibold text-gray-200 uppercase tracking-wider">
                         {searchQuery || yearFilter || genreFilter ? 'Search Results' : 'Explore All Movies'}
                     </h3>

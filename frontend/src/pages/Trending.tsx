@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { MovieCard } from '../components/MovieCard';
+import { AdBanner } from '../components/AdBanner';
 import { SkeletonGrid } from '../components/LoadingSpinner';
 import { InstantSearch } from '../components/InstantSearch';
 import { FilterDropdown } from '../components/FilterDropdown';
@@ -266,41 +267,49 @@ export const Trending: React.FC = () => {
                             />
                         </div>
                     </div>
-                    <div className="relative flex items-center">
-                        {searchOpen ? (
-                            <div className="flex items-center gap-3 animate-fade-in bg-dark-800/80 backdrop-blur-md rounded-full px-2 py-1 ring-1 ring-white/10 shadow-2xl">
-                                <InstantSearch
-                                    value={localSearchQuery}
-                                    onChange={setLocalSearchQuery}
-                                    onSearch={(val) => {
-                                        setSearchQuery(val);
-                                    }}
-                                    placeholder="Search trending titles..."
-                                    className="w-64 sm:w-80"
-                                    autoFocus
-                                />
+
+                    {/* Ads Section */}
+                    <div className="mt-10 flex justify-center">
+                        <AdBanner spot="5021267" width="300" height="250" />
+                    </div>
+
+                    <div className="px-6 md:px-12 space-y-8 pt-10">
+                        <div className="relative flex items-center">
+                            {searchOpen ? (
+                                <div className="flex items-center gap-3 animate-fade-in bg-dark-800/80 backdrop-blur-md rounded-full px-2 py-1 ring-1 ring-white/10 shadow-2xl">
+                                    <InstantSearch
+                                        value={localSearchQuery}
+                                        onChange={setLocalSearchQuery}
+                                        onSearch={(val) => {
+                                            setSearchQuery(val);
+                                        }}
+                                        placeholder="Search trending titles..."
+                                        className="w-64 sm:w-80"
+                                        autoFocus
+                                    />
+                                    <button
+                                        onClick={() => {
+                                            setSearchOpen(false);
+                                            setLocalSearchQuery('');
+                                            setSearchQuery('');
+                                        }}
+                                        className="text-gray-400 hover:text-white transition-colors p-2"
+                                    >
+                                        ✕
+                                    </button>
+                                </div>
+                            ) : (
                                 <button
-                                    onClick={() => {
-                                        setSearchOpen(false);
-                                        setLocalSearchQuery('');
-                                        setSearchQuery('');
-                                    }}
-                                    className="text-gray-400 hover:text-white transition-colors p-2"
+                                    onClick={() => setSearchOpen(true)}
+                                    className="p-4 bg-white/5 hover:bg-white/10 text-white rounded-full transition-all hover:scale-110 shadow-xl ring-1 ring-white/10 group"
+                                    aria-label="Open Search"
                                 >
-                                    ✕
+                                    <svg className="w-6 h-6 text-gray-400 group-hover:text-primary transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                                    </svg>
                                 </button>
-                            </div>
-                        ) : (
-                            <button
-                                onClick={() => setSearchOpen(true)}
-                                className="p-4 bg-white/5 hover:bg-white/10 text-white rounded-full transition-all hover:scale-110 shadow-xl ring-1 ring-white/10 group"
-                                aria-label="Open Search"
-                            >
-                                <svg className="w-6 h-6 text-gray-400 group-hover:text-primary transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                                </svg>
-                            </button>
-                        )}
+                            )}
+                        </div>
                     </div>
                 </div>
             </div>

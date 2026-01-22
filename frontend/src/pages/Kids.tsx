@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { MovieCard } from '../components/MovieCard';
+import { AdBanner } from '../components/AdBanner';
 import { SkeletonGrid } from '../components/LoadingSpinner';
 import { apiService } from '../services/api.service';
 import { FilterDropdown } from '../components/FilterDropdown';
@@ -197,6 +198,11 @@ export const Kids: React.FC = () => {
 
     return (
         <div className="min-h-screen bg-dark-900 pb-20">
+            {/* Ads Section */}
+            <div className="pt-24 pb-4 flex justify-center">
+                <AdBanner spot="5021267" width="300" height="250" />
+            </div>
+
             {/* Sticky Filter Bar */}
             <div className="sticky top-[104px] md:top-[72px] z-40 px-6 py-4 flex flex-wrap items-center justify-between gap-4 bg-dark-900/95 backdrop-blur-md border-b border-white/5 shadow-lg transition-all duration-300">
                 <div className="flex items-baseline gap-4">
