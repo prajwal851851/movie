@@ -28,7 +28,7 @@ def get_tmdb_rating(movie):
         tmdb_id = None
         media_type = None
         
-        find_res = requests.get(find_url, params=find_params, timeout=3)
+        find_res = requests.get(find_url, params=find_params, timeout=8)  # Increased from 3s to 8s
         if find_res.status_code == 200:
             find_data = find_res.json()
             movie_results = find_data.get('movie_results', [])
@@ -53,7 +53,7 @@ def get_tmdb_rating(movie):
             
         # 3. Fetch the actual vote_average
         url = f"https://api.themoviedb.org/3/{media_type}/{tmdb_id}"
-        response = requests.get(url, params={'api_key': api_key}, timeout=3)
+        response = requests.get(url, params={'api_key': api_key}, timeout=8)  # Increased from 3s to 8s
         
         if response.status_code == 200:
             data = response.json()
@@ -64,8 +64,13 @@ def get_tmdb_rating(movie):
                 return float(vote_average)
         
         return None
+    except requests.Timeout:
+        # Suppress timeout errors - they're expected and handled with fallback
+        return None
     except Exception as e:
-        print(f"Error fetching TMDB rating for {movie.imdb_id}: {e}")
+        # Only log unexpected errors
+        if 'timeout' not in str(e).lower():
+            print(f"Error fetching TMDB rating for {movie.imdb_id}: {e}")
         return None
 
 @api_view(['GET'])
@@ -249,6 +254,9 @@ def fetch_tmdb_reviews(request, imdb_id):
             
             print(f"Total TMDB reviews fetched and CACHED for {imdb_id}: {len(reviews)}")
             return Response({'reviews': reviews})
+            
+        # Return empty list if TMDB status is not 200
+        return Response({'reviews': []})
             
     except Movie.DoesNotExist:
         return Response({'reviews': []})

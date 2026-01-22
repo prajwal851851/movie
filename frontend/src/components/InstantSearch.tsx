@@ -57,7 +57,7 @@ export const InstantSearch: React.FC<InstantSearchProps> = ({
             // Only update if this is still the latest request
             if (queryId === latestQueryId.current) {
                 setSuggestions(data);
-                setIsOpen(data.length > 0);
+                setIsOpen(true);
                 setSelectedIndex(-1);
             }
         } catch (error) {
@@ -95,7 +95,7 @@ export const InstantSearch: React.FC<InstantSearchProps> = ({
             e.preventDefault();
             setSelectedIndex(prev => (prev > 0 ? prev - 1 : prev));
         } else if (e.key === 'Enter') {
-            if (selectedIndex >= 0) {
+            if (selectedIndex >= 0 && suggestions.length > 0) {
                 e.preventDefault();
                 handleSelect(suggestions[selectedIndex]);
             } else if (value.trim()) {
@@ -125,7 +125,7 @@ export const InstantSearch: React.FC<InstantSearchProps> = ({
                     value={value}
                     onChange={handleInputChange}
                     onKeyDown={handleKeyDown}
-                    onFocus={() => value.length >= 2 && suggestions.length > 0 && setIsOpen(true)}
+                    onFocus={() => value.length >= 2 && setIsOpen(true)}
                     placeholder={placeholder}
                     autoFocus={autoFocus}
                     className="w-full bg-black/50 border border-white/30 text-white text-sm px-4 py-2 rounded-full focus:border-white transition-all placeholder-gray-400 outline-none"
@@ -146,35 +146,42 @@ export const InstantSearch: React.FC<InstantSearchProps> = ({
             </div>
 
             {/* Suggestions Dropdown */}
-            {isOpen && suggestions.length > 0 && (
+            {isOpen && value.length >= 2 && (
                 <div className="absolute top-full left-0 right-0 mt-2 bg-dark-800 border border-white/10 rounded-lg shadow-2xl overflow-hidden z-[100] animate-fade-in backdrop-blur-xl">
                     <div className="max-h-[400px] overflow-y-auto">
-                        {suggestions.map((movie, index) => (
-                            <div
-                                key={movie.imdb_id}
-                                onClick={() => handleSelect(movie)}
-                                onMouseEnter={() => setSelectedIndex(index)}
-                                className={`flex items-center gap-4 p-3 cursor-pointer transition-colors ${index === selectedIndex ? 'bg-primary/20 text-white' : 'text-gray-300 hover:bg-white/5'
-                                    }`}
-                            >
-                                <div className="w-10 h-14 shrink-0 overflow-hidden rounded bg-dark-900">
-                                    {movie.poster_url ? (
-                                        <img src={movie.poster_url} alt="" className="w-full h-full object-cover" />
-                                    ) : (
-                                        <div className="w-full h-full flex items-center justify-center text-xs">🎬</div>
-                                    )}
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                    <div className="font-bold text-sm truncate">{movie.title}</div>
-                                    <div className="flex items-center gap-2 text-xs text-gray-500 mt-0.5">
-                                        <span>{movie.year}</span>
-                                        <span className="px-1 border border-gray-700 rounded text-[10px] uppercase">
-                                            {movie.content_type === 'series' ? 'TV' : 'Movie'}
-                                        </span>
+                        {suggestions.length > 0 ? (
+                            suggestions.map((movie, index) => (
+                                <div
+                                    key={movie.imdb_id}
+                                    onClick={() => handleSelect(movie)}
+                                    onMouseEnter={() => setSelectedIndex(index)}
+                                    className={`flex items-center gap-4 p-3 cursor-pointer transition-colors ${index === selectedIndex ? 'bg-primary/20 text-white' : 'text-gray-300 hover:bg-white/5'
+                                        }`}
+                                >
+                                    <div className="w-10 h-14 shrink-0 overflow-hidden rounded bg-dark-900">
+                                        {movie.poster_url ? (
+                                            <img src={movie.poster_url} alt="" className="w-full h-full object-cover" />
+                                        ) : (
+                                            <div className="w-full h-full flex items-center justify-center text-xs">🎬</div>
+                                        )}
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                        <div className="font-bold text-sm truncate">{movie.title}</div>
+                                        <div className="flex items-center gap-2 text-xs text-gray-500 mt-0.5">
+                                            <span>{movie.year}</span>
+                                            <span className="px-1 border border-gray-700 rounded text-[10px] uppercase">
+                                                {movie.content_type === 'series' ? 'TV' : 'Movie'}
+                                            </span>
+                                        </div>
                                     </div>
                                 </div>
+                            ))
+                        ) : !loading && (
+                            <div className="p-6 text-center">
+                                <div className="text-gray-400 text-sm font-medium">No results found for "{value}"</div>
+                                <div className="text-gray-500 text-xs mt-1">Try another keyword or content type</div>
                             </div>
-                        ))}
+                        )}
                     </div>
                 </div>
             )}
