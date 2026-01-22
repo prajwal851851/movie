@@ -11,6 +11,7 @@ import { ReviewSection } from '../components/ReviewSection';
 import { CastSection } from '../components/CastSection';
 import { ShareButton } from '../components/ShareButton';
 import { SEOMeta } from '../components/SEOMeta';
+import { NativeAd } from '../components/NativeAd';
 import { AdBanner } from '../components/AdBanner';
 import type { Movie, StreamingLink } from '../types';
 
@@ -1228,6 +1229,9 @@ export const Watch: React.FC = () => {
                                     <AdBanner spot="76dd0e57bb1142a28b4018d6f819315a" width="300" height="250" className="flex md:hidden" />
                                 </div>
                             </div>
+
+                            {/* Native Exit Popup Ad */}
+                            <NativeAd />
 
                             {/* Extended Details */}
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-8 pt-8 border-t border-gray-800">
