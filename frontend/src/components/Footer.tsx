@@ -81,6 +81,17 @@ export const Footer: React.FC = () => {
                             Made with ❤️ for movie lovers worldwide
                         </p>
                     </div>
+
+                    {/* Support Reminder */}
+                    <div className="mt-8 flex justify-center">
+                        <div className="text-[9px] text-gray-600 uppercase tracking-[0.3em] flex items-center gap-4 select-none opacity-50 hover:opacity-100 transition-opacity">
+                            <span className="cursor-default">Enjoying the site?</span>
+                            <span className="w-1 h-1 bg-gray-800 rounded-full"></span>
+                            <span className="cursor-default">Support us by disabling AdBlock</span>
+                            <span className="w-1 h-1 bg-gray-800 rounded-full"></span>
+                            <span className="cursor-default">Premium Experience Guaranteed</span>
+                        </div>
+                    </div>
                 </div>
             </div>
         </footer>

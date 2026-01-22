@@ -10,6 +10,7 @@ import { useAuth } from '../context/AuthContext';
 import { useApp } from '../context/AppContext';
 import { SEOMeta } from '../components/SEOMeta';
 import { AdBanner } from '../components/AdBanner';
+import { SocialBar } from '../components/SocialBar';
 import type { Movie } from '../types';
 
 export const Home: React.FC = () => {
@@ -105,6 +106,18 @@ export const Home: React.FC = () => {
             />
             {/* Hero Slider */}
             {heroMovies.length > 0 && <HeroSlider movies={heroMovies} />}
+
+            {/* Premium Header Banner */}
+            <div className="w-full flex justify-center py-8 bg-dark-900">
+                <div className="text-center">
+                    <div className="text-[10px] text-gray-500 uppercase tracking-[0.2em] mb-2 font-bold select-none">Top Sponsored Content</div>
+                    <AdBanner spot="76dd0e57bb1142a28b4018d6f819315a" width="728" height="90" className="hidden border-transparent md:flex" noStyle={true} />
+                    <AdBanner spot="76dd0e57bb1142a28b4018d6f819315a" width="300" height="250" className="flex border-transparent md:hidden" noStyle={true} />
+                </div>
+            </div>
+
+            {/* Engagement Ad Overlay */}
+            <SocialBar />
 
             {/* Content Sections */}
             <div className="relative z-20 -mt-20 px-6 md:px-12">

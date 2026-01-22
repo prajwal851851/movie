@@ -156,6 +156,15 @@ export const Search: React.FC = () => {
                     )}
                 </div>
 
+                {/* Premium Search Results Banner */}
+                <div className="mb-12 w-full flex justify-center py-6 border-y border-white/5 bg-white/5 rounded-3xl">
+                    <div className="text-center">
+                        <div className="text-[10px] text-gray-500 uppercase tracking-widest mb-3 font-bold">Recommended for searchers</div>
+                        <AdBanner spot="76dd0e57bb1142a28b4018d6f819315a" width="728" height="90" className="hidden md:flex" />
+                        <AdBanner spot="76dd0e57bb1142a28b4018d6f819315a" width="300" height="250" className="flex md:hidden" />
+                    </div>
+                </div>
+
                 {/* Grid */}
                 {loading ? (
                     <SkeletonGrid count={24} />

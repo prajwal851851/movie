@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { createPortal } from 'react-dom';
 import { useParams, useNavigate } from 'react-router-dom';
 import Hls from 'hls.js';
 import { apiService } from '../services/api.service';
@@ -12,6 +11,7 @@ import { CastSection } from '../components/CastSection';
 import { ShareButton } from '../components/ShareButton';
 import { SEOMeta } from '../components/SEOMeta';
 import { AdBanner } from '../components/AdBanner';
+import { SocialBar } from '../components/SocialBar';
 import type { Movie, StreamingLink } from '../types';
 
 export const Watch: React.FC = () => {
@@ -1320,6 +1320,7 @@ export const Watch: React.FC = () => {
                     </div>
                 </div>
             </div>
+            <SocialBar />
         </div>
     );
 };
