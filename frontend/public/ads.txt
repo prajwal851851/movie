@@ -1,1 +1,2 @@
-tsyndicate.com, 298424, DIRECT
+# TrafficStars Ads.txt
+trafficstars.com, 81316, DIRECT
