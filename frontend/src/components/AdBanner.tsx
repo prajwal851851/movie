@@ -1,14 +1,15 @@
 import React, { useEffect, useRef } from 'react';
 
 interface AdBannerProps {
-    spot: string;
+    spot: string; // Mobile spot (default)
+    desktopSpot?: string; // Optional desktop spot
     width?: string;
     height?: string;
     type?: 'banner' | 'slider';
     className?: string;
 }
 
-export const AdBanner: React.FC<AdBannerProps> = ({ spot, width = '300', height = '250', type = 'banner', className = '' }) => {
+export const AdBanner: React.FC<AdBannerProps> = ({ spot, desktopSpot, width = '300', height = '250', type = 'banner', className = '' }) => {
     const bannerRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
@@ -17,18 +18,22 @@ export const AdBanner: React.FC<AdBannerProps> = ({ spot, width = '300', height 
         // Clear previous ad if any
         bannerRef.current.innerHTML = '';
 
+        // Determine which spot to use based on screen width
+        const isDesktop = window.innerWidth >= 768;
+        const activeSpot = (isDesktop && desktopSpot) ? desktopSpot : spot;
+
         const script = document.createElement('script');
         script.type = 'text/javascript';
-        
+
         if (type === 'banner') {
             script.src = `//cdn.runative-syndicate.com/sdk/v1/bi.js`;
-            script.setAttribute('data-ts-spot', spot);
+            script.setAttribute('data-ts-spot', activeSpot);
             script.setAttribute('data-ts-width', width);
             script.setAttribute('data-ts-height', height);
         } else {
             // Video Slider / Instant Message type
             script.src = `https://cdn.trafficstars.com/sdk/v1/mi.js`;
-            script.setAttribute('data-ts-spot', spot);
+            script.setAttribute('data-ts-spot', activeSpot);
             script.setAttribute('data-ts-width', width.includes('px') ? width : `${width}px`);
             script.setAttribute('data-ts-height', height.includes('px') ? height : `${height}px`);
             script.setAttribute('data-ts-right', '10px');
@@ -51,7 +56,7 @@ export const AdBanner: React.FC<AdBannerProps> = ({ spot, width = '300', height 
     }, [spot, width, height, type]);
 
     return (
-        <div 
+        <div
             className={`flex justify-center items-center overflow-hidden rounded-xl bg-dark-800/20 border border-white/5 mx-auto ${className}`}
             style={{ minWidth: width.includes('px') ? width : `${width}px`, minHeight: height.includes('px') ? height : `${height}px` }}
         >

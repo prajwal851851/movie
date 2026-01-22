@@ -200,7 +200,7 @@ export const Kids: React.FC = () => {
         <div className="min-h-screen bg-dark-900 pb-20">
             {/* Ads Section */}
             <div className="pt-24 pb-4 flex justify-center">
-                <AdBanner spot="5021267" width="300" height="250" />
+                <AdBanner spot="5021267" desktopSpot="5022033" width="300" height="250" />
             </div>
 
             {/* Sticky Filter Bar */}

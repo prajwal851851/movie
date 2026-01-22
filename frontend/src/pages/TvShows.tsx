@@ -275,7 +275,7 @@ export const TvShows: React.FC = () => {
             <div className="px-6 md:px-12 space-y-8 pt-10">
                 {/* Ads Section */}
                 <div className="mb-10 flex justify-center">
-                    <AdBanner spot="5021267" width="300" height="250" />
+                    <AdBanner spot="5021267" desktopSpot="5022033" width="300" height="250" />
                 </div>
 
                 {/* Filters Row */}

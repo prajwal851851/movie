@@ -65,6 +65,10 @@ urlpatterns = [
     path('sitemap.xml', force_sitemap_domain(sitemap_index), {'sitemaps': sitemaps}, name='django.contrib.sitemaps.views.index'),
     re_path(r'^sitemap-(?P<section>.+)\.xml$', force_sitemap_domain(sitemap), {'sitemaps': sitemaps}, name='django.contrib.sitemaps.views.sitemap'),
     
+    # Static Crawl Files
+    path('robots.txt', TemplateView.as_view(template_name="robots.txt", content_type="text/plain")),
+    path('ads.txt', TemplateView.as_view(template_name="ads.txt", content_type="text/plain")),
+    
     # SPA Fallback: Serve index.html for any other non-API route
     # Exclude sitemap, api, admin, and other static assets explicitly
     re_path(r'^((?!(api|admin|static|media|player|sitemap|robots\.txt|favicon\.ico)).)*$', TemplateView.as_view(template_name='index.html'), name='spa-fallback'),

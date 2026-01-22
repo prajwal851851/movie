@@ -155,7 +155,7 @@ export const Home: React.FC = () => {
                         {/* Sidebar Banner Ad */}
                         <div className="animate-fade-in flex flex-col items-center p-4 bg-dark-800/20 rounded-2xl border border-white/5">
                             <div className="text-[10px] text-dark-400 uppercase tracking-widest mb-2 font-bold font-sans">Sponsored</div>
-                            <AdBanner spot="5021267" width="300" height="250" />
+                            <AdBanner spot="5021267" desktopSpot="5022033" width="300" height="250" />
                         </div>
 
                         <ContinueWatchingSidebar />

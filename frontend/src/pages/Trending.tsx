@@ -270,7 +270,7 @@ export const Trending: React.FC = () => {
 
                     {/* Ads Section */}
                     <div className="mt-10 flex justify-center">
-                        <AdBanner spot="5021267" width="300" height="250" />
+                        <AdBanner spot="5021267" desktopSpot="5022033" width="300" height="250" />
                     </div>
 
                     <div className="px-6 md:px-12 space-y-8 pt-10">
