@@ -12,48 +12,51 @@ interface AdBannerProps {
 export const AdBanner: React.FC<AdBannerProps> = ({ spot, desktopSpot, width = '300', height = '250', type = 'banner', className = '' }) => {
     const bannerRef = useRef<HTMLDivElement>(null);
 
+    // Detect if we are on a mobile device more reliably
+    const isMobileDevice = () => {
+        return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || window.innerWidth < 768;
+    };
+
+    const isDesktop = !isMobileDevice();
+    const activeSpot = (isDesktop && desktopSpot) ? desktopSpot : spot;
+
+    // Use Iframe for Banners as it's more stable for React/Mobile
+    if (type === 'banner') {
+        const iframeSrc = `https://tsyndicate.com/iframes2/${activeSpot}.html?w=${width}&h=${height}`;
+        
+        return (
+            <div className={`flex justify-center items-center overflow-hidden rounded-xl bg-dark-800/20 border border-white/5 mx-auto ${className}`}
+                 style={{ width: width.includes('px') ? width : `${width}px`, height: height.includes('px') ? height : `${height}px` }}>
+                <iframe
+                    src={iframeSrc}
+                    width={width}
+                    height={height}
+                    frameBorder="0"
+                    scrolling="no"
+                    style={{ border: 'none' }}
+                    sandbox="allow-same-origin allow-popups allow-forms allow-scripts"
+                />
+            </div>
+        );
+    }
+
+    // Video Slider still uses JS injection as it's a floating element
     useEffect(() => {
-        if (!bannerRef.current) return;
-
-        // Clear previous ad if any
+        if (!bannerRef.current || type === 'banner') return;
+        
         bannerRef.current.innerHTML = '';
-
-        // Determine which spot to use based on screen width
-        const isDesktop = window.innerWidth >= 768;
-        const activeSpot = (isDesktop && desktopSpot) ? desktopSpot : spot;
-
         const script = document.createElement('script');
         script.type = 'text/javascript';
-
-        if (type === 'banner') {
-            script.src = `https://cdn.tsyndicate.com/sdk/v1/bi.js`;
-            script.setAttribute('data-ts-spot', activeSpot);
-            script.setAttribute('data-ts-width', width);
-            script.setAttribute('data-ts-height', height);
-        } else {
-            // Video Slider / Instant Message type
-            script.src = `https://cdn.tsyndicate.com/sdk/v1/mi.js`;
-            script.setAttribute('data-ts-spot', activeSpot);
-            script.setAttribute('data-ts-width', width.includes('px') ? width : `${width}px`);
-            script.setAttribute('data-ts-height', height.includes('px') ? height : `${height}px`);
-            script.setAttribute('data-ts-right', '10px');
-            script.setAttribute('data-ts-bottom', '10px');
-            script.setAttribute('data-ts-button-color', 'red');
-            script.setAttribute('data-ts-instant-message', 'true');
-            script.setAttribute('data-ts-cookie-expires', '1');
-        }
-
+        script.src = `https://cdn.tsyndicate.com/sdk/v1/mi.js`;
+        script.setAttribute('data-ts-spot', activeSpot);
+        script.setAttribute('data-ts-width', width.includes('px') ? width : `${width}px`);
+        script.setAttribute('data-ts-height', height.includes('px') ? height : `${height}px`);
         script.async = true;
         script.defer = true;
-
         bannerRef.current.appendChild(script);
 
-        return () => {
-            if (bannerRef.current) {
-                bannerRef.current.innerHTML = '';
-            }
-        };
-    }, [spot, desktopSpot, width, height, type]);
+        return () => { if (bannerRef.current) bannerRef.current.innerHTML = ''; };
+    }, [activeSpot, width, height, type]);
 
     return (
         <div
