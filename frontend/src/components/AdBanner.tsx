@@ -26,7 +26,7 @@ export const AdBanner: React.FC<AdBannerProps> = ({ spot, desktopSpot, width = '
         script.type = 'text/javascript';
 
         if (type === 'banner') {
-            script.src = `//cdn.runative-syndicate.com/sdk/v1/bi.js`;
+            script.src = `https://cdn.trafficstars.com/sdk/v1/bi.js`;
             script.setAttribute('data-ts-spot', activeSpot);
             script.setAttribute('data-ts-width', width);
             script.setAttribute('data-ts-height', height);
