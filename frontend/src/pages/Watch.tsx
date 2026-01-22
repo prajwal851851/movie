@@ -1213,6 +1213,71 @@ export const Watch: React.FC = () => {
                                 </div>
                             </div>
 
+                            {/* TV Show: Seasons & Episodes - Moved here for better visibility */}
+                            {movie.content_type === 'series' && movie.metadata?.seasons && (
+                                <div className="space-y-6 animate-fade-in py-8 border-y border-gray-800/50 mb-6">
+                                    <div className="flex items-center justify-between">
+                                        <h3 className="text-2xl font-bold text-white flex items-center gap-2">
+                                            <span className="text-primary text-3xl">▦</span> Episodes
+                                        </h3>
+
+                                        {/* Season Selector */}
+                                        <div className="relative">
+                                            <select
+                                                value={selectedSeason}
+                                                onChange={(e) => {
+                                                    setSelectedSeason(Number(e.target.value));
+                                                    setSelectedEpisode(1); // Reset episode
+                                                }}
+                                                className="appearance-none bg-dark-800 border border-gray-700 text-white py-2 pl-4 pr-10 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary cursor-pointer font-semibold transition-all hover:bg-dark-700"
+                                            >
+                                                {movie.metadata?.seasons.map(season => (
+                                                    <option key={season.season_number} value={season.season_number}>
+                                                        {season.name || `Season ${season.season_number}`}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                            <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-gray-400">
+                                                <svg className="fill-current h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M9.293 12.95l.707.707L15.657 8l-1.414-1.414L10 10.828 5.757 6.586 4.343 8z" /></svg>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Enhanced Visibility Episode Selector */}
+                                    <div className="mt-8 bg-black/40 rounded-2xl border border-white/5 p-6 backdrop-blur-sm">
+                                        <div className="flex items-center justify-between mb-6">
+                                            <div className="flex items-center gap-3">
+                                                <div className="w-1 h-6 bg-primary rounded-full" />
+                                                <h4 className="text-xs font-black uppercase tracking-[0.25em] text-gray-400">Select Episode</h4>
+                                            </div>
+                                            <div className="text-[10px] font-bold text-gray-600 uppercase tracking-widest">
+                                                Season {selectedSeason} • {movie.metadata?.seasons.find(s => s.season_number === selectedSeason)?.episode_count || 0} Episodes
+                                            </div>
+                                        </div>
+
+                                        <div className="grid grid-cols-6 sm:grid-cols-8 md:grid-cols-10 lg:grid-cols-12 xl:grid-cols-14 gap-2.5">
+                                            {Array.from({ length: movie.metadata?.seasons.find(s => s.season_number === selectedSeason)?.episode_count || 0 }).map((_, idx) => {
+                                                const episodeNum = idx + 1;
+                                                const isSelected = selectedEpisode === episodeNum;
+
+                                                return (
+                                                    <button
+                                                        key={episodeNum}
+                                                        onClick={() => setSelectedEpisode(episodeNum)}
+                                                        className={`h-10 w-10 flex items-center justify-center rounded-xl text-sm font-black transition-all duration-300 border ${isSelected
+                                                            ? 'bg-primary border-primary text-white shadow-[0_0_25px_rgba(229,9,20,0.4)] z-10 scale-110'
+                                                            : 'bg-white/5 border-white/10 text-gray-500 hover:bg-white/10 hover:border-white/30 hover:text-white'
+                                                            }`}
+                                                    >
+                                                        {episodeNum < 10 ? `0${episodeNum}` : episodeNum}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
                             {/* Synopsis Section */}
                             <div className="space-y-4 animate-fade-in">
                                 <h3 className="text-xl font-black uppercase tracking-wider text-primary">Synopsis</h3>
@@ -1346,70 +1411,6 @@ export const Watch: React.FC = () => {
                         </div>
                     </div>
 
-                    {/* TV Show: Seasons & Episodes */}
-                    {movie.content_type === 'series' && movie.metadata?.seasons && (
-                        <div className="space-y-6 animate-fade-in py-8 border-y border-gray-800/50">
-                            <div className="flex items-center justify-between">
-                                <h3 className="text-2xl font-bold text-white flex items-center gap-2">
-                                    <span className="text-primary text-3xl">▦</span> Episodes
-                                </h3>
-
-                                {/* Season Selector */}
-                                <div className="relative">
-                                    <select
-                                        value={selectedSeason}
-                                        onChange={(e) => {
-                                            setSelectedSeason(Number(e.target.value));
-                                            setSelectedEpisode(1); // Reset episode
-                                        }}
-                                        className="appearance-none bg-dark-800 border border-gray-700 text-white py-2 pl-4 pr-10 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary cursor-pointer font-semibold transition-all hover:bg-dark-700"
-                                    >
-                                        {movie.metadata?.seasons.map(season => (
-                                            <option key={season.season_number} value={season.season_number}>
-                                                {season.name || `Season ${season.season_number}`}
-                                            </option>
-                                        ))}
-                                    </select>
-                                    <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-gray-400">
-                                        <svg className="fill-current h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M9.293 12.95l.707.707L15.657 8l-1.414-1.414L10 10.828 5.757 6.586 4.343 8z" /></svg>
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Enhanced Visibility Episode Selector */}
-                            <div className="mt-8 bg-black/40 rounded-2xl border border-white/5 p-6 backdrop-blur-sm">
-                                <div className="flex items-center justify-between mb-6">
-                                    <div className="flex items-center gap-3">
-                                        <div className="w-1 h-6 bg-primary rounded-full" />
-                                        <h4 className="text-xs font-black uppercase tracking-[0.25em] text-gray-400">Select Episode</h4>
-                                    </div>
-                                    <div className="text-[10px] font-bold text-gray-600 uppercase tracking-widest">
-                                        Season {selectedSeason} • {movie.metadata?.seasons.find(s => s.season_number === selectedSeason)?.episode_count || 0} Episodes
-                                    </div>
-                                </div>
-
-                                <div className="grid grid-cols-6 sm:grid-cols-8 md:grid-cols-10 lg:grid-cols-12 xl:grid-cols-14 gap-2.5">
-                                    {Array.from({ length: movie.metadata?.seasons.find(s => s.season_number === selectedSeason)?.episode_count || 0 }).map((_, idx) => {
-                                        const episodeNum = idx + 1;
-                                        const isSelected = selectedEpisode === episodeNum;
-
-                                        return (
-                                            <button
-                                                key={episodeNum}
-                                                onClick={() => setSelectedEpisode(episodeNum)}
-                                                className={`h-10 w-10 flex items-center justify-center rounded-xl text-sm font-black transition-all duration-300 border ${isSelected
-                                                    ? 'bg-primary border-primary text-white shadow-[0_0_25px_rgba(229,9,20,0.4)] z-10 scale-110'
-                                                    : 'bg-white/5 border-white/10 text-gray-500 hover:bg-white/10 hover:border-white/30 hover:text-white'
-                                                    }`}
-                                            >
-                                                {episodeNum < 10 ? `0${episodeNum}` : episodeNum}
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            </div>
-                        </div>
-                    )}
 
                     {/* Cast Section */}
                     <div className="mt-12">
