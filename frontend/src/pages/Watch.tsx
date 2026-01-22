@@ -11,7 +11,6 @@ import { ReviewSection } from '../components/ReviewSection';
 import { CastSection } from '../components/CastSection';
 import { ShareButton } from '../components/ShareButton';
 import { SEOMeta } from '../components/SEOMeta';
-import { NativeAd } from '../components/NativeAd';
 import { AdBanner } from '../components/AdBanner';
 import type { Movie, StreamingLink } from '../types';
 
@@ -38,8 +37,6 @@ export const Watch: React.FC = () => {
     const [selectedSeason, setSelectedSeason] = useState(1);
     const [selectedEpisode, setSelectedEpisode] = useState(1);
 
-    // AdBlock Modal State
-    const [showAdBlockModal, setShowAdBlockModal] = useState(true);
     const [, setEstimatedTime] = useState(0);
     const estimatedTimeRef = useRef(0);
 
@@ -121,8 +118,6 @@ export const Watch: React.FC = () => {
 
     useEffect(() => {
         if (imdbId) {
-            // Reset modal state when movie changes
-            setShowAdBlockModal(true);
             loadMovie();
         }
     }, [imdbId]);
@@ -167,24 +162,13 @@ export const Watch: React.FC = () => {
         showControls();
     }, []);
 
-    // Effect to handle actual mounting of video source when selectedLink changes or modal is dismissed
+    // Effect to handle actual mounting of video source when selectedLink changes
     useEffect(() => {
-        if (!showAdBlockModal && selectedLink) {
+        if (selectedLink) {
             mountVideoSource(selectedLink);
         }
-    }, [showAdBlockModal, selectedLink]);
+    }, [selectedLink]);
 
-    // Lock body scroll when modal is active to prevent background scrolling
-    useEffect(() => {
-        if (showAdBlockModal) {
-            document.body.style.overflow = 'hidden';
-        } else {
-            document.body.style.overflow = 'unset';
-        }
-        return () => {
-            document.body.style.overflow = 'unset';
-        };
-    }, [showAdBlockModal]);
 
     const fetchImdbRating = async (imdbId: string) => {
         try {
@@ -460,7 +444,7 @@ export const Watch: React.FC = () => {
 
     // Reload video when season/episode changes
     useEffect(() => {
-        if (movie?.content_type === 'series' && selectedLink && !showAdBlockModal) {
+        if (movie?.content_type === 'series' && selectedLink) {
             mountVideoSource(selectedLink);
             // Save episode change immediately
             handleProgressUpdate();
@@ -470,7 +454,7 @@ export const Watch: React.FC = () => {
 
     // Shadow timer for iframes
     useEffect(() => {
-        if (isHlsOrDirect || showAdBlockModal || !movie) return;
+        if (isHlsOrDirect || !movie) return;
 
         const interval = setInterval(() => {
             if (document.visibilityState === 'visible') {
@@ -483,7 +467,7 @@ export const Watch: React.FC = () => {
         }, 1000);
 
         return () => clearInterval(interval);
-    }, [isHlsOrDirect, showAdBlockModal, movie, selectedSeason, selectedEpisode]);
+    }, [isHlsOrDirect, movie, selectedSeason, selectedEpisode]);
 
     const handleProgressUpdate = () => {
         if (!movie) return;
@@ -695,10 +679,6 @@ export const Watch: React.FC = () => {
         setRefreshing(false);
     };
 
-    const handleModalDismiss = () => {
-        setShowAdBlockModal(false);
-        // useEffect will pick up the change and mount the video
-    };
 
     const handleInteraction = async (type: 'like' | 'dislike') => {
         if (!movie) return;
@@ -810,13 +790,13 @@ export const Watch: React.FC = () => {
 
                     {/* Inner rounded container that clips the video/iframe */}
                     <div className="w-full h-full bg-black rounded-2xl overflow-hidden shadow-[0_0_50px_rgba(0,0,0,0.5)] ring-1 ring-white/10 relative">
-                        {playerLoading && !showAdBlockModal && (
+                        {playerLoading && (
                             <div className="absolute inset-0 bg-black flex items-center justify-center z-20">
                                 <LoadingSpinner size="lg" />
                             </div>
                         )}
 
-                        {!showAdBlockModal && error ? (
+                        {error ? (
                             <div className="absolute inset-0 flex items-center justify-center z-10 p-6 bg-black/90">
                                 <div className="text-center space-y-6 max-w-md animate-fade-in">
                                     <div className="w-20 h-20 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
@@ -843,9 +823,9 @@ export const Watch: React.FC = () => {
                                     </div>
                                 </div>
                             </div>
-                        ) : !showAdBlockModal && isHlsOrDirect ? (
+                        ) : isHlsOrDirect ? (
                             <video ref={videoRef} className="w-full h-full object-contain" controls autoPlay />
-                        ) : !showAdBlockModal && (
+                        ) : (
                             <div className="w-full h-full relative group/player">
                                 <iframe
                                     ref={iframeRef}
@@ -885,177 +865,85 @@ export const Watch: React.FC = () => {
                         )}
                     </div>
 
-                    {/* Cool Ad Block Modal - Moved to Portal to fix centering and scroll issues */}
-                    {showAdBlockModal && createPortal(
-                        <div className="fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-black/95 backdrop-blur-xl p-4 sm:p-8 animate-fade-in overflow-y-auto overflow-x-hidden">
-                            {/* Modal Overlay / Backdrop click fallback area */}
-                            <div className="min-h-full w-full flex items-center justify-center py-8">
-                                <div className="bg-gradient-to-br from-gray-900 to-black border border-white/10 p-6 sm:p-12 max-w-xl w-full shadow-[0_0_100px_rgba(0,0,0,0.8)] rounded-3xl relative animate-fade-in transform transition-all scale-100 ring-1 ring-white/5">
-
-                                    {/* Close Button */}
-                                    <button
-                                        onClick={handleModalDismiss}
-                                        className="absolute top-4 right-4 text-white/40 hover:text-white p-3 z-20 transition-all hover:scale-110 active:scale-95 bg-white/5 hover:bg-white/10 rounded-full"
-                                        aria-label="Close"
-                                    >
-                                        <svg className="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />
-                                        </svg>
-                                    </button>
-
-                                    {/* Decorative Top Line */}
-                                    <div className="absolute top-0 left-1/2 -translate-x-1/2 w-48 h-1 bg-primary blur-md opacity-40"></div>
-
-                                    {/* Icon Wrapper */}
-                                    <div className="mx-auto w-20 h-20 bg-primary/10 rounded-2xl rotate-3 flex items-center justify-center mb-8 border border-primary/20 shadow-lg shadow-primary/5">
-                                        <svg className="w-10 h-10 text-primary -rotate-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                                        </svg>
-                                    </div>
-
-                                    <div className="text-center">
-                                        <h3 className="text-3xl sm:text-4xl font-black text-white mb-4 tracking-tight">Enhance Your Experience</h3>
-                                        <p className="text-gray-400 mb-8 leading-relaxed text-sm sm:text-base max-w-md mx-auto">
-                                            Enjoy a smoother, safer, and completely <span className="text-primary font-bold">ad-free</span> movie night. We recommend using a secure browser or extension.
-                                        </p>
-
-                                        <div className="space-y-4">
-                                            <a
-                                                href="https://brave.com/download/"
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                className="flex items-center justify-center gap-3 w-full px-8 py-4 bg-gradient-to-r from-[#FF5500] to-[#E50914] hover:from-[#FF6600] hover:to-[#FF3300] text-white font-black rounded-2xl transition-all shadow-xl shadow-red-500/10 hover:shadow-red-500/20 active:scale-[0.98] text-base"
-                                            >
-                                                <img src="https://brave.com/static-assets/images/brave-logo-sans-text.svg" alt="Brave" className="w-6 h-6 invert" />
-                                                <span>Switch to Brave Browser</span>
-                                            </a>
-
-                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                                <button
-                                                    onClick={(e) => {
-                                                        navigator.clipboard.writeText(window.location.href);
-                                                        const btn = e.currentTarget;
-                                                        const originalContent = btn.innerHTML;
-                                                        btn.innerHTML = `<div class="flex items-center gap-2 text-green-400 font-bold"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg><span>Copied!</span></div>`;
-                                                        btn.classList.add('bg-green-500/10', 'border-green-500/40');
-                                                        setTimeout(() => {
-                                                            btn.innerHTML = originalContent;
-                                                            btn.classList.remove('bg-green-500/10', 'border-green-500/40');
-                                                        }, 2000);
-                                                    }}
-                                                    className="flex items-center justify-center gap-2 px-6 py-4 bg-white/5 hover:bg-white/10 border border-white/5 text-gray-300 font-bold rounded-xl transition-all active:scale-[0.98]"
-                                                >
-                                                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
-                                                    <span>Copy Link</span>
-                                                </button>
-
-                                                <a
-                                                    href="https://ublockorigin.com/"
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    className="flex items-center justify-center gap-2 px-6 py-4 bg-white/5 hover:bg-white/10 border border-white/5 text-gray-300 font-bold rounded-xl transition-all active:scale-[0.98]"
-                                                >
-                                                    <svg className="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
-                                                    <span>uBlock Origin</span>
-                                                </a>
-                                            </div>
-
-                                            <button
-                                                onClick={handleModalDismiss}
-                                                className="w-full py-4 mt-2 text-gray-500 hover:text-white text-sm font-bold uppercase tracking-widest transition-colors hover:bg-white/5 rounded-xl block"
-                                            >
-                                                I'll continue with ads
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>,
-                        document.body
-                    )}
 
                     {/* Floating Server Dropdown - Outside overflow-hidden inner div */}
-                    {!showAdBlockModal && (
-                        <div className="absolute top-4 right-4 z-[60] flex flex-col items-end gap-2 isolate">
-                            <button
-                                onClick={(e) => {
-                                    e.stopPropagation();
-                                    setShowServerDropdown(!showServerDropdown);
-                                }}
-                                className={`hidden md:flex items-center gap-2 px-4 py-2 rounded-full font-black text-xs uppercase tracking-widest transition-all shadow-xl sm:backdrop-blur-md border ${showServerDropdown
-                                    ? 'bg-primary text-white border-primary border-b-4 translate-y-0.5'
-                                    : (areControlsVisible
-                                        ? 'bg-black/60 text-white/90 border-white/20'
-                                        : 'bg-black/60 text-white/90 border-white/20 opacity-0 group-hover:opacity-100')
-                                    }`}
-                            >
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
-                                </svg>
-                                <span>Servers</span>
-                                <svg className={`w-3 h-3 transition-transform ${showServerDropdown ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M19 9l-7 7-7-7" />
-                                </svg>
-                            </button>
-
-                            {showServerDropdown && (
-                                <div className="w-56 bg-black/95 sm:bg-black/90 sm:backdrop-blur-xl border border-white/10 rounded-2xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.5)] animate-slide-up ring-1 ring-primary/20">
-                                    <div className="max-h-[70vh] sm:max-h-[350px] overflow-y-auto custom-scrollbar">
-                                        {activeLinks.map((link, index) => (
-                                            <button
-                                                key={link.id || link.stream_url}
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    handleServerSelect(link);
-                                                    setShowServerDropdown(false);
-                                                }}
-                                                className={`w-full flex flex-col items-start px-4 py-3 border-b border-white/5 transition-all hover:bg-white/10 relative overflow-hidden group/item ${selectedLink?.stream_url === link.stream_url ? 'bg-primary/20 text-white' : 'text-gray-400 hover:text-white'
-                                                    }`}
-                                            >
-                                                {selectedLink?.stream_url === link.stream_url && (
-                                                    <div className="absolute left-0 top-0 bottom-0 w-1 bg-primary"></div>
-                                                )}
-                                                <div className="flex items-center justify-between w-full mb-0.5">
-                                                    <span className={`font-black uppercase tracking-tighter text-sm ${selectedLink?.stream_url === link.stream_url ? 'text-primary' : ''}`}>
-                                                        {index + 1}. {link.server_name}
-                                                    </span>
-                                                    {(link.server_name === 'VidSrc ME' || link.server_name === 'MultiEmbed HD' || link.server_name === 'VidSrc CC') && (
-                                                        <span className="bg-yellow-400 text-black text-[9px] font-black px-1.5 py-0.5 rounded leading-none">FAST</span>
-                                                    )}
-                                                    {link.server_name === 'VidSrc VIP' && (
-                                                        <span className="bg-green-500 text-black text-[9px] font-black px-1.5 py-0.5 rounded leading-none">DOWNLOAD</span>
-                                                    )}
-                                                </div>
-                                                <div className="flex items-center gap-2 text-[10px] opacity-60 font-medium">
-                                                    <span>{link.quality || 'HD'}</span>
-                                                    <span>•</span>
-                                                    <span>{link.language || 'EN'}</span>
-                                                    {selectedLink?.stream_url === link.stream_url && (
-                                                        <span className="ml-auto text-primary animate-pulse">● Active</span>
-                                                    )}
-                                                </div>
-                                            </button>
-                                        ))}
-                                    </div>
-                                    <div className="p-3 bg-white/5 border-t border-white/10 text-center">
-                                        <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest leading-none">Provider Selection</p>
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-                    )}
-
-                    {/* Interaction Layer: DESKTOP ONLY */}
-                    {!showAdBlockModal && (
-                        <div
-                            className={`hidden md:block absolute inset-0 z-[55] cursor-pointer transition-opacity duration-300 ${!areControlsVisible && !showServerDropdown ? 'opacity-100' : 'opacity-0 pointer-events-none'
-                                }`}
+                    <div className="absolute top-4 right-4 z-[60] flex flex-col items-end gap-2 isolate">
+                        <button
                             onClick={(e) => {
                                 e.stopPropagation();
-                                showControls();
+                                setShowServerDropdown(!showServerDropdown);
                             }}
-                        />
-                    )}
+                            className={`hidden md:flex items-center gap-2 px-4 py-2 rounded-full font-black text-xs uppercase tracking-widest transition-all shadow-xl sm:backdrop-blur-md border ${showServerDropdown
+                                ? 'bg-primary text-white border-primary border-b-4 translate-y-0.5'
+                                : (areControlsVisible
+                                    ? 'bg-black/60 text-white/90 border-white/20'
+                                    : 'bg-black/60 text-white/90 border-white/20 opacity-0 group-hover:opacity-100')
+                                }`}
+                        >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                            </svg>
+                            <span>Servers</span>
+                            <svg className={`w-3 h-3 transition-transform ${showServerDropdown ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M19 9l-7 7-7-7" />
+                            </svg>
+                        </button>
+
+                        {showServerDropdown && (
+                            <div className="w-56 bg-black/95 sm:bg-black/90 sm:backdrop-blur-xl border border-white/10 rounded-2xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.5)] animate-slide-up ring-1 ring-primary/20">
+                                <div className="max-h-[70vh] sm:max-h-[350px] overflow-y-auto custom-scrollbar">
+                                    {activeLinks.map((link, index) => (
+                                        <button
+                                            key={link.id || link.stream_url}
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                handleServerSelect(link);
+                                                setShowServerDropdown(false);
+                                            }}
+                                            className={`w-full flex flex-col items-start px-4 py-3 border-b border-white/5 transition-all hover:bg-white/10 relative overflow-hidden group/item ${selectedLink?.stream_url === link.stream_url ? 'bg-primary/20 text-white' : 'text-gray-400 hover:text-white'
+                                                }`}
+                                        >
+                                            {selectedLink?.stream_url === link.stream_url && (
+                                                <div className="absolute left-0 top-0 bottom-0 w-1 bg-primary"></div>
+                                            )}
+                                            <div className="flex items-center justify-between w-full mb-0.5">
+                                                <span className={`font-black uppercase tracking-tighter text-sm ${selectedLink?.stream_url === link.stream_url ? 'text-primary' : ''}`}>
+                                                    {index + 1}. {link.server_name}
+                                                </span>
+                                                {(link.server_name === 'VidSrc ME' || link.server_name === 'MultiEmbed HD' || link.server_name === 'VidSrc CC') && (
+                                                    <span className="bg-yellow-400 text-black text-[9px] font-black px-1.5 py-0.5 rounded leading-none">FAST</span>
+                                                )}
+                                                {link.server_name === 'VidSrc VIP' && (
+                                                    <span className="bg-green-500 text-black text-[9px] font-black px-1.5 py-0.5 rounded leading-none">DOWNLOAD</span>
+                                                )}
+                                            </div>
+                                            <div className="flex items-center gap-2 text-[10px] opacity-60 font-medium">
+                                                <span>{link.quality || 'HD'}</span>
+                                                <span>•</span>
+                                                <span>{link.language || 'EN'}</span>
+                                                {selectedLink?.stream_url === link.stream_url && (
+                                                    <span className="ml-auto text-primary animate-pulse">● Active</span>
+                                                )}
+                                            </div>
+                                        </button>
+                                    ))}
+                                </div>
+                                <div className="p-3 bg-white/5 border-t border-white/10 text-center">
+                                    <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest leading-none">Provider Selection</p>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Interaction Layer: DESKTOP ONLY */}
+                    <div
+                        className={`hidden md:block absolute inset-0 z-[55] cursor-pointer transition-opacity duration-300 ${!areControlsVisible && !showServerDropdown ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                            }`}
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            showControls();
+                        }}
+                    />
                 </div>
 
                 {/* Content Section below player */}
@@ -1295,8 +1183,6 @@ export const Watch: React.FC = () => {
                                 </div>
                             </div>
 
-                            {/* Native Exit Popup Ad */}
-                            <NativeAd />
 
                             {/* Extended Details */}
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-8 pt-8 border-t border-gray-800">
