@@ -12,13 +12,8 @@ interface AdBannerProps {
 export const AdBanner: React.FC<AdBannerProps> = ({ spot, desktopSpot, width = '300', height = '250', type = 'banner', className = '' }) => {
     const bannerRef = useRef<HTMLDivElement>(null);
 
-    // Detect if we are on a mobile device more reliably
-    const isMobileDevice = () => {
-        return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || window.innerWidth < 768;
-    };
-
-    const isDesktop = !isMobileDevice();
-    const activeSpot = (isDesktop && desktopSpot) ? desktopSpot : spot;
+    const isMobile = window.innerWidth < 768;
+    const activeSpot = (isMobile) ? spot : (desktopSpot || spot);
 
     // Video Slider still uses JS injection as it's a floating element
     useEffect(() => {
@@ -41,7 +36,7 @@ export const AdBanner: React.FC<AdBannerProps> = ({ spot, desktopSpot, width = '
 
     // Conditional render for Banner (Iframe)
     if (type === 'banner') {
-        const iframeSrc = `https://tsyndicate.com/iframes2/${activeSpot}.html?w=${width}&h=${height}`;
+        const iframeSrc = `https://runative-syndicate.com/iframes2/${activeSpot}.html`;
 
         return (
             <div className={`flex justify-center items-center overflow-hidden rounded-xl bg-dark-800/20 border border-white/5 mx-auto ${className}`}
@@ -52,8 +47,8 @@ export const AdBanner: React.FC<AdBannerProps> = ({ spot, desktopSpot, width = '
                     height={height}
                     frameBorder="0"
                     scrolling="no"
-                    style={{ border: 'none' }}
-                    sandbox="allow-same-origin allow-popups allow-forms allow-scripts"
+                    style={{ border: 'none', background: 'transparent' }}
+                    title="Advertisement"
                 />
             </div>
         );
