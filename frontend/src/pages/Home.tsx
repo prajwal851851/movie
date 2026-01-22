@@ -8,7 +8,6 @@ import { SkeletonHero, SkeletonCarousel } from '../components/LoadingSpinner';
 import { apiService } from '../services/api.service';
 import { useAuth } from '../context/AuthContext';
 import { useApp } from '../context/AppContext';
-import { AIChatBot } from '../components/AIChatBot';
 import { SEOMeta } from '../components/SEOMeta';
 import { AdBanner } from '../components/AdBanner';
 import type { Movie } from '../types';
@@ -164,8 +163,6 @@ export const Home: React.FC = () => {
 
 
             </div>
-            {/* AI ChatBot */}
-            <AIChatBot />
         </div>
     );
 };

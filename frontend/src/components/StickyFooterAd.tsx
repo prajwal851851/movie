@@ -17,8 +17,8 @@ export const StickyFooterAd: React.FC = () => {
                 >
                     <X size={16} />
                 </button>
-                <div className="bg-dark-900/95 backdrop-blur-md p-2 border-t border-white/10 shadow-2xl flex justify-center items-center">
-                    <div className="absolute -top-4 left-4 bg-dark-800 text-[9px] uppercase tracking-widest px-2 py-0.5 rounded border border-white/10 text-white opacity-50">
+                <div className="bg-dark-900/95 backdrop-blur-md border-t border-white/10 shadow-2xl flex justify-center items-center overflow-hidden h-[60px] md:h-[100px]">
+                    <div className="absolute top-1 left-4 bg-dark-800 text-[8px] uppercase tracking-widest px-1.5 py-0.5 rounded border border-white/10 text-white opacity-40 z-10">
                         Sponsored
                     </div>
                     {/* Using the working banner hash */}
