@@ -12,8 +12,8 @@ interface AdBannerProps {
 export const AdBanner: React.FC<AdBannerProps> = ({ spot, desktopSpot, width = '300', height = '250', type = 'banner', className = '' }) => {
     const bannerRef = useRef<HTMLDivElement>(null);
 
-    const isMobile = window.innerWidth < 768;
-    const activeSpot = (isMobile) ? spot : (desktopSpot || spot);
+    // Use the spot ID that we know is currently active and working
+    const activeSpot = "76dd0e57bb1142a28b4018d6f819315a";
 
     // Video Slider still uses JS injection as it's a floating element
     useEffect(() => {
