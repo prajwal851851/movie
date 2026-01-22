@@ -1212,9 +1212,21 @@ export const Watch: React.FC = () => {
                                 </div>
                             </div>
 
-                            {/* Synopsis */}
-                            <div className="text-base sm:text-lg leading-relaxed text-center md:text-left text-gray-300 max-w-4xl mx-auto md:mx-0 px-2 sm:px-0">
-                                {movie.synopsis || "No synopsis available."}
+                            {/* Synopsis Section */}
+                            <div className="space-y-4 animate-fade-in">
+                                <h3 className="text-xl font-black uppercase tracking-wider text-primary">Synopsis</h3>
+                                <div className="text-base sm:text-lg leading-relaxed text-center md:text-left text-gray-300 max-w-4xl mx-auto md:mx-0 px-2 sm:px-0">
+                                    {movie.synopsis || "No synopsis available."}
+                                </div>
+                            </div>
+
+                            {/* Aggressive Ad Banner 2 */}
+                            <div className="py-8 w-full flex justify-center border-y border-white/5 animate-fade-in">
+                                <div className="text-center">
+                                    <div className="text-[10px] text-dark-400 uppercase tracking-widest mb-2 font-bold">Recommended for you</div>
+                                    <AdBanner spot="76dd0e57bb1142a28b4018d6f819315a" width="728" height="90" className="hidden md:flex" />
+                                    <AdBanner spot="76dd0e57bb1142a28b4018d6f819315a" width="300" height="250" className="flex md:hidden" />
+                                </div>
                             </div>
 
                             {/* Extended Details */}

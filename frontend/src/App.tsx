@@ -33,6 +33,8 @@ import { VerifyOTP } from './pages/auth/VerifyOTP';
 import { ForgotPassword } from './pages/auth/ForgotPassword';
 import { ResetPassword } from './pages/auth/ResetPassword';
 import { Footer } from './components/Footer';
+import { StickyFooterAd } from './components/StickyFooterAd';
+import { InstantMessageAd } from './components/InstantMessageAd';
 
 function App() {
     const location = useLocation();
@@ -115,6 +117,9 @@ function App() {
                         </Routes>
                         <Footer />
                     </main>
+                    <StickyFooterAd />
+                    {/* Active In-Page Push (Slider) Ad */}
+                    <InstantMessageAd spot="ee0315e42ff04adfa457ade8a71e5bd9" />
                 </div>
             </AppProvider>
         </AuthProvider>
