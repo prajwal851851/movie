@@ -20,30 +20,11 @@ export const AdBanner: React.FC<AdBannerProps> = ({ spot, desktopSpot, width = '
     const isDesktop = !isMobileDevice();
     const activeSpot = (isDesktop && desktopSpot) ? desktopSpot : spot;
 
-    // Use Iframe for Banners as it's more stable for React/Mobile
-    if (type === 'banner') {
-        const iframeSrc = `https://tsyndicate.com/iframes2/${activeSpot}.html?w=${width}&h=${height}`;
-        
-        return (
-            <div className={`flex justify-center items-center overflow-hidden rounded-xl bg-dark-800/20 border border-white/5 mx-auto ${className}`}
-                 style={{ width: width.includes('px') ? width : `${width}px`, height: height.includes('px') ? height : `${height}px` }}>
-                <iframe
-                    src={iframeSrc}
-                    width={width}
-                    height={height}
-                    frameBorder="0"
-                    scrolling="no"
-                    style={{ border: 'none' }}
-                    sandbox="allow-same-origin allow-popups allow-forms allow-scripts"
-                />
-            </div>
-        );
-    }
-
     // Video Slider still uses JS injection as it's a floating element
     useEffect(() => {
+        // Skip for banner as it uses iframe return
         if (!bannerRef.current || type === 'banner') return;
-        
+
         bannerRef.current.innerHTML = '';
         const script = document.createElement('script');
         script.type = 'text/javascript';
@@ -58,6 +39,27 @@ export const AdBanner: React.FC<AdBannerProps> = ({ spot, desktopSpot, width = '
         return () => { if (bannerRef.current) bannerRef.current.innerHTML = ''; };
     }, [activeSpot, width, height, type]);
 
+    // Conditional render for Banner (Iframe)
+    if (type === 'banner') {
+        const iframeSrc = `https://tsyndicate.com/iframes2/${activeSpot}.html?w=${width}&h=${height}`;
+
+        return (
+            <div className={`flex justify-center items-center overflow-hidden rounded-xl bg-dark-800/20 border border-white/5 mx-auto ${className}`}
+                style={{ width: width.includes('px') ? width : `${width}px`, height: height.includes('px') ? height : `${height}px` }}>
+                <iframe
+                    src={iframeSrc}
+                    width={width}
+                    height={height}
+                    frameBorder="0"
+                    scrolling="no"
+                    style={{ border: 'none' }}
+                    sandbox="allow-same-origin allow-popups allow-forms allow-scripts"
+                />
+            </div>
+        );
+    }
+
+    // Default render for sliders/popups
     return (
         <div
             className={`flex justify-center items-center overflow-hidden rounded-xl bg-dark-800/20 border border-white/5 mx-auto ${className}`}
