@@ -11,8 +11,26 @@
   to = "https://service.prerender.io/https://streammux.digital/:splat"
   status = 200
   force = false
-  conditions = {User-Agent = ["googlebot", "bingbot", "yandex", "baiduspider", "facebookexternalhit", "twitterbot", "rogerbot", "linkedinbot", "embedly", "quora link preview", "showyoubot", "outbrain", "pinterest/0.", "developers.google.com/+/web/snippet", "slackbot", "vkShare", "W3C_Validator", "redditbot", "Applebot", "WhatsApp", "flipboard", "tumblr", "bitlybot", "SkypeUriPreview", "nuzzel", "Discordbot", "Google Page Speed", "Qwantify", "pinterestbot", "Bitrix link preview", "XING-contenttabreceiver", "Chrome-Lighthouse", "TelegramBot"]}
-  headers = {X-Prerender-Token = "9lftd9Z4nNkOkIjSukud"}
+  
+  [redirects.conditions]
+    User-Agent = [
+      "googlebot", 
+      "bingbot", 
+      "yandex", 
+      "baiduspider", 
+      "facebookexternalhit", 
+      "twitterbot", 
+      "rogerbot", 
+      "linkedinbot", 
+      "embedly", 
+      "Slackbot",
+      "Discordbot",
+      "WhatsApp",
+      "Applebot"
+    ]
+
+  [redirects.headers]
+    X-Prerender-Token = "9lftd9Z4nNkOkIjSukud"
 
 # Sitemap should be served directly from backend (don't redirect to SPA)
 [[redirects]]
@@ -32,4 +50,3 @@
   from = "/*"
   to = "/index.html"
   status = 200
-

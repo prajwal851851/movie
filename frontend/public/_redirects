@@ -1,3 +1,9 @@
-/sitemap.xml  https://movie-backend-g3sn.onrender.com/sitemap.xml  200
-/sitemap-*    https://movie-backend-g3sn.onrender.com/sitemap-:splat   200
+# Prerender.io for search engine bots (CRITICAL: Must be first!)
+/*  https://service.prerender.io/https://streammux.digital/:splat  200  User-Agent=googlebot,bingbot,yandex,baiduspider,facebookexternalhit,twitterbot,rogerbot,linkedinbot,embedly,Slackbot,Discordbot,WhatsApp,Applebot  X-Prerender-Token=9lftd9Z4nNkOkIjSukud
+
+# Sitemaps from backend
+/sitemap.xml  https://movie-backend-gx3n.onrender.com/api/sitemap.xml  200!
+/sitemap-*    https://movie-backend-gx3n.onrender.com/api/sitemap-:splat   200!
+
+# SPA fallback for normal users
 /*    /index.html   200
