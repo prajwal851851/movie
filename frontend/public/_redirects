@@ -1,5 +1,5 @@
-# Prerender.io for search engine bots (CRITICAL: Must be first!)
-/*  https://service.prerender.io/https://streammux.digital/:splat  200  User-Agent=googlebot,bingbot,yandex,baiduspider,facebookexternalhit,twitterbot,rogerbot,linkedinbot,embedly,Slackbot,Discordbot,WhatsApp,Applebot  X-Prerender-Token=9lftd9Z4nNkOkIjSukud
+# SEO for search engine bots - redirect to Django backend for server-rendered HTML
+/watch/*  https://movie-backend-gx3n.onrender.com/bot/watch/:splat  200  User-Agent=*bot*,*crawler*,*spider*,googlebot,bingbot,slurp,duckduckbot
 
 # Sitemaps from backend
 /sitemap.xml  https://movie-backend-gx3n.onrender.com/api/sitemap.xml  200!

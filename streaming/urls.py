@@ -5,6 +5,7 @@ from . import views
 from .views_health import health_check
 from .views_home import home_data
 from .views_imdb import fetch_imdb_rating, fetch_tmdb_reviews, fetch_tmdb_discussions, fetch_tmdb_discussion_thread, fetch_tmdb_cast, fetch_person_details, fetch_person_credits, fetch_tmdb_external_ids
+from .views_seo import MovieSEOView
 
 router = DefaultRouter()
 router.register(r'movies', views.MovieViewSet, basename='movie')
@@ -17,6 +18,9 @@ router.register(r'interactions', views.MovieInteractionViewSet, basename='intera
 urlpatterns = [
     # Health check endpoint for uptime monitoring (prevents server sleep)
     path('health/', health_check, name='health-check'),
+    
+    # SEO Bot endpoint - serves HTML to search engines
+    path('bot/watch/<str:imdb_id>/', MovieSEOView.as_view(), name='movie-seo'),
     
     # Combined home page data endpoint (performance optimization)
     path('api/home/', home_data, name='home-data'),
