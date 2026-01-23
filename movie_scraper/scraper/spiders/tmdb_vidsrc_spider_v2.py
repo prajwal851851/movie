@@ -32,6 +32,7 @@ class TmdbVidsrcSpiderV2(scrapy.Spider):
         self.api_key = api_key
         self.limit = int(limit)
         self.max_pages = int(max_pages)
+        self.movie_id = kwargs.get('movie_id')
         self.sync_trending = kwargs.get('sync_trending', 'false').lower() == 'true'
         self.count = 0
         self.existing_imdb_ids = set()
@@ -112,6 +113,17 @@ class TmdbVidsrcSpiderV2(scrapy.Spider):
     
     def start_requests(self):
         """Lean Start: Yield only page 1 for each period/sort, subsequent pages handled by callback"""
+        if self.movie_id:
+            self.logger.info(f'🎯 SINGLE MOVIE MODE: Fetching TMDB ID {self.movie_id}...')
+            detail_url = f'https://api.themoviedb.org/3/movie/{self.movie_id}?api_key={self.api_key}&append_to_response=external_ids,credits,keywords'
+            yield scrapy.Request(
+                detail_url,
+                callback=self.parse_movie_detail,
+                meta={'tmdb_id': self.movie_id},
+                priority=10
+            )
+            return
+
         if self.sync_trending:
             self.logger.info('🚀 SYNC MODE: Fetching trending movies and new releases...')
             # 1. Trending Movies
@@ -146,7 +158,7 @@ class TmdbVidsrcSpiderV2(scrapy.Spider):
         
         
         # 1. Movies: Monthly crawl from 2026 back to 2000
-        for year in range(2026, 1999, -1):
+        for year in range(2009, 1999, -1):
             for month in range(12, 0, -1):
                 startDate = f"{year}-{month:02d}-01"
                 import calendar

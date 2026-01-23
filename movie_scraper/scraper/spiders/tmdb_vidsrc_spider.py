@@ -32,6 +32,7 @@ class TmdbVidsrcSpider(scrapy.Spider):
         self.api_key = api_key
         self.limit = int(limit)
         self.max_pages = int(max_pages)
+        self.movie_id = kwargs.get('movie_id')
         self.sync_trending = kwargs.get('sync_trending', 'false').lower() == 'true'
         self.count = 0
         self.existing_imdb_ids = set()
@@ -112,6 +113,17 @@ class TmdbVidsrcSpider(scrapy.Spider):
     
     def start_requests(self):
         """Lean Start: Yield only page 1 for each period/sort, subsequent pages handled by callback"""
+        if self.movie_id:
+            self.logger.info(f'🎯 SINGLE SERIES MODE: Fetching TMDB ID {self.movie_id}...')
+            detail_url = f'https://api.themoviedb.org/3/tv/{self.movie_id}?api_key={self.api_key}&append_to_response=external_ids,credits,keywords'
+            yield scrapy.Request(
+                detail_url,
+                callback=self.parse_tv_detail,
+                meta={'tmdb_id': self.movie_id},
+                priority=10
+            )
+            return
+
         if self.sync_trending:
             self.logger.info('🚀 SYNC MODE (TV): Fetching trending shows and new releases...')
             # 1. Trending TV

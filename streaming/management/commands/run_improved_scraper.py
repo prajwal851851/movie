@@ -63,6 +63,12 @@ class Command(BaseCommand):
             action='store_true',
             help='Run in trending sync mode'
         )
+        parser.add_argument(
+            '--tmdb-id',
+            type=int,
+            default=None,
+            help='Specific TMDB ID to scrape'
+        )
 
     def handle(self, *args, **options):
         # Set environment variable to disable Daphne in settings
@@ -159,18 +165,19 @@ class Command(BaseCommand):
             if spider_choice == 'oneflix_network':
                 self.stdout.write('Adding 1Flix Network Capture spider (Advanced URL Extraction)...')
                 process.crawl(OneflixNetworkCaptureSpider, limit=limit, max_pages=max_pages)
-            
             if spider_choice == 'tmdb_vidsrc' or spider_choice == 'sync' or spider_choice == 'all':
                 api_key = options.get('api_key') or '9c179ef2342597bccad54c238061343e'
                 sync_trending = 'true' if options.get('sync_trending') or spider_choice == 'sync' else 'false'
-                self.stdout.write(f'Adding TMDB-VidSrc spider (Sync: {sync_trending})...')
-                process.crawl(TmdbVidsrcSpider, api_key=api_key, limit=limit, max_pages=max_pages, sync_trending=sync_trending)
+                tmdb_id = options.get('tmdb_id')
+                self.stdout.write(f'Adding TMDB-VidSrc spider (Sync: {sync_trending}, ID: {tmdb_id})...')
+                process.crawl(TmdbVidsrcSpider, api_key=api_key, limit=limit, max_pages=max_pages, sync_trending=sync_trending, movie_id=tmdb_id)
 
             if spider_choice == 'tmdb_vidsrc_v2':
                 api_key = options.get('api_key') or '9c179ef2342597bccad54c238061343e'
                 sync_trending = 'true' if options.get('sync_trending') else 'false'
-                self.stdout.write(f'Adding TMDB-VidSrc V2 (Movies) spider (Sync: {sync_trending})...')
-                process.crawl(TmdbVidsrcSpiderV2, api_key=api_key, limit=limit, max_pages=max_pages, sync_trending=sync_trending)
+                tmdb_id = options.get('tmdb_id')
+                self.stdout.write(f'Adding TMDB-VidSrc V2 (Movies) spider (Sync: {sync_trending}, ID: {tmdb_id})...')
+                process.crawl(TmdbVidsrcSpiderV2, api_key=api_key, limit=limit, max_pages=max_pages, sync_trending=sync_trending, movie_id=tmdb_id)
 
             if spider_choice == 'nepali' or spider_choice == 'all':
                 nepali_module = importlib.import_module('scraper.spiders.nepali_movie_spider')

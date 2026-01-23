@@ -12,7 +12,14 @@ export const SocialBar: React.FC = () => {
     const spotId = "76dd0e57bb1142a28b4018d6f819315a";
 
     useEffect(() => {
-        if (isLocal) return;
+        const isTestMode = new URLSearchParams(window.location.search).get('test_ad') === 'true';
+
+        if (isLocal && !isTestMode) {
+            console.log("ℹ️ Social Bar: Skipping on localhost (Use ?test_ad=true to force test)");
+            return;
+        }
+
+        console.log("🚀 Social Bar: Initializing...");
 
         const script = document.createElement('script');
         script.type = 'text/javascript';
@@ -21,6 +28,9 @@ export const SocialBar: React.FC = () => {
         script.setAttribute('data-ts-type', 'social-bar'); // Specific format trigger
         script.async = true;
         script.defer = true;
+
+        script.onload = () => console.log("✅ Social Bar: Script loaded");
+        script.onerror = () => console.error("❌ Social Bar: Failed to load script");
 
         document.head.appendChild(script);
 

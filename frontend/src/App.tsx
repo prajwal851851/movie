@@ -34,8 +34,8 @@ import { ForgotPassword } from './pages/auth/ForgotPassword';
 import { ResetPassword } from './pages/auth/ResetPassword';
 import { Footer } from './components/Footer';
 import { StickyFooterAd } from './components/StickyFooterAd';
-import { InstantMessageAd } from './components/InstantMessageAd';
 import { InterstitialAd } from './components/InterstitialAd';
+import { InPagePush } from './components/InPagePush';
 
 function App() {
     const location = useLocation();
@@ -120,7 +120,7 @@ function App() {
                     </main>
                     <StickyFooterAd />
                     {/* High-Revenue Ad Formats */}
-                    <InstantMessageAd spot="ee0315e42ff04adfa457ade8a71e5bd9" />
+                    <InPagePush spot="ee0315e42ff04adfa457ade8a71e5bd9" />
                     <InterstitialAd />
                 </div>
             </AppProvider>
