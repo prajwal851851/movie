@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { Movie } from '../types';
+import { getPosterUrl } from '../types';  // Phase 2: Helper to construct poster URLs
 import { Badge } from './Badge';
 import { useApp } from '../context/AppContext';
 import { ShareButton } from './ShareButton';
@@ -67,10 +68,9 @@ export const MovieCard: React.FC<MovieCardProps> = ({
         >
             {/* Poster Image */}
             <div className="relative aspect-[2/3] overflow-hidden rounded-card bg-dark-800">
-                {movie.poster_url && movie.poster_url.trim() !== '' ? (
+                {getPosterUrl(movie) ? (
                     <img
-                        src={movie.poster_url}
-
+                        src={getPosterUrl(movie)}
                         alt={movie.title}
                         className="w-full h-full object-cover transition-transform duration-300 group-hover/card:scale-110"
                         loading="lazy"

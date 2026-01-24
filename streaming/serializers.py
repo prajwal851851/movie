@@ -52,16 +52,29 @@ class MovieListSerializer(serializers.ModelSerializer):
     # Uses cached fields from database for instant performance
     # CRITICAL: Synopsis removed to reduce egress (500KB → 5KB per movie!)
     # Synopsis only loaded on movie detail page where it's actually needed
+    # PHASE 2: Send only poster filename instead of full URL (saves 130 bytes per movie)
+    poster = serializers.SerializerMethodField()  # Optimized poster field
     likes_count = serializers.IntegerField(source='cached_likes_count', read_only=True)
     dislikes_count = serializers.IntegerField(source='cached_dislikes_count', read_only=True)
     average_rating = serializers.FloatField(source='cached_average_rating', read_only=True)
+    
+    def get_poster(self, obj):
+        """
+        Extract only image filename from poster_url to reduce payload size.
+        Frontend constructs full URL: https://image.tmdb.org/t/p/w500/{filename}
+        Saves ~130 bytes per movie!
+        """
+        if obj.poster_url:
+            return obj.poster_url.split('/')[-1] if '/' in obj.poster_url else obj.poster_url
+        return None
     
     class Meta:
         model = Movie
         fields = [
             'imdb_id', 'title', 'year', 
-            # 'synopsis',  # ❌ REMOVED! Was causing 500KB per movie
-            'poster_url', 
+            # 'synopsis',  # ❌ REMOVED in Phase 1! Was causing 500KB per movie
+            # 'poster_url',  # ❌ REMOVED in Phase 2! Sending 'poster' (filename only) instead
+            'poster',  # ✅ Phase 2: Just filename, frontend constructs full URL 
             'content_type', 'is_kids', 'likes_count', 'dislikes_count', 'average_rating', 'imdb_rating'
         ]
 

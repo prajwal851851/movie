@@ -5,7 +5,8 @@ export interface Movie {
     title: string;
     year?: number;
     synopsis?: string;
-    poster_url?: string;
+    poster_url?: string;  // DEPRECATED: Used by detail views, will be phased out
+    poster?: string;  // OPTIMIZED: Filename only (e.g., "abc123.jpg"), construct full URL with getPosterUrl()
     content_type: 'movie' | 'series';
     source_site: string;
     source_url?: string;
@@ -21,6 +22,19 @@ export interface Movie {
     metadata?: SeriesMetadata;
     is_kids?: boolean;
 }
+
+/**
+ * Helper function to construct full poster URL from filename
+ * Backend sends only filename to reduce egress (Phase 2 optimization)
+ */
+export const getPosterUrl = (movie: Movie): string => {
+    // If movie has optimized 'poster' field (filename only), construct full URL
+    if (movie.poster) {
+        return `https://image.tmdb.org/t/p/w500/${movie.poster}`;
+    }
+    // Fallback to poster_url for backwards compatibility (detail views)
+    return movie.poster_url || '';
+};
 
 export interface SeriesMetadata {
     seasons: Season[];
