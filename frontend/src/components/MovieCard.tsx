@@ -43,6 +43,7 @@ export const MovieCard: React.FC<MovieCardProps> = ({
     }, [movie.imdb_id]);
 
     const handleClick = () => {
+        // Navigate in current tab - ad will open in popup
         navigate(`/watch/${movie.imdb_id}`);
     };
 
@@ -63,6 +64,7 @@ export const MovieCard: React.FC<MovieCardProps> = ({
     return (
         <div
             className="relative group/card cursor-pointer card-hover movie-card"
+            data-movie-card="true"
             style={{ animationDelay: `${delay}ms` }}
             onClick={handleClick}
         >

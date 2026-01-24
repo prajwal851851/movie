@@ -18,12 +18,33 @@ export const InterstitialAd: React.FC = () => {
     const adShownCount = useRef(0);
 
     useEffect(() => {
+        // TEMPORARILY DISABLED: Ad was blocking navigation and interrupting users watching movies
+        // TODO: Implement better popunder solution that doesn't interfere with navigation
+        console.log("🚫 Interstitial Ad: Temporarily disabled for UX improvements");
+        return;
+
         const isLocal = window.location.hostname === 'localhost';
         const isTestMode = new URLSearchParams(window.location.search).get('test_ad') === 'true';
 
         // Only skip local if NOT in test mode
         if (isLocal && !isTestMode) {
             console.log("ℹ️ Interstitial Ad: Skipping on localhost (Use ?test_ad=true to force test)");
+            return;
+        }
+
+        // CRITICAL UX FIX: Don't trigger ads on watch page!
+        // Users are watching content - interrupting them is terrible UX
+        if (location.pathname.startsWith('/watch')) {
+            console.log("🚫 Interstitial Ad: Disabled on watch page for better UX");
+            return;
+        }
+
+        // Only trigger on browse pages (home, movies, series, etc.)
+        const allowedPages = ['/', '/movies', '/tv-shows', '/trending', '/kids', '/search', '/shuffle', '/nepali'];
+        const isAllowedPage = allowedPages.some(page => location.pathname === page || location.pathname.startsWith(page));
+
+        if (!isAllowedPage) {
+            console.log("🚫 Interstitial Ad: Not triggering on this page");
             return;
         }
 
@@ -71,15 +92,20 @@ export const InterstitialAd: React.FC = () => {
                 return;
             }
 
+            // Check if this is a navigation click (link or movie card)
+            const target = e.target as HTMLElement;
+            const isNavigationClick = target.closest('a') || target.closest('[data-movie-card]') || target.closest('.movie-card');
+
             console.log("🖱️ Interstitial Ad: User click detected, attempting to trigger...");
 
-            // CRITICAL: Prevent default behavior and stop propagation
-            // This prevents navigation/page flicker
-            e.preventDefault();
-            e.stopPropagation();
-            e.stopImmediatePropagation();
+            // IMPORTANT: For navigation clicks, delay ad trigger by 100ms to let navigation start first
+            // This ensures user reaches their destination before ad opens
+            const triggerDelay = isNavigationClick ? 100 : 0;
 
-            initAd();
+            setTimeout(() => {
+                initAd();
+            }, triggerDelay);
+
             hasTriggered.current = true;
             adShownCount.current++;
 

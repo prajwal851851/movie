@@ -9,6 +9,7 @@ import { apiService } from '../services/api.service';
 import { useApp } from '../context/AppContext';
 import { SEOMeta } from '../components/SEOMeta';
 import type { Movie } from '../types';
+import { getPosterUrl } from '../types';  // Poster optimization helper
 
 const ITEMS_PER_PAGE = 54;
 
@@ -209,7 +210,7 @@ export const Trending: React.FC = () => {
                     <div className="absolute inset-0 bg-gradient-to-t from-dark-900 via-transparent to-transparent z-10" />
                     <div className="h-[60vh] md:h-[70vh] lg:h-[80vh] relative">
                         <img
-                            src={movies[0].poster_url}
+                            src={getPosterUrl(movies[0])}
                             alt={movies[0].title}
                             className="w-full h-full object-cover object-top blur-[2px] opacity-40 scale-105"
                         />
@@ -336,7 +337,7 @@ export const Trending: React.FC = () => {
 
                                     <div className="ml-10 md:ml-20 w-36 md:w-56 aspect-[2/3] rounded-2xl overflow-hidden shadow-2xl shadow-black/50 ring-1 ring-white/10 group-hover:ring-primary/50 group-hover:scale-105 transition-all duration-500">
                                         <img
-                                            src={movie.poster_url}
+                                            src={getPosterUrl(movie)}
                                             alt={movie.title}
                                             className="w-full h-full object-cover"
                                         />
