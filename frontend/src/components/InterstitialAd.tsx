@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 
 /**
@@ -14,6 +14,8 @@ declare global {
 
 export const InterstitialAd: React.FC = () => {
     const location = useLocation();
+    const hasTriggered = useRef(false);
+    const adShownCount = useRef(0);
 
     useEffect(() => {
         const isLocal = window.location.hostname === 'localhost';
@@ -39,7 +41,20 @@ export const InterstitialAd: React.FC = () => {
             if (typeof window.InterstitialTsAd === 'function') {
                 try {
                     console.log("✅ Interstitial Ad: Calling InterstitialTsAd with spot", config.spot);
+
+                    // Save current URL before ad triggers
+                    const currentPath = window.location.pathname + window.location.search;
+
                     window.InterstitialTsAd(config);
+
+                    // Prevent any navigation caused by the ad
+                    setTimeout(() => {
+                        if (window.location.pathname !== currentPath.split('?')[0]) {
+                            console.log("🔄 Interstitial Ad: Restoring original URL after ad trigger");
+                            window.history.pushState({}, '', currentPath);
+                        }
+                    }, 100);
+
                 } catch (err) {
                     console.error("❌ Interstitial Ad Init Error:", err);
                 }
@@ -49,11 +64,32 @@ export const InterstitialAd: React.FC = () => {
         };
 
         // Handle Click Trigger (Many browsers block Interstitials that trigger without a click)
-        const handleClick = () => {
+        const handleClick = (e: MouseEvent) => {
+            // Don't trigger if already shown recently
+            if (hasTriggered.current && adShownCount.current > 0) {
+                console.log("🚫 Interstitial Ad: Already triggered recently, skipping");
+                return;
+            }
+
             console.log("🖱️ Interstitial Ad: User click detected, attempting to trigger...");
+
+            // CRITICAL: Prevent default behavior and stop propagation
+            // This prevents navigation/page flicker
+            e.preventDefault();
+            e.stopPropagation();
+            e.stopImmediatePropagation();
+
             initAd();
+            hasTriggered.current = true;
+            adShownCount.current++;
+
+            // Reset after 30 seconds to allow another ad
+            setTimeout(() => {
+                hasTriggered.current = false;
+            }, 30000);
+
             // Remove listener after first attempt to avoid spam
-            document.removeEventListener('click', handleClick);
+            document.removeEventListener('click', handleClick, true);
         };
 
         // Load CSS
@@ -73,21 +109,22 @@ export const InterstitialAd: React.FC = () => {
             script.async = true;
             script.onload = () => {
                 console.log("📄 Interstitial Ad: Script loaded successfully");
-                initAd();
-                // Add click listener just in case it didn't show
-                document.addEventListener('click', handleClick);
+
+                // Don't auto-trigger, only on click
+                // Add click listener with capture=true to intercept before other handlers
+                document.addEventListener('click', handleClick, true);
             };
             script.onerror = () => {
                 console.error("❌ Interstitial Ad: Failed to load script. AdBlocker?");
             };
             document.body.appendChild(script);
         } else {
-            initAd();
-            document.addEventListener('click', handleClick);
+            // Script already loaded, just add listener
+            document.addEventListener('click', handleClick, true);
         }
 
         return () => {
-            document.removeEventListener('click', handleClick);
+            document.removeEventListener('click', handleClick, true);
         };
 
     }, [location.pathname]);
