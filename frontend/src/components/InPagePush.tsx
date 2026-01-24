@@ -13,6 +13,12 @@ export const InPagePush: React.FC<InPagePushProps> = ({ spot = "ee0315e42ff04adf
     const isTestMode = new URLSearchParams(window.location.search).get('test_ad') === 'true';
 
     useEffect(() => {
+        // CRITICAL UX: Never show ads on watch page - users are watching content!
+        if (window.location.pathname.startsWith('/watch')) {
+            console.log("🚫 In-Page Push: Disabled on watch page for UX");
+            return;
+        }
+
         if (isLocal && !isTestMode) {
             console.log("ℹ️ In-Page Push: Skipping on localhost (Use ?test_ad=true to force test)");
             return;

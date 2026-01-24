@@ -18,11 +18,6 @@ export const InterstitialAd: React.FC = () => {
     const adShownCount = useRef(0);
 
     useEffect(() => {
-        // TEMPORARILY DISABLED: Ad was blocking navigation and interrupting users watching movies
-        // TODO: Implement better popunder solution that doesn't interfere with navigation
-        console.log("🚫 Interstitial Ad: Temporarily disabled for UX improvements");
-        return;
-
         const isLocal = window.location.hostname === 'localhost';
         const isTestMode = new URLSearchParams(window.location.search).get('test_ad') === 'true';
 
