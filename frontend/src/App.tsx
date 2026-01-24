@@ -34,8 +34,7 @@ import { ForgotPassword } from './pages/auth/ForgotPassword';
 import { ResetPassword } from './pages/auth/ResetPassword';
 import { Footer } from './components/Footer';
 import { StickyFooterAd } from './components/StickyFooterAd';
-import { InterstitialAd } from './components/InterstitialAd';
-import { InPagePush } from './components/InPagePush';
+// Removed InterstitialAd and InPagePush imports - components removed due to navigation issues
 
 function App() {
     const location = useLocation();
@@ -119,9 +118,7 @@ function App() {
                         <Footer />
                     </main>
                     <StickyFooterAd />
-                    {/* High-Revenue Ad Formats */}
-                    <InPagePush spot="ee0315e42ff04adfa457ade8a71e5bd9" />
-                    <InterstitialAd />
+                    {/* Removed InPagePush and InterstitialAd - they were causing navigation/redirect issues */}
                 </div>
             </AppProvider>
         </AuthProvider>
