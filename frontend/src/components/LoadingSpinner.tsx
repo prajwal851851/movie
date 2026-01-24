@@ -1,19 +1,20 @@
-// Loading components - Spinners and skeleton loaders
+// Loading components - Minimal loaders (no heavy animations!)
 
 import React from 'react';
 
+// Simple minimal loader - no spinning animation!
 export const LoadingSpinner: React.FC<{ size?: 'sm' | 'md' | 'lg' }> = ({ size = 'md' }) => {
     const sizeClasses = {
-        sm: 'w-6 h-6',
-        md: 'w-12 h-12',
-        lg: 'w-16 h-16',
+        sm: 'w-2 h-2',
+        md: 'w-3 h-3',
+        lg: 'w-4 h-4',
     };
 
     return (
-        <div className="flex items-center justify-center">
-            <div
-                className={`${sizeClasses[size]} border-4 border-dark-600 border-t-primary rounded-full animate-spin`}
-            />
+        <div className="flex items-center justify-center gap-2">
+            <div className={`${sizeClasses[size]} bg-primary rounded-full animate-pulse`} style={{ animationDelay: '0ms' }} />
+            <div className={`${sizeClasses[size]} bg-primary rounded-full animate-pulse`} style={{ animationDelay: '150ms' }} />
+            <div className={`${sizeClasses[size]} bg-primary rounded-full animate-pulse`} style={{ animationDelay: '300ms' }} />
         </div>
     );
 };
@@ -22,7 +23,6 @@ export const LoadingPage: React.FC = () => {
     return (
         <div className="flex flex-col items-center justify-center min-h-screen">
             <LoadingSpinner size="lg" />
-            <p className="mt-4 text-dark-400">Loading...</p>
         </div>
     );
 };

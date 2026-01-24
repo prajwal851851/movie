@@ -28,11 +28,16 @@ export interface Movie {
  * Backend sends only filename to reduce egress (Phase 2 optimization)
  */
 export const getPosterUrl = (movie: Movie): string => {
-    // If movie has optimized 'poster' field (filename only), construct full URL
+    // If movie has optimized 'poster' field
     if (movie.poster) {
+        // Check if it's already a full URL (custom/Nepali movies)
+        if (movie.poster.startsWith('http://') || movie.poster.startsWith('https://')) {
+            return movie.poster;  // Already a full URL, use as-is
+        }
+        // Otherwise, construct TMDB URL from filename
         return `https://image.tmdb.org/t/p/w500/${movie.poster}`;
     }
-    // Fallback to poster_url for backwards compatibility (detail views)
+    // Fallback to poster_url for backwards compatibility
     return movie.poster_url || '';
 };
 

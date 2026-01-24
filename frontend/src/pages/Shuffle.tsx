@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { apiService } from '../services/api.service';
 import { useApp } from '../context/AppContext';
 import type { Movie } from '../types';
+import { getPosterUrl } from '../types';  // Phase 2: Poster optimization helper
 
 export const Shuffle: React.FC = () => {
     const [shuffleType, setShuffleType] = useState<'movie' | 'series'>('movie');
@@ -251,7 +252,7 @@ export const Shuffle: React.FC = () => {
             {winner && (
                 <div className="absolute inset-0 z-0 animate-fade-in">
                     <img
-                        src={winner.poster_url}
+                        src={getPosterUrl(winner)}
                         alt={winner.title}
                         className="w-full h-full object-cover opacity-20 blur-xl scale-110"
                     />
@@ -280,7 +281,7 @@ export const Shuffle: React.FC = () => {
                                 className="w-full h-[400px] flex items-center justify-center p-2"
                             >
                                 <img
-                                    src={m.poster_url}
+                                    src={getPosterUrl(m)}
                                     alt={m.title}
                                     className="h-full w-auto object-cover rounded-lg shadow-md"
                                 />

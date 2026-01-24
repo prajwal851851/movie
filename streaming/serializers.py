@@ -63,9 +63,15 @@ class MovieListSerializer(serializers.ModelSerializer):
         Extract only image filename from poster_url to reduce payload size.
         Frontend constructs full URL: https://image.tmdb.org/t/p/w500/{filename}
         Saves ~130 bytes per movie!
+        
+        IMPORTANT: Only optimize TMDB URLs. Keep YouTube/custom URLs intact (Nepali movies).
         """
         if obj.poster_url:
-            return obj.poster_url.split('/')[-1] if '/' in obj.poster_url else obj.poster_url
+            # Check if it's a TMDB URL (those we can optimize)
+            if 'image.tmdb.org' in obj.poster_url:
+                return obj.poster_url.split('/')[-1] if '/' in obj.poster_url else obj.poster_url
+            # For non-TMDB URLs (YouTube, custom), keep full URL
+            return obj.poster_url
         return None
     
     class Meta:
@@ -83,12 +89,31 @@ class MovieSerializer(serializers.ModelSerializer):
     # Reviews removed for lazy loading - fetch via /reviews/?movie={imdb_id}
     links = StreamingLinkSerializer(many=True, read_only=True)
     
+    # Phase 2 optimization: Also send poster filename for detail views
+    poster = serializers.SerializerMethodField()
+    
     # These are read from cached database fields for instant performance
     average_rating = serializers.FloatField(source='cached_average_rating', read_only=True)
     likes_count = serializers.IntegerField(source='cached_likes_count', read_only=True)
     dislikes_count = serializers.IntegerField(source='cached_dislikes_count', read_only=True)
     tmdb_id = serializers.SerializerMethodField()
 
+    
+    def get_poster(self, obj):
+        """
+        Extract only image filename from poster_url.
+        Same as MovieListSerializer for consistency.
+        
+        IMPORTANT: Only optimize TMDB URLs. Keep YouTube/custom URLs intact.
+        """
+        if obj.poster_url:
+            # Check if it's a TMDB URL (those we can optimize)
+            if 'image.tmdb.org' in obj.poster_url:
+                return obj.poster_url.split('/')[-1] if '/' in obj.poster_url else obj.poster_url
+            # For non-TMDB URLs (YouTube, custom), keep full URL  
+            return obj.poster_url
+        return None
+    
     def get_tmdb_id(self, obj):
         if obj.source_url:
             import re
@@ -100,7 +125,9 @@ class MovieSerializer(serializers.ModelSerializer):
     class Meta:
         model = Movie
         fields = [
-            'imdb_id', 'tmdb_id', 'title', 'year', 'synopsis', 'poster_url', 
+            'imdb_id', 'tmdb_id', 'title', 'year', 'synopsis', 
+            'poster_url',  # Keep for backwards compatibility with watch page
+            'poster',  # Optimized: filename only for consistency 
             'source_url', 'source_site', 'content_type', 'metadata', 
             'links', 'average_rating', 'likes_count', 'dislikes_count',
             'is_kids', 'imdb_rating'
