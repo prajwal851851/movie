@@ -116,6 +116,34 @@ export const Watch: React.FC = () => {
         return JSON.stringify([mainSchema, videoSchema]);
     }, [movie]);
 
+    // CRITICAL FIX: Block popunder ads from redirecting users while watching
+    // TrafficStars adds global click handlers that persist across React Router navigation
+    // This intercepts clicks BEFORE they reach the ad scripts
+    useEffect(() => {
+        const blockAdClicks = (e: MouseEvent) => {
+            // Check if click is from ad-related scripts
+            const target = e.target as HTMLElement;
+
+            // Allow normal video controls and UI interactions
+            if (target.closest('video') || target.closest('iframe') || target.closest('button') || target.closest('a')) {
+                return; // Let these through
+            }
+
+            // For all other clicks on the watch page, stop immediate propagation
+            // This prevents ad scripts from capturing the click
+            e.stopImmediatePropagation();
+
+            console.log('🛡️ Watch Page: Blocked click from reaching ad scripts');
+        };
+
+        // Add listener with capture=true to intercept BEFORE ad scripts
+        document.addEventListener('click', blockAdClicks, true);
+
+        return () => {
+            document.removeEventListener('click', blockAdClicks, true);
+        };
+    }, []);
+
     useEffect(() => {
         if (imdbId) {
             loadMovie();
