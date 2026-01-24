@@ -155,7 +155,7 @@ CACHES = {
             'IGNORE_EXCEPTIONS': True,  # Fail gracefully if Redis is down
         },
         'KEY_PREFIX': 'streammux',
-        'TIMEOUT': 3600,  # 1 hour default cache timeout
+        'TIMEOUT': 14400,  # 4 hours - Users search anyway, browse pages can wait for fresher cache
     }
 }
 
