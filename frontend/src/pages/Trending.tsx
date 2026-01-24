@@ -228,7 +228,7 @@ export const Trending: React.FC = () => {
                                 {movies[0].title}
                             </h1>
                             <p className="text-white/70 text-lg md:text-xl max-w-2xl line-clamp-3">
-                                {movies[0].synopsis}
+                                {movies[0].synopsis || `Watch ${movies[0].title} online free in HD on StreamMux.`}
                             </p>
                             <div className="flex gap-4 pt-6">
                                 <button

@@ -21,3 +21,5 @@ djangorestframework-simplejwt
 resend==2.1.0
 openai
 beautifulsoup4
+django-redis
+hiredis

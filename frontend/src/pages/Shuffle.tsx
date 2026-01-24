@@ -316,7 +316,7 @@ export const Shuffle: React.FC = () => {
                         </div>
 
                         <p className="text-gray-300 text-lg leading-relaxed max-w-2xl mx-auto md:mx-0">
-                            {winner.synopsis}
+                            {winner.synopsis || `Ready to watch ${winner.title}? Click Watch Now to start streaming!`}
                         </p>
 
                         <div className="flex flex-col sm:flex-row items-center justify-center md:justify-start gap-4">

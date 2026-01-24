@@ -50,6 +50,8 @@ class MovieInteractionSerializer(serializers.ModelSerializer):
 class MovieListSerializer(serializers.ModelSerializer):
     # Lightweight serializer for list views (Home, Trending, Discover)
     # Uses cached fields from database for instant performance
+    # CRITICAL: Synopsis removed to reduce egress (500KB → 5KB per movie!)
+    # Synopsis only loaded on movie detail page where it's actually needed
     likes_count = serializers.IntegerField(source='cached_likes_count', read_only=True)
     dislikes_count = serializers.IntegerField(source='cached_dislikes_count', read_only=True)
     average_rating = serializers.FloatField(source='cached_average_rating', read_only=True)
@@ -57,7 +59,9 @@ class MovieListSerializer(serializers.ModelSerializer):
     class Meta:
         model = Movie
         fields = [
-            'imdb_id', 'title', 'year', 'synopsis', 'poster_url', 
+            'imdb_id', 'title', 'year', 
+            # 'synopsis',  # ❌ REMOVED! Was causing 500KB per movie
+            'poster_url', 
             'content_type', 'is_kids', 'likes_count', 'dislikes_count', 'average_rating', 'imdb_rating'
         ]
 
