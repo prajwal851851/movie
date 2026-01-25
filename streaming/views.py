@@ -62,8 +62,10 @@ class HomePageView(APIView):
         cached_data = cache.get(cache_key)
         
         if cached_data:
+            print(f"✅ CACHE HIT: Returning cached home page data (key: {cache_key})")
             return Response(cached_data)
         
+        print(f"❌ CACHE MISS: Fetching fresh data from database (key: {cache_key})")
         # Base queryset with active links only
         base_qs = Movie.objects.filter(has_active_links=True)
         
@@ -97,6 +99,7 @@ class HomePageView(APIView):
         
         # Cache for 4 hours (14400 seconds) to match Redis TIMEOUT
         cache.set(cache_key, data, 14400)
+        print(f"💾 CACHE SAVED: Home page data cached for 4 hours (key: {cache_key})")
         
         return Response(data)
 
