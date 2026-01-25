@@ -95,8 +95,8 @@ class HomePageView(APIView):
             ).data,
         }
         
-        # Cache for 5 minutes (300 seconds)
-        cache.set(cache_key, data, 300)
+        # Cache for 4 hours (14400 seconds) to match Redis TIMEOUT
+        cache.set(cache_key, data, 14400)
         
         return Response(data)
 
@@ -198,7 +198,7 @@ class SeriesPageView(APIView):
         }
         
         # Cache for 5 minutes (300 seconds)
-        cache.set(cache_key, data, 300)
+        cache.set(cache_key, data, 14400)  # 4 hours
         
         return Response(data)
 
@@ -246,7 +246,7 @@ class KidsPageView(APIView):
         }
         
         # Cache for 5 minutes (300 seconds)
-        cache.set(cache_key, data, 300)
+        cache.set(cache_key, data, 14400)  # 4 hours
         
         return Response(data)
 
@@ -294,7 +294,7 @@ class TrendingPageView(APIView):
         }
         
         # Cache for 5 minutes (300 seconds)
-        cache.set(cache_key, data, 300)
+        cache.set(cache_key, data, 14400)  # 4 hours
         
         return Response(data)
 
