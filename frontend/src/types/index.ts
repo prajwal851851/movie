@@ -168,6 +168,8 @@ export interface MovieFilters {
     content_type?: 'movie' | 'series';
     search?: string;
     year?: number;
+    year_from?: number;
+    year_to?: number;
     source_site?: string;
     limit?: number;
     offset?: number;

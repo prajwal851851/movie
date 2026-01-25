@@ -75,6 +75,8 @@ class ApiService {
         if (filters.content_type) params.append('content_type', filters.content_type);
         if (filters.search) params.append('search', filters.search);
         if (filters.year) params.append('year', filters.year.toString());
+        if (filters.year_from) params.append('year_from', filters.year_from.toString());
+        if (filters.year_to) params.append('year_to', filters.year_to.toString());
         if (filters.source_site) params.append('source_site', filters.source_site);
         if (filters.ordering) params.append('ordering', filters.ordering);
         if (filters.genre) params.append('genre', filters.genre);

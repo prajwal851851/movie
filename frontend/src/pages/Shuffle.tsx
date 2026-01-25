@@ -7,7 +7,8 @@ import { getPosterUrl } from '../types';  // Phase 2: Poster optimization helper
 
 export const Shuffle: React.FC = () => {
     const [shuffleType, setShuffleType] = useState<'movie' | 'series'>('movie');
-    const [selectedYear, setSelectedYear] = useState<string>('');
+    const [yearFrom, setYearFrom] = useState<string>('');
+    const [yearTo, setYearTo] = useState<string>('');
     const [selectedGenre, setSelectedGenre] = useState<string>('');
     const [genres, setGenres] = useState<string[]>([]);
     const [movies, setMovies] = useState<Movie[]>([]);
@@ -55,14 +56,15 @@ export const Shuffle: React.FC = () => {
         setScrollPosition(0);     // Jump to top
 
         try {
-            console.log(`🎲 Shuffling ${type}: Year=${selectedYear}, Genre=${selectedGenre} (ID: ${currentShuffleId})`);
+            console.log(`🎲 Shuffling ${type}: Year=${yearFrom}-${yearTo}, Genre=${selectedGenre} (ID: ${currentShuffleId})`);
 
             // Fetch a batch of movies/series with filters
             const data = await apiService.getMovies({
                 content_type: type,
                 ordering: 'random',
                 limit: TOTAL_ITEMS,
-                year: selectedYear ? parseInt(selectedYear) : undefined,
+                year_from: yearFrom || undefined,
+                year_to: yearTo || undefined,
                 genre: selectedGenre || undefined
             });
 
@@ -211,17 +213,29 @@ export const Shuffle: React.FC = () => {
                         {/* Filters */}
                         <div className="flex flex-wrap justify-center gap-4 animate-fade-in delay-200">
                             <div className="flex flex-col gap-2">
-                                <label className="text-xs text-gray-500 font-bold uppercase tracking-wider ml-1">Year</label>
-                                <select
-                                    value={selectedYear}
-                                    onChange={(e) => setSelectedYear(e.target.value)}
-                                    className="bg-dark-800/80 border border-white/10 rounded-xl px-6 py-3 text-white font-bold outline-none focus:ring-2 focus:ring-primary/50 transition-all cursor-pointer min-w-[140px]"
-                                >
-                                    <option value="">Any Year</option>
-                                    {Array.from({ length: 77 }, (_, i) => new Date().getFullYear() - i).map(year => (
-                                        <option key={year} value={year}>{year}</option>
-                                    ))}
-                                </select>
+                                <label className="text-xs text-gray-500 font-bold uppercase tracking-wider ml-1">Year From</label>
+                                <input
+                                    type="number"
+                                    value={yearFrom}
+                                    onChange={(e) => setYearFrom(e.target.value)}
+                                    placeholder="1950"
+                                    min="1950"
+                                    max={new Date().getFullYear()}
+                                    className="bg-dark-800/80 border border-white/10 rounded-xl px-6 py-3 text-white font-bold outline-none focus:ring-2 focus:ring-primary/50 transition-all min-w-[120px]"
+                                />
+                            </div>
+
+                            <div className="flex flex-col gap-2">
+                                <label className="text-xs text-gray-500 font-bold uppercase tracking-wider ml-1">Year To</label>
+                                <input
+                                    type="number"
+                                    value={yearTo}
+                                    onChange={(e) => setYearTo(e.target.value)}
+                                    placeholder={new Date().getFullYear().toString()}
+                                    min="1950"
+                                    max={new Date().getFullYear()}
+                                    className="bg-dark-800/80 border border-white/10 rounded-xl px-6 py-3 text-white font-bold outline-none focus:ring-2 focus:ring-primary/50 transition-all min-w-[120px]"
+                                />
                             </div>
 
                             <div className="flex flex-col gap-2">

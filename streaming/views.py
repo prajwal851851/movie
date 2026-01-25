@@ -598,38 +598,34 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
             ids_cache_key = f"ids_list_all_{base_key}" # '_all_' indicates unchecked links
             count_cache_key = f"count_{base_key}"
             
-            # 2. Try to get ID list from cache
-            all_ids = cache.get(ids_cache_key)
+            # Don't use cache for shuffle - we want fresh random results each time!
+            # Rebuild queryset with filters
+            qs = Movie.objects.all()
             
-            if all_ids is None:
-                # Cache Miss: Fetch all IDs
-                # We use the current filtered queryset (which might include year/genre filters)
-                # Note: This queryset already has filters applied from 'filter_queryset' above
-                # BUT we need to ensure we are NOT filtering by 'has_active_links' 
-                # if we want "Extreme Speed" as requested.
-                # However, 'filter_queryset' calls 'get_queryset' which applies the global filter.
-                
-                # To bypass global filter, we rebuild a fresh queryset
-                qs = Movie.objects.all()
-                
-                content_type = request.query_params.get('content_type')
-                year = request.query_params.get('year')
-                genre = request.query_params.get('genre')
+            content_type = request.query_params.get('content_type')
+            year_from = request.query_params.get('year_from')
+            year_to = request.query_params.get('year_to')
+            year = request.query_params.get('year')  # Keep backward compatibility
+            genre = request.query_params.get('genre')
 
-                if content_type:
-                    qs = qs.filter(content_type=content_type)
-                if year:
-                    qs = qs.filter(year=year)
-                if genre:
-                    qs = qs.filter(genre_list__icontains=genre)
-                # (Add other filters if strictly needed, but for shuffle usually these are main ones)
-                
-                # Fetch IDs (indexed, fast)
-                all_ids = list(qs.values_list('imdb_id', flat=True))
-                
-                # Cache for 1 hour
-                cache.set(ids_cache_key, all_ids, 3600)
-                cache.set(count_cache_key, len(all_ids), 3600)
+            if content_type:
+                qs = qs.filter(content_type=content_type)
+            
+            # Year range filter (new)
+            if year_from and year_to:
+                qs = qs.filter(year__gte=year_from, year__lte=year_to)
+            elif year_from:
+                qs = qs.filter(year__gte=year_from)
+            elif year_to:
+                qs = qs.filter(year__lte=year_to)
+            elif year:  # Backward compatibility - single year
+                qs = qs.filter(year=year)
+            
+            if genre:
+                qs = qs.filter(genre_list__icontains=genre)
+            
+            # Fetch IDs (indexed, fast) - NO CACHE for truly random shuffle!
+            all_ids = list(qs.values_list('imdb_id', flat=True))
             
             count = len(all_ids)
             limit_param = request.query_params.get('limit') or request.query_params.get('page_size')
