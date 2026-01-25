@@ -142,22 +142,46 @@ if DATABASES['default']['ENGINE'] == 'django.db.backends.sqlite3':
 # Cache configuration - UPGRADED TO REDIS for egress optimization
 # Redis provides shared cache across server instances and persistent caching
 # Expected: 80% egress reduction through intelligent response caching
-CACHES = {
-    'default': {
-        'BACKEND': 'django_redis.cache.RedisCache',
-        'LOCATION': os.getenv('REDIS_URL', 'redis://127.0.0.1:6379/1'),  # Render Redis or local
-        'OPTIONS': {
-            'CLIENT_CLASS': 'django_redis.client.DefaultClient',
-            # HiredisParser auto-detected if hiredis is installed (no need to specify)
-            'SOCKET_CONNECT_TIMEOUT': 5,
-            'SOCKET_TIMEOUT': 5,
-            'COMPRESSOR': 'django_redis.compressors.zlib.ZlibCompressor',  # Compress cached data
-            'IGNORE_EXCEPTIONS': True,  # Fail gracefully if Redis is down
-        },
-        'KEY_PREFIX': 'streammux',
-        'TIMEOUT': 14400,  # 4 hours - Users search anyway, browse pages can wait for fresher cache
+# Caching Configuration
+# Production: Uses Redis (fast, shared across all workers)
+# Development: Falls back to local memory cache (slower than Redis, but works without Redis server)
+import sys
+
+# Detect if we're in production (Render sets REDIS_URL)
+USE_REDIS = bool(os.getenv('REDIS_URL'))
+
+if USE_REDIS:
+    # Production: Redis cache (Render)
+    CACHES = {
+        'default': {
+            'BACKEND': 'django_redis.cache.RedisCache',
+            'LOCATION': os.getenv('REDIS_URL'),
+            'OPTIONS': {
+                'CLIENT_CLASS': 'django_redis.client.DefaultClient',
+                'SOCKET_CONNECT_TIMEOUT': 5,
+                'SOCKET_TIMEOUT': 5,
+                'COMPRESSOR': 'django_redis.compressors.zlib.ZlibCompressor',
+                'IGNORE_EXCEPTIONS': True,  # Fail gracefully
+            },
+            'KEY_PREFIX': 'streammux',
+            'TIMEOUT': 14400,  # 4 hours
+        }
     }
-}
+    print("✅ Using Redis cache (Production)")
+else:
+    # Development: Local memory cache (no Redis server needed)
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+            'LOCATION': 'streammux-local-cache',
+            'OPTIONS': {
+                'MAX_ENTRIES': 1000,  # Max number of cached items
+            },
+            'TIMEOUT': 14400,  # 4 hours
+        }
+    }
+    print("⚠️ Using local memory cache (Development - no Redis)")
+
 
 
 # Password validation
