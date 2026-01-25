@@ -63,8 +63,8 @@ export const Shuffle: React.FC = () => {
                 content_type: type,
                 ordering: 'random',
                 limit: TOTAL_ITEMS,
-                year_from: yearFrom || undefined,
-                year_to: yearTo || undefined,
+                year_from: yearFrom ? parseInt(yearFrom, 10) : undefined,
+                year_to: yearTo ? parseInt(yearTo, 10) : undefined,
                 genre: selectedGenre || undefined
             });
 

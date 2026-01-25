@@ -13,7 +13,6 @@ export const Navigation: React.FC = () => {
     const [searchQuery, setSearchQuery] = useState('');
     const [profileMenuOpen, setProfileMenuOpen] = useState(false);
     const [genreMenuOpen, setGenreMenuOpen] = useState(false);
-    const [creditsOpen, setCreditsOpen] = useState(false);
     const [genres, setGenres] = useState<string[]>([]);
     const [joinCode, setJoinCode] = useState('');
     const [joinOpen, setJoinOpen] = useState(false);
@@ -268,7 +267,10 @@ export const Navigation: React.FC = () => {
 
                             {/* Credit Button */}
                             <button
-                                onClick={() => setCreditsOpen(true)}
+                                onClick={() => {
+                                    // Feature placeholder: Credits modal logic can go here
+                                    console.log('Credits clicked');
+                                }}
                                 className="w-8 h-8 rounded-full border border-white/20 flex items-center justify-center text-white/60 hover:text-primary hover:border-primary transition-all font-black text-xs hover:scale-110"
                                 title="Developer Credits"
                             >
@@ -278,7 +280,7 @@ export const Navigation: React.FC = () => {
                     </div>
                 </div>
 
-                
+
 
                 <div className="md:hidden mt-4 flex items-center gap-4 overflow-x-auto no-scrollbar pb-2 mask-linear-right relative">
                     {/* Mobile Join Party Toggle */}
