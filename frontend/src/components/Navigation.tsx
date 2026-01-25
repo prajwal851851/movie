@@ -278,52 +278,7 @@ export const Navigation: React.FC = () => {
                     </div>
                 </div>
 
-                {/* Credits Modal */}
-                {creditsOpen && (
-                    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 animate-fade-in">
-                        <div
-                            className="absolute inset-0 bg-black/80 backdrop-blur-sm"
-                            onClick={() => setCreditsOpen(false)}
-                        />
-                        <div className="relative bg-dark-900 border border-white/10 rounded-3xl p-8 max-w-md w-full shadow-2xl animate-scale-in text-center overflow-hidden">
-                            {/* Decorative background circle */}
-                            <div className="absolute -top-20 -right-20 w-40 h-40 bg-primary/20 rounded-full blur-3xl" />
-                            <div className="absolute -bottom-20 -left-20 w-40 h-40 bg-blue-500/10 rounded-full blur-3xl" />
-
-                            <div className="relative">
-                                <div className="w-20 h-20 bg-gradient-to-tr from-primary to-red-400 rounded-2xl mx-auto mb-6 flex items-center justify-center text-white text-3xl font-black shadow-xl rotate-3">
-                                    PD
-                                </div>
-                                <h3 className="text-2xl font-black text-white mb-2">Prajwal Dhital</h3>
-                                <p className="text-primary font-bold uppercase tracking-widest text-xs mb-6">Computer Engineering Student</p>
-
-                                <div className="space-y-4 text-left">
-                                    <div className="bg-white/5 rounded-2xl p-4 border border-white/5">
-                                        <h4 className="text-sm font-bold text-gray-400 uppercase tracking-tighter mb-2">Tech Stack</h4>
-                                        <div className="flex flex-wrap gap-2">
-                                            {['Python', 'Django', 'Django Rest Framework', 'React', 'PostgreSQL', 'Tailwind CSS'].map(tech => (
-                                                <span key={tech} className="px-3 py-1 bg-dark-800 rounded-full text-xs font-semibold text-white/80 border border-white/5 whitespace-nowrap">
-                                                    {tech}
-                                                </span>
-                                            ))}
-                                        </div>
-                                    </div>
-
-                                    <p className="text-dark-300 text-sm leading-relaxed px-2 italic">
-                                        "This website was crafted for learning the full potential of backend and frontend development. Focused on high-performance movie scraping and seamless user experiences."
-                                    </p>
-                                </div>
-
-                                <button
-                                    onClick={() => setCreditsOpen(false)}
-                                    className="mt-8 w-full py-3 bg-white/5 hover:bg-white/10 text-white font-bold rounded-2xl transition-all border border-white/5"
-                                >
-                                    Close
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                )}
+                
 
                 <div className="md:hidden mt-4 flex items-center gap-4 overflow-x-auto no-scrollbar pb-2 mask-linear-right relative">
                     {/* Mobile Join Party Toggle */}

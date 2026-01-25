@@ -59,9 +59,14 @@ class HomePageView(APIView):
     
     def get(self, request):
         import logging
+        from datetime import datetime
         logger = logging.getLogger(__name__)
         
-        cache_key = 'home_page_data_v1'
+        # Time-based cache key - changes every 12 hours to rotate content
+        # This ensures users see fresh/different movies each cache cycle
+        time_slot = datetime.now().hour // 12  # 0 for AM, 1 for PM
+        date_str = datetime.now().strftime('%Y-%m-%d')
+        cache_key = f'home_page_data_v1_{date_str}_{time_slot}'
         
         try:
             cached_data = cache.get(cache_key)
@@ -107,7 +112,7 @@ class HomePageView(APIView):
         
         # Cache for 4 hours (14400 seconds) to match Redis TIMEOUT
         try:
-            cache.set(cache_key, data, 14400)
+            cache.set(cache_key, data, 43200)  # 12 hours
             logger.warning(f"💾 CACHE SAVED: Home page data cached for 4 hours (key: {cache_key})")
         except Exception as e:
             logger.error(f"🚨 CACHE SET ERROR: {str(e)}")
@@ -124,7 +129,12 @@ class MoviesPageView(APIView):
     permission_classes = [AllowAny]
     
     def get(self, request):
-        cache_key = 'movies_page_data_v2'  # v2 to clear old cache
+        from datetime import datetime
+        
+        # Time-based cache key - rotates content every 12 hours
+        time_slot = datetime.now().hour // 12
+        date_str = datetime.now().strftime('%Y-%m-%d')
+        cache_key = f'movies_page_data_v2_{date_str}_{time_slot}'
         cached_data = cache.get(cache_key)
         
         if cached_data:
@@ -178,7 +188,12 @@ class SeriesPageView(APIView):
     permission_classes = [AllowAny]
     
     def get(self, request):
-        cache_key = 'series_page_data_v1'
+        from datetime import datetime
+        
+        # Time-based cache key - rotates content every 12 hours
+        time_slot = datetime.now().hour // 12
+        date_str = datetime.now().strftime('%Y-%m-%d')
+        cache_key = f'series_page_data_v1_{date_str}_{time_slot}'
         cached_data = cache.get(cache_key)
         
         if cached_data:
@@ -212,7 +227,7 @@ class SeriesPageView(APIView):
         }
         
         # Cache for 5 minutes (300 seconds)
-        cache.set(cache_key, data, 14400)  # 4 hours
+        cache.set(cache_key, data, 43200)  # 12 hours
         
         return Response(data)
 
@@ -226,7 +241,12 @@ class KidsPageView(APIView):
     permission_classes = [AllowAny]
     
     def get(self, request):
-        cache_key = 'kids_page_data_v1'
+        from datetime import datetime
+        
+        # Time-based cache key - rotates content every 12 hours
+        time_slot = datetime.now().hour // 12
+        date_str = datetime.now().strftime('%Y-%m-%d')
+        cache_key = f'kids_page_data_v1_{date_str}_{time_slot}'
         cached_data = cache.get(cache_key)
         
         if cached_data:
@@ -260,7 +280,7 @@ class KidsPageView(APIView):
         }
         
         # Cache for 5 minutes (300 seconds)
-        cache.set(cache_key, data, 14400)  # 4 hours
+        cache.set(cache_key, data, 43200)  # 12 hours
         
         return Response(data)
 
@@ -274,7 +294,12 @@ class TrendingPageView(APIView):
     permission_classes = [AllowAny]
     
     def get(self, request):
-        cache_key = 'trending_page_data_v1'
+        from datetime import datetime
+        
+        # Time-based cache key - rotates content every 12 hours
+        time_slot = datetime.now().hour // 12
+        date_str = datetime.now().strftime('%Y-%m-%d')
+        cache_key = f'trending_page_data_v1_{date_str}_{time_slot}'
         cached_data = cache.get(cache_key)
         
         if cached_data:
@@ -308,7 +333,7 @@ class TrendingPageView(APIView):
         }
         
         # Cache for 5 minutes (300 seconds)
-        cache.set(cache_key, data, 14400)  # 4 hours
+        cache.set(cache_key, data, 43200)  # 12 hours
         
         return Response(data)
 

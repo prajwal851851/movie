@@ -129,7 +129,7 @@ export const Home: React.FC = () => {
                             <SkeletonCarousel title={true} />
                         ) : recommendedMovies.length > 0 ? (
                             <MovieCarousel
-                                title={isAuthenticated ? "✨ Recommended for You" : "🔥 Popular Picks"}
+                                title={isAuthenticated ? "Recommended for You" : "Popular Picks"}
                                 movies={recommendedMovies}
                             />
                         ) : null}
@@ -144,7 +144,7 @@ export const Home: React.FC = () => {
                         {/* Trending Now */}
                         {trendingContent.length > 0 && (
                             <MovieCarousel
-                                title="🔥 Trending Now"
+                                title="Trending Now"
                                 movies={trendingContent}
                                 viewAllLink="/trending"
                             />
@@ -153,7 +153,7 @@ export const Home: React.FC = () => {
                         {/* Animation Section */}
                         {animationContent.length > 0 && (
                             <MovieCarousel
-                                title="🎨 Animation"
+                                title="Animation"
                                 movies={animationContent}
                                 viewAllLink="/movies?genre=Animation"
                             />

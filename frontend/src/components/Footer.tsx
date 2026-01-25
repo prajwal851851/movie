@@ -10,13 +10,12 @@ export const Footer: React.FC = () => {
                     {/* Brand Section */}
                     <div className="space-y-4">
                         <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 bg-gradient-to-br from-purple-500 to-pink-500 rounded-lg flex items-center justify-center">
-                                <span className="text-white font-black text-xl">S</span>
-                            </div>
+                            <img src="/logo.png" alt="StreamMux Logo" className="w-10 h-10 rounded-lg" />
                             <h3 className="text-2xl font-black text-white">StreamMux</h3>
                         </div>
+
                         <p className="text-gray-400 text-sm leading-relaxed">
-                            StreamMux is a premium movies streaming site. We let you watch over 200k movies and TV-Series with advanced features like Watch Parties and personalized Watchlists.
+                            StreamMux is a premium movies streaming site. We let you watch over 500k movies and TV-Series with advanced features like Watch Parties,personalized Watchlists, and many more.
                         </p>
                         <p className="text-xs text-gray-500 italic">
                             StreamMux does not store any files on our server, we only linked to the media which is hosted on 3rd party services.
@@ -77,21 +76,24 @@ export const Footer: React.FC = () => {
                         <p className="text-gray-500 text-sm">
                             © {new Date().getFullYear()} StreamMux. All rights reserved.
                         </p>
-                        <p className="text-gray-600 text-xs">
-                            Made with ❤️ for movie lovers worldwide
+                        <p className="text-white text-xs bg-black p-2">
+                            Streammux जस्तो नाम, त्यस्तै काम।
                         </p>
                     </div>
 
                     {/* Support Reminder */}
                     <div className="mt-8 flex justify-center">
-                        <div className="text-[9px] text-gray-600 uppercase tracking-[0.3em] flex items-center gap-4 select-none opacity-50 hover:opacity-100 transition-opacity">
-                            <span className="cursor-default">Enjoying the site?</span>
-                            <span className="w-1 h-1 bg-gray-800 rounded-full"></span>
-                            <span className="cursor-default">Support us by disabling AdBlock</span>
-                            <span className="w-1 h-1 bg-gray-800 rounded-full"></span>
-                            <span className="cursor-default">Premium Experience Guaranteed</span>
-                        </div>
-                    </div>
+    {/* text-white for visibility, text-xs for larger size, and opacity-70 for a clean look */}
+    <div className="text-xs text-white uppercase tracking-[0.3em] flex items-center gap-4 select-none opacity-70 hover:opacity-100 transition-opacity">
+        <span className="cursor-default">Enjoying the site?</span>
+        {/* Changed dots to bg-white and made them slightly larger (w-1.5 h-1.5) to match text size */}
+        <span className="w-1.5 h-1.5 bg-white rounded-full"></span>
+        <span className="cursor-default">Support us by disabling AdBlock</span>
+        <span className="w-1.5 h-1.5 bg-white rounded-full"></span>
+        <span className="cursor-default">Premium Experience Guaranteed</span>
+    </div>
+</div>
+
                 </div>
             </div>
         </footer>

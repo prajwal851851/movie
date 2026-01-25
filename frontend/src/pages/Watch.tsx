@@ -124,8 +124,8 @@ export const Watch: React.FC = () => {
             // Check if click is from ad-related scripts
             const target = e.target as HTMLElement;
 
-            // Allow normal video controls and UI interactions + MOVIE CARDS + SEARCH DROPDOWNS
-            if (target.closest('video') || target.closest('iframe') || target.closest('button') || target.closest('a') || target.closest('[data-movie-card]') || target.closest('.movie-card') || target.closest('.z-\\[100\\]') || target.closest('input')) {
+            // Allow normal video controls and UI interactions + MOVIE CARDS + SEARCH DROPDOWNS + STREAMING BUTTONS
+            if (target.closest('video') || target.closest('iframe') || target.closest('button') || target.closest('a') || target.closest('[data-movie-card]') || target.closest('.movie-card') || target.closest('.z-\\[100\\]') || target.closest('input') || target.closest('[class*="group/play"]')) {
                 return; // Let these through
             }
 

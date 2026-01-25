@@ -167,7 +167,7 @@ if USE_REDIS:
                 },
             },
             'KEY_PREFIX': 'streammux',
-            'TIMEOUT': 14400,  # 4 hours
+            'TIMEOUT': 43200,  # 12 hours (reduced Redis usage - only 2 refreshes/day instead of 6)
         }
     }
     print("✅ Using Redis cache (Production)")
@@ -180,7 +180,7 @@ else:
             'OPTIONS': {
                 'MAX_ENTRIES': 1000,  # Max number of cached items
             },
-            'TIMEOUT': 14400,  # 4 hours
+            'TIMEOUT': 43200,  # 12 hours
         }
     }
     print("⚠️ Using local memory cache (Development - no Redis)")
