@@ -151,7 +151,7 @@ import sys
 USE_REDIS = bool(os.getenv('REDIS_URL'))
 
 if USE_REDIS:
-    # Production: Redis cache (Render)
+    # Production: Redis cache (Render with Upstash)
     CACHES = {
         'default': {
             'BACKEND': 'django_redis.cache.RedisCache',
@@ -162,6 +162,9 @@ if USE_REDIS:
                 'SOCKET_TIMEOUT': 5,
                 'COMPRESSOR': 'django_redis.compressors.zlib.ZlibCompressor',
                 'IGNORE_EXCEPTIONS': True,  # Fail gracefully
+                'CONNECTION_POOL_KWARGS': {
+                    'ssl_cert_reqs': None,  # Upstash requires TLS
+                },
             },
             'KEY_PREFIX': 'streammux',
             'TIMEOUT': 14400,  # 4 hours
