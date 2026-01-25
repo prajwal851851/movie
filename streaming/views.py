@@ -58,14 +58,22 @@ class HomePageView(APIView):
     permission_classes = [AllowAny]
     
     def get(self, request):
+        import logging
+        logger = logging.getLogger(__name__)
+        
         cache_key = 'home_page_data_v1'
-        cached_data = cache.get(cache_key)
         
-        if cached_data:
-            print(f"✅ CACHE HIT: Returning cached home page data (key: {cache_key})")
-            return Response(cached_data)
+        try:
+            cached_data = cache.get(cache_key)
+            
+            if cached_data:
+                logger.warning(f"✅ CACHE HIT: Returning cached home page data (key: {cache_key})")
+                return Response(cached_data)
+            
+            logger.warning(f"❌ CACHE MISS: Fetching fresh data from database (key: {cache_key})")
+        except Exception as e:
+            logger.error(f"🚨 CACHE GET ERROR: {str(e)}")
         
-        print(f"❌ CACHE MISS: Fetching fresh data from database (key: {cache_key})")
         # Base queryset with active links only
         base_qs = Movie.objects.filter(has_active_links=True)
         
@@ -98,8 +106,11 @@ class HomePageView(APIView):
         }
         
         # Cache for 4 hours (14400 seconds) to match Redis TIMEOUT
-        cache.set(cache_key, data, 14400)
-        print(f"💾 CACHE SAVED: Home page data cached for 4 hours (key: {cache_key})")
+        try:
+            cache.set(cache_key, data, 14400)
+            logger.warning(f"💾 CACHE SAVED: Home page data cached for 4 hours (key: {cache_key})")
+        except Exception as e:
+            logger.error(f"🚨 CACHE SET ERROR: {str(e)}")
         
         return Response(data)
 
