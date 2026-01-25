@@ -361,7 +361,7 @@ class UserWatchlistViewSet(viewsets.ModelViewSet):
         current_count = UserWatchlist.objects.filter(user=request.user).count()
         if current_count >= MAX_WATCHLIST_ITEMS:
             return Response({
-                "error": "You can only add 12 movies to your list or favorites. Remove any movies to store more."
+                "error": "You can only add 12 movies to your watchlist. Remove any movies to add more."
             }, status=status.HTTP_400_BAD_REQUEST)
 
         return super().create(request, *args, **kwargs)
@@ -393,7 +393,7 @@ class UserFavoriteViewSet(viewsets.ModelViewSet):
         current_count = UserFavorite.objects.filter(user=request.user).count()
         if current_count >= MAX_FAVORITE_ITEMS:
             return Response({
-                "error": "You can only add 12 movies to your list or favorites. Remove any movies to store more."
+                "error": "You can only add 12 movies to your favorites. Remove any movies to add more."
             }, status=status.HTTP_400_BAD_REQUEST)
 
         return super().create(request, *args, **kwargs)
