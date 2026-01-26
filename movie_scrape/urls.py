@@ -5,6 +5,7 @@ from django.views.generic import TemplateView
 from django.contrib.sitemaps.views import sitemap, index as sitemap_index
 from streaming.sitemaps import MovieSitemap, StaticSitemap
 from streaming.views_sitemap import CustomSitemapView
+from streaming.views_test import TestView
 from django.http import JsonResponse
 from django.db import connection
 from django.core.management import call_command
@@ -61,6 +62,9 @@ urlpatterns = [
     
     # ChatBot API
     path('api/chatbot/', include('chatbot.urls')),
+    
+    # Test endpoint to verify routing
+    path('test-routing/', TestView.as_view(), name='test-routing'),
     
     # Custom Sitemap (simple XML generation - bypasses Django sitemap framework)
     path('sitemap.xml', CustomSitemapView.as_view(), name='custom-sitemap'),

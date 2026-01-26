@@ -35,13 +35,13 @@
 # Sitemap should be served directly from backend (don't redirect to SPA)
 [[redirects]]
   from = "/sitemap.xml"
-  to = "https://movie-backend-gx3n.onrender.com/sitemap.xml"
+  to = "https://movie-backend-g3sn.onrender.com/sitemap.xml"
   status = 200
   force = true
 
 [[redirects]]
   from = "/sitemap-*.xml"
-  to = "https://movie-backend-gx3n.onrender.com/sitemap-:splat"
+  to = "https://movie-backend-g3sn.onrender.com/sitemap-:splat"
   status = 200
   force = true
 
