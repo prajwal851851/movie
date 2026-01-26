@@ -11,8 +11,9 @@ class MovieSitemap(Sitemap):
     limit = 5000 # Professional limit per sub-sitemap
 
     def items(self):
-        # Only index movies that actually exist in our DB
-        return Movie.objects.all().only('imdb_id').order_by('-popularity')
+        # Only index TOP 5000 movies that actually exist in our DB
+        # This focuses Google on our highest quality pages first
+        return Movie.objects.all().only('imdb_id').order_by('-popularity')[:5000]
 
     def location(self, item):
         return f"/watch/{item.imdb_id}"

@@ -26,8 +26,15 @@ export const SEOMeta: React.FC<SEOMetaProps> = ({
 }) => {
     const siteTitle = 'StreamMux';
     const fullTitle = title ? `${title} | ${siteTitle}` : siteTitle;
+    const isWatchPage = window.location.pathname.startsWith('/watch/');
     const defaultDescription = 'Watch movies and TV series online for free on StreamMux. HD streaming, no registration required.';
-    const finalDescription = description || defaultDescription;
+
+    // Add unique prefix for movie/tv detail pages to improve indexing uniqueness
+    let finalDescription = description || defaultDescription;
+    if (isWatchPage && title) {
+        const uniquePrefix = `Watch ${title} online for free in HD quality on StreamMux. No registration or fees. `;
+        finalDescription = uniquePrefix + finalDescription;
+    }
     const finalCanonical = canonicalUrl || window.location.href;
 
     return (
