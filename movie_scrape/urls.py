@@ -4,6 +4,7 @@ from django.urls import path, include, re_path
 from django.views.generic import TemplateView
 from django.contrib.sitemaps.views import sitemap, index as sitemap_index
 from streaming.sitemaps import MovieSitemap, StaticSitemap
+from streaming.views_sitemap import CustomSitemapView
 from django.http import JsonResponse
 from django.db import connection
 from django.core.management import call_command
@@ -61,9 +62,8 @@ urlpatterns = [
     # ChatBot API
     path('api/chatbot/', include('chatbot.urls')),
     
-    # Sitemaps (MUST be before SPA fallback!)
-    path('sitemap.xml', force_sitemap_domain(sitemap_index), {'sitemaps': sitemaps}, name='django.contrib.sitemaps.views.index'),
-    re_path(r'^sitemap-(?P<section>.+)\.xml$', force_sitemap_domain(sitemap), {'sitemaps': sitemaps}, name='django.contrib.sitemaps.views.sitemap'),
+    # Custom Sitemap (simple XML generation - bypasses Django sitemap framework)
+    path('sitemap.xml', CustomSitemapView.as_view(), name='custom-sitemap'),
     
     # Static Crawl Files (Served from frontend dist)
     path('robots.txt', TemplateView.as_view(template_name="robots.txt", content_type="text/plain")),
