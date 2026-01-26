@@ -1,6 +1,6 @@
 // API service for communicating with Django backend
 
-import type { Movie, ApiResponse, Stats, MovieFilters, Review } from '../types';
+import type { Movie, ApiResponse, MovieFilters, Review } from '../types';
 
 let API_BASE = import.meta.env.VITE_API_BASE_URL || '';
 // Remove any trailing slashes first
@@ -112,13 +112,6 @@ class ApiService {
      */
     async getTmdbMetadata(imdbId: string): Promise<{ synopsis: string; metadata: any }> {
         return this.request(`/movies/${imdbId}/tmdb_metadata/`, 'GET', null, false);
-    }
-
-    /**
-     * Get statistics
-     */
-    async getStats(): Promise<Stats> {
-        return this.request(`/movies/stats/`, 'GET', null, false);
     }
 
     /**

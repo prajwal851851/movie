@@ -18,8 +18,12 @@ def home_data(request):
     Returns hero movies, new releases, popular series, and animation content.
     Cached for 5 minutes to improve performance.
     """
-    # Try to get cached data
-    cache_key = 'home_page_data'
+    # Time-based cache key - changes every 12 hours to rotate content
+    from datetime import datetime
+    time_slot = datetime.now().hour // 12  # 0 for AM, 1 for PM
+    date_str = datetime.now().strftime('%Y-%m-%d')
+    cache_key = f'home_page_data_v2_{date_str}_{time_slot}'
+    
     cached_data = cache.get(cache_key)
     
     if cached_data:
@@ -38,6 +42,9 @@ def home_data(request):
             has_active_links=True,
             year__lte=current_year
         ).exclude(poster_url='')
+        
+        # Set random seed based on cache key for consistent randomization per 12-hour period
+        random.seed(cache_key)
 
         # Helper to get a stable sorted list
         def get_sorted_list(queryset, limit=20, min_year=None):
@@ -68,24 +75,29 @@ def home_data(request):
         hero_pool = get_mixed_year_pool(base_qs.filter(content_type='movie'), limit=10, years=[current_year, current_year-1])
         hero_data = MovieListSerializer(hero_pool, many=True).data
         
-        # 2. New Releases - STRICTLY 2026
-        # The user requested only 2026 movies/shows for this section
-        new_releases_qs = base_qs.filter(year=current_year).order_by('-popularity', '-imdb_id')[:18]
-        new_releases_data = MovieListSerializer(new_releases_qs, many=True).data
+        # 2. New Releases - STRICTLY 2026 with randomization
+        # Fetch more than needed, shuffle, then take 18
+        new_releases_pool = list(base_qs.filter(year=current_year).order_by('-popularity', '-imdb_id')[:50])
+        random.shuffle(new_releases_pool)
+        new_releases_data = MovieListSerializer(new_releases_pool[:18], many=True).data
         
         # 3. Popular TV Series - Mixed modern series
         series_pool = get_mixed_year_pool(base_qs.filter(content_type='series'), limit=20)
         popular_series_data = MovieListSerializer(series_pool, many=True).data
         
-        # 4. Animation Content - Mixed modern animation
+        # 4. Animation Content - Mixed modern animation with larger pool
         animation_years = [current_year, current_year-1, current_year-2, current_year-3]
-        animation_pool = get_mixed_year_pool(base_qs.filter(genre_list__icontains='Animation'), limit=20, years=animation_years)
-        animation_data = MovieListSerializer(animation_pool, many=True).data
+        # Fetch more items per year to ensure variety
+        animation_base = base_qs.filter(genre_list__icontains='Animation')
+        animation_pool_large = list(animation_base.order_by('-popularity')[:80])
+        random.shuffle(animation_pool_large)
+        animation_data = MovieListSerializer(animation_pool_large[:20], many=True).data
         
-    # 5. Trending Content - Use local popularity metrics (FAST!)
-        # Removed external TMDB API call for performance - using cached local data instead
-        trending_qs = base_qs.order_by('-cached_likes_count', '-popularity', '-imdb_id')[:25]
-        trending_data = MovieListSerializer(trending_qs, many=True).data
+    # 5. Trending Content - Use local popularity metrics with randomization
+        # Fetch more than needed, shuffle, then take 25
+        trending_pool = list(base_qs.order_by('-cached_likes_count', '-popularity', '-imdb_id')[:80])
+        random.shuffle(trending_pool)
+        trending_data = MovieListSerializer(trending_pool[:25], many=True).data
 
         # Combine all data
         response_data = {
@@ -96,8 +108,8 @@ def home_data(request):
             'trending': trending_data
         }
         
-        # Cache for 10 minutes (600 seconds) for instant subsequent loads
-        cache.set(cache_key, response_data, 600)
+        # Cache for 12 hours (43200 seconds)
+        cache.set(cache_key, response_data, 43200)
         
         return Response(response_data)
         

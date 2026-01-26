@@ -52,13 +52,14 @@ def fix_sequences(request):
 class HomePageView(APIView):
     """
     Consolidated endpoint for home page - returns all sections in one request.
-    Aggressively cached for 5 minutes to ensure instant load times.
+    Cached for 12 hours with randomized content selection each cycle.
     """
     authentication_classes = [SafeJWTAuthentication]
     permission_classes = [AllowAny]
     
     def get(self, request):
         import logging
+        import random
         from datetime import datetime
         logger = logging.getLogger(__name__)
         
@@ -66,54 +67,92 @@ class HomePageView(APIView):
         # This ensures users see fresh/different movies each cache cycle
         time_slot = datetime.now().hour // 12  # 0 for AM, 1 for PM
         date_str = datetime.now().strftime('%Y-%m-%d')
-        cache_key = f'home_page_data_v1_{date_str}_{time_slot}'
+        cache_key = f'home_page_data_v2_{date_str}_{time_slot}'
         
         try:
             cached_data = cache.get(cache_key)
             
             if cached_data:
-                logger.warning(f"✅ CACHE HIT: Returning cached home page data (key: {cache_key})")
+                logger.info(f"✅ CACHE HIT: Returning cached home page data (key: {cache_key})")
                 return Response(cached_data)
             
-            logger.warning(f"❌ CACHE MISS: Fetching fresh data from database (key: {cache_key})")
+            logger.info(f"❌ CACHE MISS: Fetching fresh data from database (key: {cache_key})")
         except Exception as e:
             logger.error(f"🚨 CACHE GET ERROR: {str(e)}")
+        
+        # Set random seed based on date and time_slot for consistent randomization per period
+        random.seed(f"{date_str}_{time_slot}")
         
         # Base queryset with active links only
         base_qs = Movie.objects.filter(has_active_links=True)
         
-        # Parallel query execution for maximum speed
+        # Helper function: Get randomized selection by fetching pool and shuffling in Python
+        def get_random_selection(queryset, select_size=20, pool_size=100):
+            """Fetch pool_size items, shuffle them, then return select_size"""
+            # Fetch a larger pool to ensure variety
+            pool = list(queryset[:pool_size])
+            # Shuffle in Python for guaranteed randomization
+            random.shuffle(pool)
+            # Return the requested number
+            return pool[:select_size]
+        
+        # Get current year for filtering new releases
+        current_year = datetime.now().year
+        
+        # Randomized queries - fetch from larger pool, randomly select 20
         data = {
             'new_releases': MovieListSerializer(
-                base_qs.filter(status='Released').order_by('-year', '-popularity')[:20],
+                get_random_selection(
+                    # Only show movies from last 2 years (e.g., 2025-2026)
+                    base_qs.filter(
+                        status='Released',
+                        year__gte=current_year - 1  # Current year and previous year only
+                    ),
+                    select_size=20
+                ),
                 many=True
             ).data,
             'trending': MovieListSerializer(
-                base_qs.order_by('-cached_likes_count', '-popularity')[:20],
+                get_random_selection(
+                    base_qs,
+                    select_size=20
+                ),
                 many=True
             ).data,
             'popular_movies': MovieListSerializer(
-                base_qs.filter(content_type='movie').order_by('-popularity', '-imdb_rating')[:20],
+                get_random_selection(
+                    base_qs.filter(content_type='movie'),
+                    select_size=20
+                ),
                 many=True
             ).data,
             'popular_series': MovieListSerializer(
-                base_qs.filter(content_type='series').order_by('-popularity', '-imdb_rating')[:20],
+                get_random_selection(
+                    base_qs.filter(content_type='series'),
+                    select_size=20
+                ),
                 many=True
             ).data,
             'kids': MovieListSerializer(
-                base_qs.filter(genre_list__icontains='Animation').order_by('-popularity')[:20],
+                get_random_selection(
+                    base_qs.filter(genre_list__icontains='Animation'),
+                    select_size=20
+                ),
                 many=True
             ).data,
             'animation': MovieListSerializer(
-                base_qs.filter(genre_list__icontains='Animation').order_by('-year', '-popularity')[:20],
+                get_random_selection(
+                    base_qs.filter(genre_list__icontains='Animation'),
+                    select_size=20
+                ),
                 many=True
             ).data,
         }
         
-        # Cache for 4 hours (14400 seconds) to match Redis TIMEOUT
+        # Cache for 12 hours
         try:
-            cache.set(cache_key, data, 43200)  # 12 hours
-            logger.warning(f"💾 CACHE SAVED: Home page data cached for 4 hours (key: {cache_key})")
+            cache.set(cache_key, data, 43200)
+            logger.info(f"💾 CACHE SAVED: Home page data cached for 12 hours (key: {cache_key})")
         except Exception as e:
             logger.error(f"🚨 CACHE SET ERROR: {str(e)}")
         
@@ -173,8 +212,8 @@ class MoviesPageView(APIView):
             'movies': initial_movies
         }
         
-        # Cache for 5 minutes (300 seconds) - using v2 to invalidate old cache
-        cache.set('movies_page_data_v2', data, 300)
+        # Cache for 12 hours
+        cache.set(cache_key, data, 43200)
         
         return Response(data)
 
@@ -715,7 +754,7 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
         if not cursor and not search and response.status_code == 200:
             cache_key_raw = f"movie_list_{request.query_params.urlencode()}"
             cache_key = f"view_{hashlib.md5(force_str(cache_key_raw).encode()).hexdigest()}"
-            cache.set(cache_key, response.data, 3600)  # Cache for 1 hour
+            cache.set(cache_key, response.data, 43200)  # Cache for 12 hours
             
         return response
 
@@ -1022,117 +1061,10 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
         # Convert to list for serialization
         result = list(queryset)
         
-        # Cache for 10 minutes (600 seconds) for instant subsequent searches
-        cache.set(cache_key, result, 600)
+        # Cache for 1 hour (3600 seconds) for instant subsequent searches
+        cache.set(cache_key, result, 3600)
         
         return Response(result)
-
-    @action(detail=False, methods=['get'], url_path='stats')
-    def stats(self, request):
-        from django.db.models import Count, Q, Avg
-        from django.utils import timezone
-        from datetime import timedelta
-        from collections import Counter
-        
-        # 1. Faster Full Genre Scan categorized by content type
-        overall_genres = Counter()
-        movie_genres = Counter()
-        series_genres = Counter()
-        
-        # Process all movies and series
-        queryset = Movie.objects.exclude(genre_list='').values_list('content_type', 'genre_list')
-        for content_type, gl in queryset:
-            if gl:
-                genres = [g.strip() for g in gl.split(',')]
-                overall_genres.update(genres)
-                if content_type == 'movie':
-                    movie_genres.update(genres)
-                else:
-                    series_genres.update(genres)
-        
-        top_overall_genres = dict(sorted(overall_genres.items(), key=lambda x: x[1], reverse=True)[:10])
-        top_movie_genres = dict(sorted(movie_genres.items(), key=lambda x: x[1], reverse=True)[:10])
-        top_series_genres = dict(sorted(series_genres.items(), key=lambda x: x[1], reverse=True)[:10])
-
-        # 2. Site distribution by content type
-        site_dist = {}
-        sites_qs = Movie.objects.values('source_site', 'content_type').annotate(count=Count('imdb_id'))
-        for item in sites_qs:
-            site = item['source_site'] or 'Unknown'
-            ctype = item['content_type']
-            count = item['count']
-            if site not in site_dist:
-                site_dist[site] = {'movie': 0, 'series': 0, 'total': 0}
-            site_dist[site][ctype] += count
-            site_dist[site]['total'] += count
-
-        # 3. Growth Insights
-        now = timezone.now()
-        last_24h = now - timedelta(hours=24)
-        last_7d = now - timedelta(days=7)
-        last_30d = now - timedelta(days=30)
-        
-        new_items_24h = Movie.objects.filter(links__last_checked__gte=last_24h).distinct().count()
-        new_items_7d = Movie.objects.filter(links__last_checked__gte=last_7d).distinct().count()
-        new_items_30d = Movie.objects.filter(links__last_checked__gte=last_30d).distinct().count()
-
-        # 4. Quality & Content Distribution
-        quality_counts = dict(
-            StreamingLink.objects.values('quality')
-            .annotate(count=Count('quality'))
-            .values_list('quality', 'count')
-        )
-        
-        year_distribution = dict(
-            Movie.objects.values('year')
-            .annotate(count=Count('year'))
-            .order_by('-year')[:10]
-            .values_list('year', 'count')
-        )
-
-        # 5. Scraper Health
-        broken_links = StreamingLink.objects.filter(is_active=False).count()
-        servers = dict(
-            StreamingLink.objects.values('server_name')
-            .annotate(count=Count('server_name'))
-            .values_list('server_name', 'count')
-        )
-
-        # 6. User Engagement
-        engagement = {
-            'total_reviews': Review.objects.count(),
-            'total_likes': MovieInteraction.objects.filter(interaction_type='like').count(),
-            'total_dislikes': MovieInteraction.objects.filter(interaction_type='dislike').count(),
-        }
-
-        stats = {
-            'total_movies': Movie.objects.filter(content_type='movie').count(),
-            'total_series': Movie.objects.filter(content_type='series').count(),
-            'total_items': Movie.objects.count(),
-            'site_distribution': site_dist,
-            'items_with_links': Movie.objects.filter(links__is_active=True).distinct().count(),
-            'total_streaming_links': StreamingLink.objects.filter(is_active=True).count(),
-            'broken_links': broken_links,
-            'engagement': engagement,
-            'genres': {
-                'overall': top_overall_genres,
-                'movie': top_movie_genres,
-                'series': top_series_genres
-            },
-            'growth': {
-                'last_24h': new_items_24h,
-                'last_7d': new_items_7d,
-                'last_30d': new_items_30d
-            },
-            'distribution': {
-                'quality': quality_counts,
-                'years': year_distribution
-            },
-            'servers': servers,
-            'last_sync': now.strftime('%Y-%m-%d %H:%M:%S')
-        }
-        
-        return Response(stats)
 
     @action(detail=False, methods=['get'], url_path='years')
     def years(self, request):
@@ -1163,8 +1095,8 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
                         unique_genres.add(genre)
         
         result = sorted(list(unique_genres))
-        # Cache for 1 hour
-        cache.set('unique_movie_genres', result, 3600)
+        # Cache for 12 hours
+        cache.set('unique_movie_genres', result, 43200)
         return Response(result)
 
 

@@ -129,41 +129,6 @@ export interface ApiResponse<T> {
     previous: string | null;
 }
 
-export interface Stats {
-    total_movies: number;
-    total_series: number;
-    total_items: number;
-    site_distribution: Record<string, {
-        movie: number;
-        series: number;
-        total: number;
-    }>;
-    items_with_links: number;
-    total_streaming_links: number;
-    broken_links: number;
-    engagement: {
-        total_reviews: number;
-        total_likes: number;
-        total_dislikes: number;
-    };
-    genres: {
-        overall: Record<string, number>;
-        movie: Record<string, number>;
-        series: Record<string, number>;
-    };
-    growth: {
-        last_24h: number;
-        last_7d: number;
-        last_30d: number;
-    };
-    distribution: {
-        quality: Record<string, number>;
-        years: Record<string, number>;
-    };
-    servers: Record<string, number>;
-    last_sync: string;
-}
-
 export interface MovieFilters {
     content_type?: 'movie' | 'series';
     search?: string;

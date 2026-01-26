@@ -292,7 +292,19 @@ def fetch_tmdb_discussions(request, imdb_id):
     """
     Fetch TMDB community discussions (forum threads) for a movie/show
     Scrapes the TMDB discussion page as there is no official API for this.
+    Cached in Redis for 12 hours to reduce scraping.
     """
+    from django.core.cache import cache
+    
+    # EGRESS OPTIMIZATION: Check Redis cache first
+    cache_key = f'tmdb_discussions_{imdb_id}'
+    try:
+        cached_data = cache.get(cache_key)
+        if cached_data:
+            return Response(cached_data)
+    except Exception:
+        pass
+    
     try:
         movie = Movie.objects.get(imdb_id=imdb_id)
         
@@ -313,11 +325,9 @@ def fetch_tmdb_discussions(request, imdb_id):
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
         }
         
-        print(f"Scraping TMDB discussions for {imdb_id} from {url}")
         response = requests.get(url, headers=headers, timeout=10)
         
         if response.status_code != 200:
-            print(f"TMDB Discussions scrape failed with status {response.status_code}")
             return Response({'discussions': []})
             
         soup = BeautifulSoup(response.text, 'html.parser')
@@ -366,9 +376,14 @@ def fetch_tmdb_discussions(request, imdb_id):
                 'author': author,
                 'date': date
             })
-            
-        print(f"Scraped {len(discussions)} discussions for {imdb_id}")
-        return Response({'discussions': discussions})
+        
+        result = {'discussions': discussions}
+        # Cache for 12 hours
+        try:
+            cache.set(cache_key, result, 43200)
+        except Exception:
+            pass
+        return Response(result)
         
     except Exception as e:
         print(f"Error scraping TMDB discussions: {e}")
@@ -569,14 +584,32 @@ def fetch_tmdb_cast(request, imdb_id):
 def fetch_person_details(request, person_id):
     """
     Fetch basic person info (name, bio, profile_path) from TMDB.
+    Cached in Redis for 12 hours to reduce API calls.
     """
+    from django.core.cache import cache
+    
+    # EGRESS OPTIMIZATION: Check Redis cache first
+    cache_key = f'person_details_{person_id}'
+    try:
+        cached_data = cache.get(cache_key)
+        if cached_data:
+            return Response(cached_data)
+    except Exception:
+        pass
+    
     try:
         url = f"https://api.themoviedb.org/3/person/{person_id}"
         api_key = os.getenv('TMDB_API_KEY', DEFAULT_TMDB_API_KEY)
         response = requests.get(url, params={'api_key': api_key}, timeout=5)
         
         if response.status_code == 200:
-            return Response(response.json())
+            data = response.json()
+            # Cache for 12 hours
+            try:
+                cache.set(cache_key, data, 43200)
+            except Exception:
+                pass
+            return Response(data)
         return Response({'error': 'Person not found'}, status=404)
     except Exception as e:
         print(f"Error fetching person details: {e}")
@@ -586,7 +619,19 @@ def fetch_person_details(request, person_id):
 def fetch_person_credits(request, person_id):
     """
     Fetch all movie and TV credits for a person from TMDB.
+    Cached in Redis for 12 hours to reduce API calls.
     """
+    from django.core.cache import cache
+    
+    # EGRESS OPTIMIZATION: Check Redis cache first
+    cache_key = f'person_credits_{person_id}'
+    try:
+        cached_data = cache.get(cache_key)
+        if cached_data:
+            return Response(cached_data)
+    except Exception:
+        pass
+    
     try:
         url = f"https://api.themoviedb.org/3/person/{person_id}/combined_credits"
         api_key = os.getenv('TMDB_API_KEY', DEFAULT_TMDB_API_KEY)
@@ -621,8 +666,14 @@ def fetch_person_credits(request, person_id):
                     'vote_average': item.get('vote_average'),
                     'popularity': item.get('popularity')
                 })
-                
-            return Response({'credits': formatted})
+            
+            result = {'credits': formatted}
+            # Cache for 12 hours
+            try:
+                cache.set(cache_key, result, 43200)
+            except Exception:
+                pass
+            return Response(result)
             
         return Response({'credits': []})
     except Exception as e:
