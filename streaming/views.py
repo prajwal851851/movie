@@ -1174,6 +1174,21 @@ class MovieWatchView(APIView):
     permission_classes = [AllowAny]
     
     def get(self, request, imdb_id):
+        from django.core.cache import cache
+        import logging
+        logger = logging.getLogger(__name__)
+        
+        # EGRESS OPTIMIZATION: Cache entire watch response for 12 hours
+        cache_key = f'movie_watch_{imdb_id}'
+        
+        try:
+            cached_data = cache.get(cache_key)
+            if cached_data:
+                logger.info(f"✅ CACHE HIT: MovieWatchView for {imdb_id}")
+                return Response(cached_data)
+        except Exception as e:
+            logger.warning(f"Cache read error for {imdb_id}: {e}")
+        
         # PERFORMANCE: Use cached fields from database instead of expensive annotations
         from django.db.models import Prefetch
         movie = get_object_or_404(
@@ -1319,6 +1334,13 @@ class MovieWatchView(APIView):
         # Sort links: Priority High to Low
         final_processed.sort(key=lambda x: x.get('priority', 0), reverse=True)
         data['links'] = final_processed
+        
+        # Cache the processed response for 12 hours (43200 seconds)
+        try:
+            cache.set(cache_key, data, 43200)
+            logger.info(f"💾 CACHE SET: MovieWatchView for {imdb_id} (12 hours)")
+        except Exception as e:
+            logger.warning(f"Cache write error for {imdb_id}: {e}")
         
         return Response(data)
 

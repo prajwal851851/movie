@@ -174,14 +174,31 @@ def fetch_tmdb_reviews(request, imdb_id):
     """
     Fetch TMDB community reviews for a movie/show
     Returns reviews formatted to match local review structure
+    Cached in Redis for 12 hours to reduce egress.
     """
+    from django.core.cache import cache
+    
+    # EGRESS OPTIMIZATION: Check Redis cache first
+    cache_key = f'tmdb_reviews_{imdb_id}'
+    try:
+        cached_data = cache.get(cache_key)
+        if cached_data:
+            return Response(cached_data)
+    except Exception:
+        pass  # Fail silently, continue to fetch
+    
     try:
         movie = Movie.objects.get(imdb_id=imdb_id)
         
-        # Check if we already have these reviews cached in metadata
+        # Check if we already have these reviews cached in metadata (DB-level)
         if movie.metadata and 'tmdb_reviews' in movie.metadata:
-            print(f"Returning CACHED TMDB reviews for {imdb_id}")
-            return Response({'reviews': movie.metadata['tmdb_reviews']})
+            result = {'reviews': movie.metadata['tmdb_reviews']}
+            # Also cache in Redis for faster future access
+            try:
+                cache.set(cache_key, result, 43200)  # 12 hours
+            except Exception:
+                pass
+            return Response(result)
 
         # Extract TMDB ID from source_url
         if not movie.source_url:
@@ -246,14 +263,20 @@ def fetch_tmdb_reviews(request, imdb_id):
                 except Exception:
                     break
             
-            # Cache the results in metadata
+            # Cache the results in metadata (DB-level)
             if not movie.metadata:
                 movie.metadata = {}
             movie.metadata['tmdb_reviews'] = reviews
             movie.save(update_fields=['metadata'])
             
-            print(f"Total TMDB reviews fetched and CACHED for {imdb_id}: {len(reviews)}")
-            return Response({'reviews': reviews})
+            # Also cache in Redis for 12 hours
+            result = {'reviews': reviews}
+            try:
+                cache.set(cache_key, result, 43200)
+            except Exception:
+                pass
+            
+            return Response(result)
             
         # Return empty list if TMDB status is not 200
         return Response({'reviews': []})
@@ -439,14 +462,31 @@ def fetch_tmdb_cast(request, imdb_id):
     """
     Fetch cast from TMDB API using IMDb ID.
     Uses the /find endpoint to map IMDb ID to TMDB ID first.
+    Cached in Redis for 12 hours to reduce egress.
     """
+    from django.core.cache import cache
+    
+    # EGRESS OPTIMIZATION: Check Redis cache first
+    cache_key = f'tmdb_cast_{imdb_id}'
+    try:
+        cached_data = cache.get(cache_key)
+        if cached_data:
+            return Response(cached_data)
+    except Exception:
+        pass  # Fail silently, continue to fetch
+    
     try:
         movie_obj = Movie.objects.get(imdb_id=imdb_id)
         
-        # Check if we already have this cast cached in metadata
+        # Check if we already have this cast cached in metadata (DB-level cache)
         if movie_obj.metadata and 'tmdb_cast' in movie_obj.metadata:
-            print(f"Returning CACHED TMDB cast for {imdb_id}")
-            return Response({'cast': movie_obj.metadata['tmdb_cast']})
+            result = {'cast': movie_obj.metadata['tmdb_cast']}
+            # Also cache in Redis for faster future access
+            try:
+                cache.set(cache_key, result, 43200)  # 12 hours
+            except Exception:
+                pass
+            return Response(result)
 
         # Use TMDB find endpoint to map IMDb ID to TMDB ID
         find_url = f"https://api.themoviedb.org/3/find/{imdb_id}"
@@ -503,14 +543,20 @@ def fetch_tmdb_cast(request, imdb_id):
                     'profile_path': member.get('profile_path')
                 })
             
-            # Cache the results in metadata
+            # Cache the results in metadata (DB-level)
             if not movie_obj.metadata:
                 movie_obj.metadata = {}
             movie_obj.metadata['tmdb_cast'] = formatted_cast
             movie_obj.save(update_fields=['metadata'])
             
-            print(f"Total TMDB cast fetched and CACHED for {imdb_id}: {len(formatted_cast)}")
-            return Response({'cast': formatted_cast})
+            # Also cache in Redis for 12 hours
+            result = {'cast': formatted_cast}
+            try:
+                cache.set(cache_key, result, 43200)
+            except Exception:
+                pass
+            
+            return Response(result)
             
         return Response({'cast': []})
     except Movie.DoesNotExist:
