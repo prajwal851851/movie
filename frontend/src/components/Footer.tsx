@@ -38,8 +38,8 @@ export const Footer: React.FC = () => {
                             <Link to="/trending" className="text-gray-400 hover:text-purple-400 transition-colors text-sm">
                                 Trending
                             </Link>
-                            <Link to="/kids" className="text-gray-400 hover:text-purple-400 transition-colors text-sm">
-                                Kids
+                            <Link to="/animation" className="text-gray-400 hover:text-purple-400 transition-colors text-sm">
+                                Animation
                             </Link>
                         </nav>
                     </div>
@@ -83,16 +83,16 @@ export const Footer: React.FC = () => {
 
                     {/* Support Reminder */}
                     <div className="mt-8 flex justify-center">
-    {/* text-white for visibility, text-xs for larger size, and opacity-70 for a clean look */}
-    <div className="text-xs text-white uppercase tracking-[0.3em] flex items-center gap-4 select-none opacity-70 hover:opacity-100 transition-opacity">
-        <span className="cursor-default">Enjoying the site?</span>
-        {/* Changed dots to bg-white and made them slightly larger (w-1.5 h-1.5) to match text size */}
-        <span className="w-1.5 h-1.5 bg-white rounded-full"></span>
-        <span className="cursor-default">Support us by disabling AdBlock</span>
-        <span className="w-1.5 h-1.5 bg-white rounded-full"></span>
-        <span className="cursor-default">Premium Experience Guaranteed</span>
-    </div>
-</div>
+                        {/* text-white for visibility, text-xs for larger size, and opacity-70 for a clean look */}
+                        <div className="text-xs text-white uppercase tracking-[0.3em] flex items-center gap-4 select-none opacity-70 hover:opacity-100 transition-opacity">
+                            <span className="cursor-default">Enjoying the site?</span>
+                            {/* Changed dots to bg-white and made them slightly larger (w-1.5 h-1.5) to match text size */}
+                            <span className="w-1.5 h-1.5 bg-white rounded-full"></span>
+                            <span className="cursor-default">Support us by disabling AdBlock</span>
+                            <span className="w-1.5 h-1.5 bg-white rounded-full"></span>
+                            <span className="cursor-default">Premium Experience Guaranteed</span>
+                        </div>
+                    </div>
 
                 </div>
             </div>

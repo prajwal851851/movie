@@ -285,7 +285,7 @@ class KidsPageView(APIView):
         # Time-based cache key - rotates content every 12 hours
         time_slot = datetime.now().hour // 12
         date_str = datetime.now().strftime('%Y-%m-%d')
-        cache_key = f'kids_page_data_v1_{date_str}_{time_slot}'
+        cache_key = f'animation_page_data_v2_{date_str}_{time_slot}'
         cached_data = cache.get(cache_key)
         
         if cached_data:
@@ -315,7 +315,7 @@ class KidsPageView(APIView):
         data = {
             'years': list(years),
             'genres': genres,
-            'kids': initial_kids
+            'animation': initial_kids
         }
         
         # Cache for 5 minutes (300 seconds)
@@ -650,75 +650,177 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
         # Only use the "random slice" optimization for initial/single-page loads 
         # (like carousels or home page hero) where no specific offset/cursor is requested.
         if ordering == 'random' and not cursor:
-            queryset = self.filter_queryset(self.get_queryset())
-            
-            # Performance Optimization: Cached ID List Sampling (Compatible with String PK)
-            # Since 'imdb_id' is a string PK, we cannot use Max(ID) math.
-            # We fetch all matching IDs, cache them, and sample in Python.
-            # This is O(N) for fetch (once) and O(1) for sample (repeated).
-            
-            # 1. Generate Cache Key for specific filter set
-            base_key = f"{request.query_params.get('content_type', 'all')}_{request.query_params.get('year', 'all')}_{request.query_params.get('year_min', 'all')}_{request.query_params.get('year_max', 'all')}_{request.query_params.get('genre', 'all')}_{request.query_params.get('is_kids', 'false')}_{request.query_params.get('is_upcoming', 'false')}"
-            ids_cache_key = f"ids_list_all_{base_key}" # '_all_' indicates unchecked links
-            count_cache_key = f"count_{base_key}"
-            
-            # Don't use cache for shuffle - we want fresh random results each time!
-            # Rebuild queryset with filters
-            qs = Movie.objects.all()
-            
-            content_type = request.query_params.get('content_type')
-            year_from = request.query_params.get('year_from')
-            year_to = request.query_params.get('year_to')
-            year = request.query_params.get('year')  # Keep backward compatibility
-            genre = request.query_params.get('genre')
+            # Detect if any specific filters are applied
+            # Clean up query params
+            def to_int(val):
+                try:
+                    return int(val) if val else None
+                except:
+                    return None
 
-            if content_type:
-                qs = qs.filter(content_type=content_type)
+            year_from = to_int(request.query_params.get('year_from'))
+            year_to = to_int(request.query_params.get('year_to'))
+            year = to_int(request.query_params.get('year'))
+            genre = request.query_params.get('genre')
+            content_type = request.query_params.get('content_type')
+            is_kids = request.query_params.get('is_kids', 'false').lower() == 'true'
             
-            # Year range filter (new)
-            if year_from and year_to:
-                qs = qs.filter(year__gte=year_from, year__lte=year_to)
-            elif year_from:
-                qs = qs.filter(year__gte=year_from)
-            elif year_to:
-                qs = qs.filter(year__lte=year_to)
-            elif year:  # Backward compatibility - single year
-                qs = qs.filter(year=year)
+            exclude_ids_raw = request.query_params.get('exclude_ids', '')
+            exclude_ids = [id.strip() for id in exclude_ids_raw.split(',') if id.strip()]
             
-            if genre:
-                qs = qs.filter(genre_list__icontains=genre)
+            exclude_titles_raw = request.query_params.get('exclude_titles', '')
+            exclude_titles = [t.strip().lower() for t in exclude_titles_raw.split(',') if t.strip()]
             
-            # Fetch IDs (indexed, fast) - NO CACHE for truly random shuffle!
-            all_ids = list(qs.values_list('imdb_id', flat=True))
+            has_filters = any([year_from, year_to, year, genre])
             
-            count = len(all_ids)
+            from recommendations.utils import get_tmdb_list
+            from recommendations.views import get_random_movies, GENRE_MAP
+            import random
+            from concurrent.futures import ThreadPoolExecutor
+            
+            results_pool = []
+            pool_imdb_ids = set(exclude_ids)
+            pool_titles = set(exclude_titles)
+            
+            # Helper to fetch TMDB pages in parallel
+            def fetch_tmdb_pages(category, media_type, genre_id=None, year=None, year_from=None, year_to=None, num_pages=15):
+                titles = []
+                with ThreadPoolExecutor(max_workers=10) as executor:
+                    futures = [
+                        executor.submit(get_tmdb_list, category, media_type, page=p, genre_id=genre_id, year=year, year_from=year_from, year_to=year_to)
+                        for p in range(1, num_pages + 1)
+                    ]
+                    for future in futures:
+                        try:
+                            items = future.result()
+                            if items:
+                                titles.extend([item['title'] for item in items])
+                        except Exception as e:
+                            print(f"Error fetching TMDB page: {e}")
+                return list(set(titles)) # Deduplicate titles
+
+            # SCENARIO A: No Filters - Personalization / Trending
+            if not has_filters:
+                # 1. Personalization for authenticated users
+                if request.user.is_authenticated:
+                    user = request.user
+                    history_ids = WatchHistory.objects.filter(user=user).exclude(movie_id__in=exclude_ids).values_list('movie_id', flat=True)
+                    favorite_ids = UserFavorite.objects.filter(user=user).exclude(movie_id__in=exclude_ids).values_list('movie_id', flat=True)
+                    watchlist_ids = UserWatchlist.objects.filter(user=user).exclude(movie_id__in=exclude_ids).values_list('movie_id', flat=True)
+                    
+                    interacted_ids = list(set(list(history_ids) + list(favorite_ids) + list(watchlist_ids)))
+                    
+                    if interacted_ids:
+                        p_query = Q(imdb_id__in=interacted_ids, has_active_links=True)
+                        p_query &= ~Q(imdb_id__in=exclude_ids)
+                        if content_type: p_query &= Q(content_type=content_type)
+                        if is_kids: p_query &= Q(genre_list__icontains='Animation')
+                        
+                        personal_pool = list(Movie.objects.filter(p_query).distinct()[:50])
+                        for m in personal_pool:
+                            if m.title.lower() not in pool_titles:
+                                results_pool.append(m)
+                                pool_imdb_ids.add(m.imdb_id)
+                                pool_titles.add(m.title.lower())
+
+                # 2. Trending/Popular fallback (Fetch Deep: 20 pages ~ 400 items)
+                if len(results_pool) < 20:
+                    tmdb_titles = fetch_tmdb_pages('trending', content_type or 'movie', num_pages=20)
+                    if not tmdb_titles:
+                        tmdb_titles = fetch_tmdb_pages('popular', content_type or 'movie', num_pages=20)
+                    
+                    if tmdb_titles:
+                        # Batch query for efficiency
+                        t_query = Q(title__in=tmdb_titles, has_active_links=True)
+                        if content_type: t_query &= Q(content_type=content_type)
+                        if is_kids: t_query &= Q(genre_list__icontains='Animation')
+                        
+                        trending_pool = list(Movie.objects.filter(t_query).exclude(imdb_id__in=pool_imdb_ids).distinct()[:300])
+                        
+                        # Shuffle the candidate pool to ensure variety on refresh
+                        random.shuffle(trending_pool)
+                        
+                        for m in trending_pool:
+                            if m.title.lower() not in pool_titles:
+                                results_pool.append(m)
+                                pool_imdb_ids.add(m.imdb_id)
+                                pool_titles.add(m.title.lower())
+
+            # SCENARIO B: Filters Applied - Massive TMDB Filtered Discovery
+            else:
+                genre_id = GENRE_MAP.get(genre) if genre else None
+                
+                # Fetch Massive: 25 pages ~ 500 items (Using full range)
+                tmdb_titles = fetch_tmdb_pages(
+                    'discover', 
+                    content_type or 'movie', 
+                    genre_id=genre_id, 
+                    year=year,
+                    year_from=year_from,
+                    year_to=year_to,
+                    num_pages=25
+                )
+                
+                if tmdb_titles:
+                    f_query = Q(title__in=tmdb_titles, has_active_links=True)
+                    if content_type: f_query &= Q(content_type=content_type)
+                    if is_kids: f_query &= Q(genre_list__icontains='Animation')
+                    if year: 
+                        f_query &= Q(year=year)
+                    else:
+                        if year_from: f_query &= Q(year__gte=year_from)
+                        if year_to: f_query &= Q(year__lte=year_to)
+                    
+                    filtered_tmdb_pool = list(Movie.objects.filter(f_query).exclude(imdb_id__in=pool_imdb_ids).distinct()[:400])
+                    
+                    # Shuffle to avoid same results on refresh
+                    random.shuffle(filtered_tmdb_pool)
+                    
+                    for m in filtered_tmdb_pool:
+                        if m.title.lower() not in pool_titles:
+                            results_pool.append(m)
+                            pool_imdb_ids.add(m.imdb_id)
+                            pool_titles.add(m.title.lower())
+
+            # 3. Last Resort: Random Sampling from local DB (Expanded padding)
+            if len(results_pool) < 20:
+                qs = Movie.objects.filter(has_active_links=True).exclude(imdb_id__in=pool_imdb_ids)
+                if content_type: qs = qs.filter(content_type=content_type)
+                
+                if year:
+                    qs = qs.filter(year=year)
+                else:
+                    if year_from: qs = qs.filter(year__gte=year_from)
+                    if year_to: qs = qs.filter(year__lte=year_to)
+                
+                if genre: qs = qs.filter(genre_list__icontains=genre)
+                if is_kids: qs = qs.filter(genre_list__icontains='Animation')
+                
+                local_ids = list(qs.values_list('imdb_id', flat=True))
+                if local_ids:
+                    sample_size = min(50, len(local_ids))
+                    sampled_ids = random.sample(local_ids, sample_size)
+                    padding = list(Movie.objects.filter(imdb_id__in=sampled_ids))
+                    for m in padding:
+                        if m.title.lower() not in pool_titles:
+                            results_pool.append(m)
+                            pool_imdb_ids.add(m.imdb_id)
+                            pool_titles.add(m.title.lower())
+
+            # Shuffle and Return
+            random.shuffle(results_pool)
             limit_param = request.query_params.get('limit') or request.query_params.get('page_size')
             limit = int(limit_param) if limit_param else 20
+            final_results = results_pool[:limit]
+            
+            serializer = self.get_serializer(final_results, many=True)
+            return Response({
+                'count': len(results_pool),
+                'next': None,
+                'previous': None,
+                'results': serializer.data
+            })
 
-            if count > 0:
-                import random
-                # 3. Sample IDs in Python
-                sample_size = min(limit, count)
-                sampled_ids = random.sample(all_ids, sample_size)
-                
-                # 4. Fetch objects
-                results = list(Movie.objects.filter(imdb_id__in=sampled_ids))
-                random.shuffle(results)
-                
-                serializer = self.get_serializer(results, many=True)
-                return Response({
-                    'count': count,
-                    'next': None,
-                    'previous': None,
-                    'results': serializer.data
-                })
-            else:
-                return Response({
-                    'count': 0,
-                    'next': None, 
-                    'previous': None,
-                    'results': []
-                })
             
         # Return only up to 100 movies/TV shows as requested for performance
         # We handle this by limiting the queryset if no cursor is present (initial load)

@@ -17,8 +17,16 @@ export const Shuffle: React.FC = () => {
     const [hasStarted, setHasStarted] = useState(false);
     const [scrollPosition, setScrollPosition] = useState(0);
     const [transitionDuration, setTransitionDuration] = useState(0);
+    const [seenIds, setSeenIds] = useState<Set<string>>(new Set());
+    const [seenTitles, setSeenTitles] = useState<Set<string>>(new Set());
     const navigate = useNavigate();
     const { toggleFavorite, isFavorite, addToList, isInList } = useApp();
+
+    useEffect(() => {
+        // Reset seenIds and seenTitles when filters change significantly
+        setSeenIds(new Set());
+        setSeenTitles(new Set());
+    }, [yearFrom, yearTo, selectedGenre, shuffleType]);
 
     useEffect(() => {
         const fetchGenres = async () => {
@@ -56,7 +64,7 @@ export const Shuffle: React.FC = () => {
         setScrollPosition(0);     // Jump to top
 
         try {
-            console.log(`🎲 Shuffling ${type}: Year=${yearFrom}-${yearTo}, Genre=${selectedGenre} (ID: ${currentShuffleId})`);
+            console.log(`🎲 Shuffling ${type}: Year=${yearFrom}-${yearTo}, Genre=${selectedGenre}, ExcludeIds=${seenIds.size}, ExcludeTitles=${seenTitles.size} (ID: ${currentShuffleId})`);
 
             // Fetch a batch of movies/series with filters
             const data = await apiService.getMovies({
@@ -65,7 +73,9 @@ export const Shuffle: React.FC = () => {
                 limit: TOTAL_ITEMS,
                 year_from: yearFrom ? parseInt(yearFrom, 10) : undefined,
                 year_to: yearTo ? parseInt(yearTo, 10) : undefined,
-                genre: selectedGenre || undefined
+                genre: selectedGenre || undefined,
+                exclude_ids: seenIds.size > 0 ? Array.from(seenIds).join(',') : undefined,
+                exclude_titles: seenTitles.size > 0 ? Array.from(seenTitles).join(',') : undefined
             });
 
             // Prevent race condition: If a newer shuffle started, abort here
@@ -80,6 +90,10 @@ export const Shuffle: React.FC = () => {
                 // Pre-select the winning movie from results
                 const winnerIndexInResults = Math.floor(Math.random() * data.results.length);
                 const winningMovie = data.results[winnerIndexInResults];
+
+                // Add to seen lists so they're excluded next time
+                setSeenIds(prev => new Set(prev).add(winningMovie.imdb_id));
+                setSeenTitles(prev => new Set(prev).add(winningMovie.title));
 
                 // Build the reel items
                 let reelItems: Movie[] = [];
@@ -183,7 +197,10 @@ export const Shuffle: React.FC = () => {
                             </span>
                         </h1>
                         <p className="text-2xl text-gray-400 font-light max-w-2xl mx-auto leading-relaxed">
-                            Can't decide what to watch? Let our randomizer pick the perfect {shuffleType === 'movie' ? 'movie' : 'series'} for you.
+                            {(!yearFrom && !yearTo && !selectedGenre)
+                                ? "Let our AI pick the perfect match based on your preferences and what's trending."
+                                : `Can't decide what to watch? Let our randomizer pick the perfect ${shuffleType === 'movie' ? 'movie' : 'series'} for you.`
+                            }
                         </p>
                     </div>
 
@@ -246,9 +263,17 @@ export const Shuffle: React.FC = () => {
                                     className="bg-dark-800/80 border border-white/10 rounded-xl px-6 py-3 text-white font-bold outline-none focus:ring-2 focus:ring-primary/50 transition-all cursor-pointer min-w-[180px]"
                                 >
                                     <option value="">Any Genre</option>
-                                    {genres.map(genre => (
-                                        <option key={genre} value={genre}>{genre}</option>
-                                    ))}
+                                    {genres
+                                        .filter(genre => {
+                                            if (shuffleType === 'movie') {
+                                                return !["Sci-Fi & Fantasy"].includes(genre);
+                                            } else {
+                                                return !["Science Fiction", "Horror"].includes(genre);
+                                            }
+                                        })
+                                        .map(genre => (
+                                            <option key={genre} value={genre}>{genre}</option>
+                                        ))}
                                 </select>
                             </div>
                         </div>
@@ -346,6 +371,20 @@ export const Shuffle: React.FC = () => {
                             </button>
 
                             <ShuffleButton onClick={() => startShuffle()} label="Shuffle Again" isPrimary={false} />
+
+                            <button
+                                onClick={() => {
+                                    setHasStarted(false);
+                                    setWinner(null);
+                                    setMovies([]);
+                                }}
+                                className="w-full sm:w-auto px-8 py-4 bg-dark-800 hover:bg-dark-700 text-gray-300 hover:text-white text-lg font-bold rounded-full border border-white/5 transition-all flex items-center justify-center gap-2"
+                            >
+                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                                </svg>
+                                Back to Filters
+                            </button>
                         </div>
 
                         <div className="flex items-center justify-center md:justify-start gap-8 pt-4 border-t border-dark-700/50">

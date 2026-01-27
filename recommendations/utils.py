@@ -95,12 +95,12 @@ def get_imdb_id_for_tmdb(tmdb_id, media_type='movie'):
     except:
         return None
 
-def get_tmdb_list(category, media_type='movie', genre_id=None, page=1, year=None):
+def get_tmdb_list(category, media_type='movie', genre_id=None, page=1, year=None, year_from=None, year_to=None):
     """
     Fetch a list of movies/shows from TMDB based on category.
     Categories: trending, popular, now_playing, upcoming, discover
     """
-    cache_key = get_cache_key("list", category, media_type, genre_id, page, year)
+    cache_key = get_cache_key("list", category, media_type, genre_id, page, year, year_from, year_to)
     cached_list = cache.get(cache_key)
     if cached_list:
         return cached_list
@@ -127,12 +127,21 @@ def get_tmdb_list(category, media_type='movie', genre_id=None, page=1, year=None
             url = f"{TMDB_BASE_URL}/discover/{tmdb_media}"
             if genre_id:
                 params["with_genres"] = genre_id
+            
             if year:
-                # Filter by year
+                # Specific single year
                 if tmdb_media == 'movie':
                     params["primary_release_year"] = year
                 else:
                     params["first_air_date_year"] = year
+            elif year_from or year_to:
+                # Year range
+                if tmdb_media == 'movie':
+                    if year_from: params["primary_release_date.gte"] = f"{year_from}-01-01"
+                    if year_to: params["primary_release_date.lte"] = f"{year_to}-12-31"
+                else:
+                    if year_from: params["first_air_date.gte"] = f"{year_from}-01-01"
+                    if year_to: params["first_air_date.lte"] = f"{year_to}-12-31"
                     
             params["sort_by"] = "popularity.desc"
                 

@@ -68,7 +68,7 @@ export const TvShows: React.FC = () => {
                 const pageData = await apiService.getSeriesPageData();
                 setYears(pageData.years);
                 const filteredGenres = pageData.genres.filter(g =>
-                    !["Thriller", "TV Movie", "Science Fiction", "Horror"].includes(g)
+                    !["Thriller", "TV Movie"].includes(g)
                 );
                 setGenres(filteredGenres);
 

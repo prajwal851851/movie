@@ -86,6 +86,8 @@ class ApiService {
         if (filters.year_min) params.append('year_min', filters.year_min.toString());
         if (filters.year_max) params.append('year_max', filters.year_max.toString());
         if (filters.simple) params.append('simple', 'true');
+        if (filters.exclude_ids) params.append('exclude_ids', filters.exclude_ids);
+        if (filters.exclude_titles) params.append('exclude_titles', filters.exclude_titles);
 
         const url = `/movies/?${params}`;
         console.log(`🔍 Fetching: ${url}`);
@@ -150,12 +152,12 @@ class ApiService {
     }
 
     /**
-     * Get consolidated Kids page data (optimized single endpoint)
+     * Get consolidated Animation page data (optimized single endpoint)
      */
-    async getKidsPageData(): Promise<{
+    async getAnimationPageData(): Promise<{
         years: number[];
         genres: string[];
-        kids: Movie[];
+        animation: Movie[];
     }> {
         return this.request(`/kids-page-data/`, 'GET', null, false);
     }
@@ -188,10 +190,10 @@ class ApiService {
     /**
      * Get AI recommendations for the user
      */
-    async getRecommendations(contentType?: string, isKids?: boolean, auth: boolean = true, movieId?: string): Promise<Movie[]> {
+    async getRecommendations(contentType?: string, isAnimation?: boolean, auth: boolean = true, movieId?: string): Promise<Movie[]> {
         const query = new URLSearchParams();
         if (contentType) query.append('content_type', contentType);
-        if (isKids) query.append('is_kids', 'true');
+        if (isAnimation) query.append('is_kids', 'true');
         if (movieId) query.append('movie_id', movieId);
 
         return this.request(`/recs/suggested/?${query.toString()}`, 'GET', null, auth);

@@ -84,7 +84,7 @@ export const Movies: React.FC = () => {
                 const pageData = await apiService.getMoviesPageData();
                 setYears(pageData.years);
                 const filteredGenres = pageData.genres.filter(g =>
-                    !["Action & Adventure", "Sci-Fi & Fantasy", "Soap", "Talk", "War & Politics"].includes(g)
+                    !["Sci-Fi & Fantasy"].includes(g)
                 );
                 setGenres(filteredGenres);
 

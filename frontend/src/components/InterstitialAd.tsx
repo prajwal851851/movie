@@ -35,7 +35,7 @@ export const InterstitialAd: React.FC = () => {
         }
 
         // Only trigger on browse pages (home, movies, series, etc.)
-        const allowedPages = ['/', '/movies', '/tv-shows', '/trending', '/kids', '/search', '/shuffle', '/nepali'];
+        const allowedPages = ['/', '/movies', '/tv-shows', '/trending', '/animation', '/search', '/shuffle', '/nepali'];
         const isAllowedPage = allowedPages.some(page => location.pathname === page || location.pathname.startsWith(page));
 
         if (!isAllowedPage) {

@@ -329,13 +329,13 @@ class RecommendationViewSet(viewsets.ViewSet):
                 if media_type: p_query &= Q(content_type=media_type)
                 if year: p_query &= Q(year=year)
                 if genre_name: p_query &= Q(genre_list__icontains=genre_name)
-                if mode == 'kids': p_query &= Q(genre_list__icontains='Animation')
+                if mode in ['kids', 'animation']: p_query &= Q(genre_list__icontains='Animation')
                 
                 personal_matches = list(Movie.objects.filter(p_query).distinct()[:30])
                 random.shuffle(personal_matches)
 
         # 2. TMDB POOL: Fetch curated hits
-        if mode == 'kids':
+        if mode in ['kids', 'animation']:
             # Aggregate strictly Animation (16) across categories for "Cartoons only" experience
             genres = ['16']
             categories = ['trending', 'popular', 'top_rated', 'new']
@@ -374,7 +374,7 @@ class RecommendationViewSet(viewsets.ViewSet):
                     all_tmdb_items.extend(items)
             
         if not all_tmdb_items:
-            movies = get_random_movies(limit, content_type=media_type, is_kids=(mode == 'kids'), genre_name=genre_name, year=year)
+            movies = get_random_movies(limit, content_type=media_type, is_kids=(mode in ['kids', 'animation']), genre_name=genre_name, year=year)
             # Use MovieListSerializer for discovery list
             data = MovieListSerializer(movies, many=True).data
             if not personal or not request.user.is_authenticated:
@@ -391,7 +391,7 @@ class RecommendationViewSet(viewsets.ViewSet):
         db_query &= ~Q(poster_url='')
         db_query &= Q(year__lte=current_year)
         
-        if mode == 'kids':
+        if mode in ['kids', 'animation']:
             db_query &= Q(genre_list__icontains='Animation', year__gte=2012)
         elif mode == 'trending':
             db_query &= Q(year__gte=2020) # Strictly modern trending
@@ -416,7 +416,7 @@ class RecommendationViewSet(viewsets.ViewSet):
             padding = list(get_random_movies(
                 needed, 
                 content_type=media_type if media_type != 'all' else None,
-                is_kids=(mode == 'kids'),
+                is_kids=(mode in ['kids', 'animation']),
                 genre_name=genre_name,
                 year=year,
                 exclude_ids=exclude_ids

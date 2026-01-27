@@ -27,12 +27,15 @@ export const SEOMeta: React.FC<SEOMetaProps> = ({
     const siteTitle = 'StreamMux';
     const fullTitle = title ? `${title} | ${siteTitle}` : siteTitle;
     const isWatchPage = window.location.pathname.startsWith('/watch/');
-    const defaultDescription = 'Watch movies and TV series online for free on StreamMux. HD streaming, no registration required.';
+
+    // SEO OPTIMIZATION: Tier 1 targeting with location keywords and trust signals
+    const defaultDescription = 'Watch movies and TV shows online free in HD - USA, UK, Canada. Safe streaming, no signup, no credit card. 200k+ titles available 2026.';
 
     // Add unique prefix for movie/tv detail pages to improve indexing uniqueness
     let finalDescription = description || defaultDescription;
     if (isWatchPage && title) {
-        const uniquePrefix = `Watch ${title} online for free in HD quality on StreamMux. No registration or fees. `;
+        // Add "USA" to improve US search visibility
+        const uniquePrefix = `Watch ${title} online free in HD quality - USA, UK, CA. Stream instantly, no registration. `;
         finalDescription = uniquePrefix + finalDescription;
     }
     const finalCanonical = canonicalUrl || window.location.href;

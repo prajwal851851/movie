@@ -11,11 +11,11 @@ import type { Movie } from '../types';
 
 const ITEMS_PER_PAGE = 54;
 
-export const Kids: React.FC = () => {
+export const Animation: React.FC = () => {
     const { pageCache, setPageCacheData } = useApp();
 
-    const [movies, setMovies] = useState<Movie[]>(pageCache['kids']?.movies || []);
-    const [loading, setLoading] = useState(!pageCache['kids']);
+    const [movies, setMovies] = useState<Movie[]>(pageCache['animation']?.movies || []);
+    const [loading, setLoading] = useState(!pageCache['animation']);
     const [loadingMore, setLoadingMore] = useState(false);
     const [currentPage, setCurrentPage] = useState(1);
     const [hasMore, setHasMore] = useState(true);
@@ -37,8 +37,8 @@ export const Kids: React.FC = () => {
         const urlYear = searchParams.get('year') || '';
 
         // Restore from cache if possible
-        if (!urlGenre && !urlSearch && !urlYear && pageCache['kids']) {
-            const cached = pageCache['kids'];
+        if (!urlGenre && !urlSearch && !urlYear && pageCache['animation']) {
+            const cached = pageCache['animation'];
             setMovies(cached.movies);
             setLoading(false);
             return; // Skip loadKidsContent if using cached data
@@ -49,7 +49,7 @@ export const Kids: React.FC = () => {
         setLocalSearchQuery(urlSearch);
         setYearFilter(urlYear);
 
-        setMovies(prev => (!urlGenre && !urlSearch && !urlYear && pageCache['kids']) ? prev : []);
+        setMovies(prev => (!urlGenre && !urlSearch && !urlYear && pageCache['animation']) ? prev : []);
         setCurrentPage(1);
         setHasMore(true);
 
@@ -63,8 +63,8 @@ export const Kids: React.FC = () => {
     useEffect(() => {
         const init = async () => {
             try {
-                // Single consolidated API call for years + genres + initial kids content
-                const pageData = await apiService.getKidsPageData();
+                // Single consolidated API call for years + genres + initial animation content
+                const pageData = await apiService.getAnimationPageData();
                 setYears(pageData.years);
                 setGenres(pageData.genres);
 
@@ -73,10 +73,11 @@ export const Kids: React.FC = () => {
                 const urlSearch = searchParams.get('search') || searchParams.get('q') || '';
                 const urlYear = searchParams.get('year') || '';
 
-                if (!urlGenre && !urlSearch && !urlYear && !pageCache['kids']) {
-                    setMovies(pageData.kids);
+                if (!urlGenre && !urlSearch && !urlYear && !pageCache['animation']) {
+                    const animationMovies = pageData.animation || [];
+                    setMovies(animationMovies);
                     setLoading(false);
-                    setPageCacheData('kids', { movies: pageData.kids });
+                    setPageCacheData('animation', { movies: animationMovies });
                 }
             } catch (error) {
                 console.error('Error loading kids page data:', error);
@@ -115,7 +116,7 @@ export const Kids: React.FC = () => {
         const currentYear = overrides?.year !== undefined ? overrides.year : yearFilter;
 
         if (isReset) {
-            if (!currentSearch && !currentGenre && !currentYear && pageCache['kids']) {
+            if (!currentSearch && !currentGenre && !currentYear && pageCache['animation']) {
                 // Already restored
             } else {
                 setLoading(true);
@@ -139,7 +140,7 @@ export const Kids: React.FC = () => {
                     'popular',
                     'movie',
                     undefined,
-                    'kids',
+                    'animation',
                     currentYear || undefined,
                     currentGenre || undefined
                 );
@@ -165,7 +166,7 @@ export const Kids: React.FC = () => {
 
             // Cache discovery results
             if (page === 1 && !currentSearch && !currentGenre && !currentYear) {
-                setPageCacheData('kids', {
+                setPageCacheData('animation', {
                     movies: data.results
                 });
             }
@@ -207,7 +208,7 @@ export const Kids: React.FC = () => {
             <div className="sticky top-[104px] md:top-[72px] z-40 px-6 py-4 flex flex-wrap items-center justify-between gap-4 bg-dark-900/95 backdrop-blur-md border-b border-white/5 shadow-lg transition-all duration-300">
                 <div className="flex items-baseline gap-4">
                     <h2 className="text-2xl font-bold text-white flex items-center gap-2">
-                        <span className="text-yellow-400">🧸</span> Kids
+                        <span className="text-yellow-400">Animation</span>
                     </h2>
 
                     <FilterDropdown
@@ -275,7 +276,7 @@ export const Kids: React.FC = () => {
                 {(!searchQuery && !genreFilter && !yearFilter) ? (
                     <div className="flex items-center gap-4 mb-2">
                         <h2 className="text-3xl font-black text-white uppercase tracking-wide italic leading-relaxed py-5 pr-6 pl-1 inline-block">
-                            Cartoon <span className="text-yellow-400">Universe</span>
+                            Animation <span className="text-yellow-400">Universe</span>
                         </h2>
                         <div className="h-[2px] flex-1 bg-gradient-to-r from-yellow-400 to-transparent opacity-50" />
                     </div>
@@ -301,7 +302,7 @@ export const Kids: React.FC = () => {
 
                         {movies.length === 0 && (
                             <div className="text-center py-32">
-                                <span className="text-6xl block mb-6">🏜️</span>
+                                <span className="text-6xl block mb-6"></span>
                                 <h3 className="text-2xl font-bold text-white">No magic found here</h3>
                                 <p className="text-dark-400 mt-2">Try searching for something else!</p>
                             </div>

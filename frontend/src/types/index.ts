@@ -147,6 +147,8 @@ export interface MovieFilters {
     year_min?: number;
     year_max?: number;
     simple?: boolean;
+    exclude_ids?: string;
+    exclude_titles?: string;
 }
 
 export interface ChatMessage {

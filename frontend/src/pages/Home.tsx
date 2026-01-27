@@ -99,9 +99,9 @@ export const Home: React.FC = () => {
     return (
         <div className="min-h-screen bg-dark-900 pb-20">
             <SEOMeta
-                title="StreamMux - Watch Free Movies & TV Shows Online"
-                description="StreamMux.digital is the best free streaming site to watch movies and TV series online in HD. No registration, no ads, and social Watch Parties."
-                keywords="streammux, streammux.digital, free movies, watch movies online, free streaming site, watch series online, hd movies, no registration streaming"
+                title="Watch Free Movies & TV Shows Online HD - USA, UK, CA"
+                description="StreamMux - The best free streaming site to watch movies and TV shows online in HD. Safe for USA, UK, Canada viewers. No signup, no credit card. Updated daily 2026."
+                keywords="watch movies free online USA, free streaming 2026, watch TV shows free HD USA UK Canada, no signup streaming, safe movie site"
                 canonicalUrl="https://streammux.digital"
             />
             {/* Hero Slider */}
