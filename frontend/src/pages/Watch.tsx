@@ -21,7 +21,6 @@ export const Watch: React.FC = () => {
     const iframeRef = useRef<HTMLIFrameElement>(null);
     const videoRef = useRef<HTMLVideoElement>(null);
     const reviewSectionRef = useRef<HTMLDivElement>(null);
-    const serverSelectionRef = useRef<HTMLDivElement>(null);
     const hlsRef = useRef<Hls | null>(null);
 
     const [movie, setMovie] = useState<Movie | null>(null);
@@ -30,7 +29,6 @@ export const Watch: React.FC = () => {
     const [playerLoading, setPlayerLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [selectedLink, setSelectedLink] = useState<StreamingLink | null>(null);
-    const [refreshing, setRefreshing] = useState(false);
     const [matchPercentage, setMatchPercentage] = useState(98);
 
     // TV Show State
@@ -701,11 +699,6 @@ export const Watch: React.FC = () => {
         }, 0);
     };
 
-    const handleRefreshLinks = async () => {
-        setRefreshing(true);
-        await loadMovie();
-        setRefreshing(false);
-    };
 
 
     const handleInteraction = async (type: 'like' | 'dislike') => {
@@ -794,9 +787,6 @@ export const Watch: React.FC = () => {
     }
 
     // Split links for desktop sidebar (5 in first column, 5 in second as requested)
-    const sidebarGroup1 = sortedLinks.slice(0, 5);
-    const sidebarGroup2 = sortedLinks.slice(5, 10);
-
     return (
         <div className="min-h-screen bg-dark-900 text-white font-sans flex flex-col">
             <SEOMeta
@@ -874,7 +864,7 @@ export const Watch: React.FC = () => {
                                                     Try Primary Server
                                                 </button>
                                                 <button
-                                                    onClick={handleRefreshLinks}
+                                                    onClick={loadMovie}
                                                     className="px-8 py-3 bg-white/10 text-white font-black rounded-xl hover:bg-white/20 transition-all border border-white/10 active:scale-95"
                                                 >
                                                     Refresh Links
