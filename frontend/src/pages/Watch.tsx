@@ -34,6 +34,7 @@ export const Watch: React.FC = () => {
     // TV Show State
     const [selectedSeason, setSelectedSeason] = useState(1);
     const [selectedEpisode, setSelectedEpisode] = useState(1);
+    const [showAllEpisodes, setShowAllEpisodes] = useState(false);
 
     const [, setEstimatedTime] = useState(0);
     const estimatedTimeRef = useRef(0);
@@ -274,7 +275,12 @@ export const Watch: React.FC = () => {
         try {
             setLoading(true);
             setError(null);
-            setRelatedMovies([]); // Clear previous recommendations
+            setMovie(null); // Force clear old data
+            setSelectedLink(null); // Also clear selected link to avoid stale mount
+            setRelatedMovies([]);
+            setSelectedSeason(1);
+            setSelectedEpisode(1);
+            setShowAllEpisodes(false);
 
             let currentImdbId = imdbId!;
 
@@ -314,33 +320,46 @@ export const Watch: React.FC = () => {
                 links: data.links
             });
             setMovie(data);
-            setLikesCount(data.likes_count || 0);
-            setDislikesCount(data.dislikes_count || 0);
+            setLikesCount(data?.likes_count || 0);
+            setDislikesCount(data?.dislikes_count || 0);
             setMatchPercentage(Math.floor(Math.random() * (95 - 70 + 1)) + 70);
 
             // Check for previous progress (needed for player seeking)
             const history = getWatchItem(imdbId!);
-            if (history) {
-                if (history.currentTime) {
-                    setEstimatedTime(history.currentTime);
-                    estimatedTimeRef.current = history.currentTime;
-                }
-                if (data.content_type === 'series') {
-                    if (history.season) setSelectedSeason(history.season);
-                    if (history.episode) setSelectedEpisode(history.episode);
-                }
+            if (history && history.currentTime) {
+                setEstimatedTime(history.currentTime);
+                estimatedTimeRef.current = history.currentTime;
             } else {
                 setEstimatedTime(0);
                 estimatedTimeRef.current = 0;
             }
 
+            // Series-specific selection (History OR first available)
+            if (data?.content_type === 'series') {
+                const seasons = data?.metadata?.seasons;
+                if (history?.season) {
+                    setSelectedSeason(history.season);
+                } else if (seasons && seasons.length > 0) {
+                    // Find first non-zero season if possible, else just first index
+                    const s0 = seasons.find((s: any) => s.season_number > 0);
+                    const firstS = s0 || seasons[0];
+                    if (firstS) setSelectedSeason(firstS.season_number);
+                }
+
+                if (history?.episode) {
+                    setSelectedEpisode(history.episode);
+                } else {
+                    setSelectedEpisode(1);
+                }
+            }
+
             // Select first active link (needed for player)
-            const activeLinks = data.links.filter(link => link.is_active && link.stream_url);
+            const activeLinks = (data?.links || []).filter(link => link.is_active && link.stream_url);
             if (activeLinks.length > 0) {
                 setSelectedLink(activeLinks[0]);
                 // We set selectedLink, but play will only happen after modal dismiss via useEffect
             } else {
-                setError("opps!!! the movie likely not released or we don't have the link for this movie please visit later for this movie");
+                setError("Oops!!! the movie likely not released or we don't have the link for this movie please visit later for this movie");
             }
 
             // PRIORITY 2: Show the player immediately
@@ -357,13 +376,13 @@ export const Watch: React.FC = () => {
                 loadMetadataInBackground(imdbId, !!data.synopsis);
 
                 // Load recommendations in background
-                const contentType = data.content_type === 'series' ? 'series' : 'movie';
+                const contentType = data?.content_type === 'series' ? 'series' : 'movie';
                 loadRecommendations(contentType);
             }
 
         } catch (err) {
             console.error('Error loading movie:', err);
-            setError("opps!!! the movie likely not released or we don't have the link for this movie please visit later for this movie");
+            setError("Oops!!! the movie likely not released or we don't have the link for this movie please visit later for this movie");
             setLoading(false);
         }
     };
@@ -425,39 +444,45 @@ export const Watch: React.FC = () => {
                     const domain = link.stream_url.split('/')[2];
                     const isV2 = lowerUrl.includes('.pm') || lowerUrl.includes('.cc');
                     const pathPrefix = isV2 ? 'v2/embed' : 'embed';
+                    const mId = movie?.imdb_id || imdbId;
 
-                    finalUrl = `https://${domain}/${pathPrefix}/tv/${imdbId}/${selectedSeason}/${selectedEpisode}`;
+                    finalUrl = `https://${domain}/${pathPrefix}/tv/${mId}/${selectedSeason}/${selectedEpisode}`;
                 }
                 // SuperEmbed style (requires ?video_id= and &season=&episode=)
                 else if (lowerUrl.includes('superembed.stream')) {
-                    finalUrl = `https://superembed.stream/embed.php?video_id=${imdbId}&season=${selectedSeason}&episode=${selectedEpisode}`;
+                    const mId = movie?.imdb_id || imdbId;
+                    finalUrl = `https://superembed.stream/embed.php?video_id=${mId}&season=${selectedSeason}&episode=${selectedEpisode}`;
                 }
                 // legacy VidSrc and 2Embed styles (vidsrc.me, 2embed.cc, etc.)
                 // These typically use query parameters ?imdb=ID&s=S&e=E
                 else if (lowerUrl.includes('vidsrc.me')) {
-                    finalUrl = `https://vidsrc.me/embed/tv?imdb=${imdbId}&s=${selectedSeason}&e=${selectedEpisode}`;
+                    const mId = movie?.imdb_id || imdbId;
+                    finalUrl = `https://vidsrc.me/embed/tv?imdb=${mId}&s=${selectedSeason}&e=${selectedEpisode}`;
                 }
                 else if (lowerUrl.includes('2embed.cc')) {
-                    finalUrl = `https://www.2embed.cc/embedtv/${imdbId}&s=${selectedSeason}&e=${selectedEpisode}`;
+                    const mId = movie?.imdb_id || imdbId;
+                    finalUrl = `https://www.2embed.cc/embedtv/${mId}&s=${selectedSeason}&e=${selectedEpisode}`;
                 }
                 // AutoEmbed style (requires TMDB ID)
                 else if (lowerUrl.includes('autoembed.cc')) {
-                    const tmdbId = (movie as any).tmdb_id;
+                    const tmdbId = (movie as any)?.tmdb_id;
                     if (tmdbId) {
                         finalUrl = `https://player.autoembed.cc/embed/tv/${tmdbId}?s=${selectedSeason}&e=${selectedEpisode}`;
                     }
                 }
                 // MultiEmbed style
                 else if (lowerUrl.includes('multiembed.mov')) {
-                    finalUrl = `https://multiembed.mov/?video_id=${imdbId}&s=${selectedSeason}&e=${selectedEpisode}`;
+                    const mId = movie?.imdb_id || imdbId;
+                    finalUrl = `https://multiembed.mov/?video_id=${mId}&s=${selectedSeason}&e=${selectedEpisode}`;
                 }
                 // SmashyStream style
                 else if (lowerUrl.includes('smashystream.com')) {
-                    const tmdbId = (movie as any).tmdb_id;
+                    const tmdbId = (movie as any)?.tmdb_id;
+                    const mId = movie?.imdb_id || imdbId;
                     if (tmdbId) {
                         finalUrl = `https://embed.smashystream.com/play/series?tmdb=${tmdbId}&season=${selectedSeason}&episode=${selectedEpisode}`;
                     } else {
-                        finalUrl = `https://embed.smashystream.com/play/series?imdb=${imdbId}&season=${selectedSeason}&episode=${selectedEpisode}`;
+                        finalUrl = `https://embed.smashystream.com/play/series?imdb=${mId}&season=${selectedSeason}&episode=${selectedEpisode}`;
                     }
                 }
             }
@@ -519,7 +544,7 @@ export const Watch: React.FC = () => {
         }
         // Case 2: Iframe (Estimated)
         else if (!isHlsOrDirect && runtimeSeconds > 0) {
-            currentTime = estimatedTimeRef.current;
+            currentTime = estimatedTimeRef.current || 0;
             progress = Math.min((currentTime / runtimeSeconds) * 100, 100);
         }
 
@@ -760,9 +785,9 @@ export const Watch: React.FC = () => {
 
     // Conditional returns MUST come after all Hooks
     if (loading) return <div className="min-h-screen bg-black flex items-center justify-center"><LoadingSpinner size="lg" /></div>;
-    if (!movie) return <div className="min-h-screen bg-black flex items-center justify-center text-white">Opps!! We didn't have this movie yet, Please try again letter</div>;
+    if (!movie) return <div className="min-h-screen bg-black flex items-center justify-center text-white">Oops!! We don't have this movie yet, Please try again later</div>;
 
-    const activeLinks = movie?.links.filter(link => {
+    const activeLinks = (movie?.links || []).filter(link => {
         const name = link.server_name?.toLowerCase() || '';
         const isExcluded = name.includes('vidsrc pm') ||
             name.includes('vidsrc xyz') ||
@@ -821,8 +846,7 @@ export const Watch: React.FC = () => {
                 </div>
 
                 {/* Player Section - Flex container for side-by-side layout on desktop */}
-                {/* Player Section - Flex container for side-by-side layout on desktop */}
-                <div className="flex flex-col xl:flex-row xl:items-stretch justify-center gap-6 w-full max-w-[95%] xl:max-w-7xl relative">
+                <div className="flex flex-col xl:flex-row xl:items-stretch justify-center gap-6 w-full max-w-[95%] xl:max-w-7xl relative mx-auto xl:h-[600px]">
 
                     {/* LEFT COLUMN: Player & Mobile Controls */}
                     <div className="flex-1 flex flex-col gap-6 min-w-0">
@@ -1005,10 +1029,25 @@ export const Watch: React.FC = () => {
                     </div>
 
                     {/* RIGHT COLUMN: PC SIDEBAR (Episodes & Servers) */}
-                    <div className="hidden xl:flex flex-col gap-6 w-[400px] h-full transition-all duration-500">
+                    <div className="hidden xl:flex flex-col gap-6 w-[400px] h-full transition-all duration-500 min-h-0">
+                        {/* Movie Details Mini Header (Alignment) */}
+                        {movie.content_type === 'movie' && (
+                            <div className="bg-white/5 backdrop-blur-md rounded-2xl p-5 border border-white/10 shadow-xl flex flex-col justify-center items-center text-center space-y-3 shrink-0">
+                                <h3 className="text-lg font-black uppercase tracking-widest text-white/90">Movie Info</h3>
+                                <div className="flex items-center gap-4 text-xs font-bold text-gray-400">
+                                    <span>{movie.year}</span>
+                                    <span className="w-1.5 h-1.5 bg-white/20 rounded-full" />
+                                    <span>{movieMetadata?.runtime || 90} min</span>
+                                    <span className="w-1.5 h-1.5 bg-white/20 rounded-full" />
+                                    <span className="text-primary">HD</span>
+                                </div>
+                                <p className="text-[10px] text-gray-500 font-bold uppercase tracking-[0.2em]">Ready to Stream</p>
+                            </div>
+                        )}
+
                         {/* Series Details Mini Header */}
                         {movie.content_type === 'series' && (
-                            <div className="bg-white/5 backdrop-blur-md rounded-2xl p-5 border border-white/10 shadow-xl">
+                            <div className="bg-white/5 backdrop-blur-md rounded-2xl p-5 border border-white/10 shadow-xl shrink-0 overflow-hidden">
                                 <div className="flex items-center justify-between mb-4">
                                     <div className="space-y-1">
                                         <h3 className="text-lg font-black uppercase tracking-widest text-white/90">Episodes</h3>
@@ -1022,32 +1061,49 @@ export const Watch: React.FC = () => {
                                         }}
                                         className="bg-black/40 border border-white/10 text-white text-xs font-black py-1.5 px-3 rounded-xl focus:ring-1 focus:ring-primary outline-none"
                                     >
-                                        {movie.metadata?.seasons.map(s => (
+                                        {movie.metadata?.seasons?.map(s => (
                                             <option key={s.season_number} value={s.season_number}>{s.name || `S${s.season_number}`}</option>
                                         ))}
                                     </select>
                                 </div>
 
-                                <div className="grid grid-cols-5 gap-2 max-h-[250px] overflow-y-auto no-scrollbar p-1">
-                                    {Array.from({ length: movie.metadata?.seasons.find(s => s.season_number === selectedSeason)?.episode_count || 0 }).map((_, idx) => {
-                                        const ep = idx + 1;
-                                        const isAct = selectedEpisode === ep;
+                                <div className="grid grid-cols-5 gap-2 max-h-[180px] overflow-y-auto no-scrollbar p-1">
+                                    {(() => {
+                                        const episodeCount = Math.min(movie.metadata?.seasons?.find(s => s.season_number === selectedSeason)?.episode_count || 0, 2000);
+                                        const episodes = Array.from({ length: episodeCount }).map((_, idx) => idx + 1);
+                                        const visible = (showAllEpisodes || selectedEpisode > 100) ? episodes : episodes.slice(0, 100);
+
                                         return (
-                                            <button
-                                                key={ep}
-                                                onClick={() => {
-                                                    setSelectedEpisode(ep);
-                                                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                                                }}
-                                                className={`h-10 rounded-xl text-xs font-black transition-all border ${isAct
-                                                    ? 'bg-primary border-primary text-white shadow-glow'
-                                                    : 'bg-white/5 border-white/10 text-gray-500 hover:text-white hover:bg-white/10'
-                                                    }`}
-                                            >
-                                                {ep}
-                                            </button>
+                                            <>
+                                                {visible.map((ep) => {
+                                                    const isAct = selectedEpisode === ep;
+                                                    return (
+                                                        <button
+                                                            key={ep}
+                                                            onClick={() => {
+                                                                setSelectedEpisode(ep);
+                                                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                                                            }}
+                                                            className={`h-10 rounded-xl text-xs font-black transition-all border ${isAct
+                                                                ? 'bg-primary border-primary text-white shadow-glow'
+                                                                : 'bg-white/5 border-white/10 text-gray-500 hover:text-white hover:bg-white/10'
+                                                                }`}
+                                                        >
+                                                            {ep}
+                                                        </button>
+                                                    );
+                                                })}
+                                                {!showAllEpisodes && selectedEpisode <= 100 && episodeCount > 100 && (
+                                                    <button
+                                                        onClick={() => setShowAllEpisodes(true)}
+                                                        className="col-span-5 py-2 text-[9px] font-black uppercase tracking-widest text-primary hover:text-white transition-colors bg-primary/10 rounded-xl border border-primary/20 mt-2"
+                                                    >
+                                                        Show More ({episodeCount - 100}+ Episodes)
+                                                    </button>
+                                                )}
+                                            </>
                                         );
-                                    })}
+                                    })()}
                                 </div>
                             </div>
                         )}
@@ -1241,7 +1297,7 @@ export const Watch: React.FC = () => {
                                                 }}
                                                 className="bg-primary text-white text-xs font-black py-2 px-4 rounded-xl focus:outline-none cursor-pointer hover:bg-red-700 transition-colors shadow-lg"
                                             >
-                                                {movie.metadata?.seasons.map(s => (
+                                                {movie.metadata?.seasons?.map(s => (
                                                     <option key={s.season_number} value={s.season_number}>{s.name || `S${s.season_number}`}</option>
                                                 ))}
                                             </select>
@@ -1250,25 +1306,42 @@ export const Watch: React.FC = () => {
 
                                     {/* Responsive High-Contrast Episode Grid */}
                                     <div className="grid grid-cols-4 xs:grid-cols-6 sm:grid-cols-8 md:grid-cols-10 gap-3">
-                                        {Array.from({ length: movie.metadata?.seasons.find(s => s.season_number === selectedSeason)?.episode_count || 0 }).map((_, idx) => {
-                                            const ep = idx + 1;
-                                            const isAct = selectedEpisode === ep;
+                                        {(() => {
+                                            const episodeCount = Math.min(movie.metadata?.seasons?.find(s => s.season_number === selectedSeason)?.episode_count || 0, 2000);
+                                            const episodes = Array.from({ length: episodeCount }).map((_, idx) => idx + 1);
+                                            const visible = (showAllEpisodes || selectedEpisode > 100) ? episodes : episodes.slice(0, 100);
+
                                             return (
-                                                <button
-                                                    key={ep}
-                                                    onClick={() => {
-                                                        setSelectedEpisode(ep);
-                                                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                                                    }}
-                                                    className={`w-12 h-12 flex items-center justify-center rounded-xl text-sm font-black transition-all duration-300 border ${isAct
-                                                        ? 'bg-primary border-primary text-white shadow-glow'
-                                                        : 'bg-white/5 border-white/5 text-gray-500 hover:border-white/20 hover:text-white hover:bg-white/10'
-                                                        }`}
-                                                >
-                                                    {ep < 10 ? `0${ep}` : ep}
-                                                </button>
+                                                <>
+                                                    {visible.map((ep) => {
+                                                        const isAct = selectedEpisode === ep;
+                                                        return (
+                                                            <button
+                                                                key={ep}
+                                                                onClick={() => {
+                                                                    setSelectedEpisode(ep);
+                                                                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                                                                }}
+                                                                className={`w-12 h-12 flex items-center justify-center rounded-xl text-sm font-black transition-all duration-300 border ${isAct
+                                                                    ? 'bg-primary border-primary text-white shadow-glow'
+                                                                    : 'bg-white/5 border-white/5 text-gray-500 hover:border-white/20 hover:text-white hover:bg-white/10'
+                                                                    }`}
+                                                            >
+                                                                {ep < 10 ? `0${ep}` : ep}
+                                                            </button>
+                                                        );
+                                                    })}
+                                                    {!showAllEpisodes && selectedEpisode <= 100 && episodeCount > 100 && (
+                                                        <button
+                                                            onClick={() => setShowAllEpisodes(true)}
+                                                            className="col-span-full py-4 text-xs font-black uppercase tracking-widest text-primary hover:text-white transition-colors bg-primary/10 rounded-2xl border border-primary/20 mt-2"
+                                                        >
+                                                            Show All ({episodeCount} Episodes)
+                                                        </button>
+                                                    )}
+                                                </>
                                             );
-                                        })}
+                                        })()}
                                     </div>
 
                                     <div className="flex items-center gap-3 justify-center md:justify-start pt-4">
@@ -1325,7 +1398,7 @@ export const Watch: React.FC = () => {
                                                 <div>
                                                     <h4 className="text-gray-500 font-bold uppercase text-xs tracking-widest mb-1">Genres</h4>
                                                     <div className="flex flex-wrap gap-2 mt-1">
-                                                        {movieMetadata.genres.map((g: string) => (
+                                                        {movieMetadata.genres?.map((g: string) => (
                                                             <span key={g} className="text-xs bg-dark-800 px-2 py-1 rounded border border-white/5">{g}</span>
                                                         ))}
                                                     </div>
@@ -1369,7 +1442,7 @@ export const Watch: React.FC = () => {
                                                 <div className="pt-2">
                                                     <h4 className="text-gray-500 font-bold uppercase text-[10px] tracking-widest mb-1">Keywords</h4>
                                                     <div className="flex flex-wrap gap-1">
-                                                        {movieMetadata.keywords.slice(0, 10).map((k: string) => (
+                                                        {movieMetadata.keywords?.slice(0, 10).map((k: string) => (
                                                             <span key={k} className="text-[10px] text-gray-500 italic">#{k.replace(/\s+/g, '')}</span>
                                                         ))}
                                                     </div>

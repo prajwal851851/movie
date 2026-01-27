@@ -8,6 +8,7 @@ import { Navigation } from './components/Navigation';
 import { PageTransition } from './components/PageTransition';
 import { LoadingSpinner } from './components/LoadingSpinner';
 import { apiService } from './services/api.service';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
 // PERFORMANCE: Lazy load all pages for code splitting
 // This reduces the initial bundle from ~500KB to ~150KB
@@ -97,40 +98,42 @@ function App() {
                     <PageTransition />
                     <Navigation />
                     <main key={location.pathname} className="page-transition">
-                        {/* Suspense boundary for lazy-loaded routes */}
-                        <Suspense fallback={<PageLoader />}>
-                            <Routes location={location}>
-                                <Route path="/" element={<Home />} />
-                                <Route path="/movies" element={<Movies />} />
-                                <Route path="/tv-shows" element={<TvShows />} />
-                                <Route path="/animation" element={<Animation />} />
-                                <Route path="/nepali" element={<NepaliMovies />} />
-                                <Route path="/watch/:imdbId" element={<Watch />} />
-                                <Route path="/watch-party/:code" element={<WatchParty />} />
-                                <Route path="/favorites" element={<Favorites />} />
-                                <Route path="/my-list" element={<MyList />} />
-                                <Route path="/history" element={<History />} />
-                                <Route path="/search" element={<Search />} />
-                                <Route path="/trending" element={<Trending />} />
-                                <Route path="/shuffle" element={<Shuffle />} />
-                                <Route path="/upcoming" element={<Upcoming />} />
-                                <Route path="/profile" element={<Profile />} />
-                                <Route path="/person/:id" element={<PersonDetails />} />
+                        <ErrorBoundary>
+                            {/* Suspense boundary for lazy-loaded routes */}
+                            <Suspense fallback={<PageLoader />}>
+                                <Routes location={location}>
+                                    <Route path="/" element={<Home />} />
+                                    <Route path="/movies" element={<Movies />} />
+                                    <Route path="/tv-shows" element={<TvShows />} />
+                                    <Route path="/animation" element={<Animation />} />
+                                    <Route path="/nepali" element={<NepaliMovies />} />
+                                    <Route path="/watch/:imdbId" element={<Watch />} />
+                                    <Route path="/watch-party/:code" element={<WatchParty />} />
+                                    <Route path="/favorites" element={<Favorites />} />
+                                    <Route path="/my-list" element={<MyList />} />
+                                    <Route path="/history" element={<History />} />
+                                    <Route path="/search" element={<Search />} />
+                                    <Route path="/trending" element={<Trending />} />
+                                    <Route path="/shuffle" element={<Shuffle />} />
+                                    <Route path="/upcoming" element={<Upcoming />} />
+                                    <Route path="/profile" element={<Profile />} />
+                                    <Route path="/person/:id" element={<PersonDetails />} />
 
-                                {/* Info Pages */}
-                                <Route path="/faq" element={<FAQ />} />
-                                <Route path="/terms" element={<Terms />} />
-                                <Route path="/privacy" element={<Privacy />} />
-                                <Route path="/contact" element={<Contact />} />
+                                    {/* Info Pages */}
+                                    <Route path="/faq" element={<FAQ />} />
+                                    <Route path="/terms" element={<Terms />} />
+                                    <Route path="/privacy" element={<Privacy />} />
+                                    <Route path="/contact" element={<Contact />} />
 
-                                {/* Auth Routes */}
-                                <Route path="/login" element={<Login />} />
-                                <Route path="/signup" element={<Signup />} />
-                                <Route path="/verify-otp" element={<VerifyOTP />} />
-                                <Route path="/forgot-password" element={<ForgotPassword />} />
-                                <Route path="/reset-password" element={<ResetPassword />} />
-                            </Routes>
-                        </Suspense>
+                                    {/* Auth Routes */}
+                                    <Route path="/login" element={<Login />} />
+                                    <Route path="/signup" element={<Signup />} />
+                                    <Route path="/verify-otp" element={<VerifyOTP />} />
+                                    <Route path="/forgot-password" element={<ForgotPassword />} />
+                                    <Route path="/reset-password" element={<ResetPassword />} />
+                                </Routes>
+                            </Suspense>
+                        </ErrorBoundary>
                         <Footer />
                     </main>
                     <StickyFooterAd />
