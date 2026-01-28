@@ -15,7 +15,7 @@ const TrafficStarsVideoAd: React.FC<TrafficStarsVideoAdProps> = ({
     const [adPlaying, setAdPlaying] = useState(true);
     const [canSkip, setCanSkip] = useState(false);
     const [countdown, setCountdown] = useState(skipAfterSeconds);
-    const [adLoaded, setAdLoaded] = useState(true); // Start countdown immediately on mount
+    const [adLoaded] = useState(true); // Start countdown immediately on mount
     const adContainerRef = useRef<HTMLDivElement>(null);
     const scriptLoadedRef = useRef(false);
 
