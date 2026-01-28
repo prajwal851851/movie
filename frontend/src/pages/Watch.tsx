@@ -867,7 +867,7 @@ export const Watch: React.FC = () => {
                     <div className="flex-1 flex flex-col gap-6 min-w-0">
                         {/* Player Box */}
                         <div
-                            className="relative w-full aspect-video xl:aspect-auto xl:h-full group flex-shrink-0 transition-all duration-500"
+                            className="relative w-full aspect-[4/3] sm:aspect-video xl:aspect-auto xl:h-full group flex-shrink-0 transition-all duration-500"
                             onMouseEnter={showControls}
                             onMouseMove={showControls}
                             onMouseLeave={() => {

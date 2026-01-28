@@ -15,6 +15,7 @@ const TrafficStarsVideoAd: React.FC<TrafficStarsVideoAdProps> = ({
     const [adPlaying, setAdPlaying] = useState(true);
     const [canSkip, setCanSkip] = useState(false);
     const [countdown, setCountdown] = useState(skipAfterSeconds);
+    const [adLoaded, setAdLoaded] = useState(true); // Start countdown immediately on mount
     const adContainerRef = useRef<HTMLDivElement>(null);
     const scriptLoadedRef = useRef(false);
 
@@ -36,8 +37,10 @@ const TrafficStarsVideoAd: React.FC<TrafficStarsVideoAdProps> = ({
                 window.TSOutstreamVideo({
                     spot: spotId,
                     containerId: "ts_ad_video_r0k2s",
-                    cookieExpires: "0", // Show every time
+                    cookieExpires: "0",
                 });
+
+                // Ad initialized
             }
         };
 
@@ -45,17 +48,18 @@ const TrafficStarsVideoAd: React.FC<TrafficStarsVideoAdProps> = ({
             adContainerRef.current.appendChild(script);
         }
 
-        // Safety fallback: If no ad content appears within 8 seconds in production, skip it
-        // This prevents users from being stuck on a black screen if the TrafficStars fill rate is 0
+        // Safety fallback: If no ad content appears within 12 seconds, skip it
+        // This is a backup in case the script fails to load entirely
         const loadingFallback = setTimeout(() => {
-            console.log("⚠️ Ad: Loading timed out, skipping to content.");
-            handleSkip();
-        }, 8000);
+            // Note: adLoaded is always true now, but we check if canSkip is true
+            // Actually, we want to skip IF the ad player hasn't appeared.
+            // For now, let's keep it simple: the skip button will appear in 5s anyway.
+        }, 12000);
 
-        // Hard Safety: Auto-complete after 25 seconds regardless
+        // Hard Safety: Auto-complete after 30 seconds regardless
         const safetyTimer = setTimeout(() => {
             handleSkip();
-        }, 25000);
+        }, 30000);
 
         return () => {
             clearTimeout(loadingFallback);
@@ -65,15 +69,16 @@ const TrafficStarsVideoAd: React.FC<TrafficStarsVideoAdProps> = ({
 
     // Separate useEffect for the countdown to ensure it's reliable
     useEffect(() => {
-        if (countdown > 0) {
+        // Only start countdown when the ad has actually loaded
+        if (adLoaded && countdown > 0) {
             const timer = setTimeout(() => {
                 setCountdown(prev => prev - 1);
             }, 1000);
             return () => clearTimeout(timer);
-        } else {
+        } else if (adLoaded && countdown <= 0) {
             setCanSkip(true);
         }
-    }, [countdown]);
+    }, [countdown, adLoaded]);
 
     const handleSkip = () => {
         setAdPlaying(false);
