@@ -27,12 +27,11 @@ const TrafficStarsVideoAd: React.FC<TrafficStarsVideoAdProps> = ({
         if (scriptLoadedRef.current) return;
         scriptLoadedRef.current = true;
 
-        // Load TrafficStars video ad script
+        // Load TrafficStars Outstream SDK (comes with its own player)
         const script = document.createElement('script');
         script.type = 'text/javascript';
-        script.src = 'https://cdn.runative-syndicate.com/sdk/v1/v.js';
+        script.src = 'https://cdn.runative-syndicate.com/sdk/v1/o.js';
         script.setAttribute('data-ts-spot', spotId);
-        script.setAttribute('data-ts-preroll', 'true');
         script.async = true;
         script.defer = true;
 
@@ -88,18 +87,11 @@ const TrafficStarsVideoAd: React.FC<TrafficStarsVideoAdProps> = ({
 
             {/* TrafficStars Video Container */}
             <div className={styles.adContainer} ref={adContainerRef}>
-                {/* If on localhost, show a demo video since TrafficStars might not serve real ads to localhost */}
-                {isLocalhost && (
-                    <video
-                        autoPlay
-                        muted
-                        playsInline
-                        className="w-full h-full object-contain"
-                        onEnded={handleSkip}
-                    >
-                        <source src="https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4" type="video/mp4" />
-                    </video>
-                )}
+                {/* 
+                    We no longer force the demo video on localhost. 
+                    The SDK will now ALWAYS try to load the real ad. 
+                    If it stays black for 8s, the safety timer will skip to the movie.
+                */}
             </div>
 
             {/* Skip Controls */}

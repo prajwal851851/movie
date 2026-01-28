@@ -887,7 +887,7 @@ export const Watch: React.FC = () => {
                                 {/* Video Ad - Shows inside player container */}
                                 {showVideoAd && (
                                     <TrafficStarsVideoAd
-                                        spotId="e2db1ef408e14cd8a978f5f573170c3a5"
+                                        spotId="241297d78f4f47698862df4079adc24c"
                                         onAdComplete={handleVideoAdComplete}
                                         skipAfterSeconds={5}
                                     />
