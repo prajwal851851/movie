@@ -31,7 +31,7 @@ def get_tmdb_recommendations(imdb_id):
             "external_source": "imdb_id"
         }
         
-        response = requests.get(find_url, params=params)
+        response = requests.get(find_url, params=params, timeout=5)
         response.raise_for_status()
         data = response.json()
         
@@ -57,7 +57,7 @@ def get_tmdb_recommendations(imdb_id):
             "page": 1
         }
         
-        rec_response = requests.get(rec_url, params=rec_params)
+        rec_response = requests.get(rec_url, params=rec_params, timeout=5)
         rec_response.raise_for_status()
         rec_data = rec_response.json()
         
@@ -86,7 +86,7 @@ def get_imdb_id_for_tmdb(tmdb_id, media_type='movie'):
     try:
         url = f"{TMDB_BASE_URL}/{media_type}/{tmdb_id}/external_ids"
         params = {"api_key": TMDB_API_KEY}
-        response = requests.get(url, params=params)
+        response = requests.get(url, params=params, timeout=5)
         response.raise_for_status()
         imdb_id = response.json().get('imdb_id')
         if imdb_id:
@@ -149,7 +149,7 @@ def get_tmdb_list(category, media_type='movie', genre_id=None, page=1, year=None
             return []
             
         print(f"🌍 TMDB Remote Fetch: {category} {media_type} p{page}")
-        response = requests.get(url, params=params)
+        response = requests.get(url, params=params, timeout=5)
         response.raise_for_status()
         data = response.json()
         

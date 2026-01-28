@@ -127,10 +127,10 @@ class RecommendationViewSet(viewsets.ViewSet):
                 if tmdb_recs:
                     # 2. Match against local DB using parallel fetching for speed
                     imdb_ids = []
-                    with concurrent.futures.ThreadPoolExecutor(max_workers=10) as executor:
+                    with concurrent.futures.ThreadPoolExecutor(max_workers=5) as executor:
                         future_to_tmdb = {
                             executor.submit(get_imdb_id_for_tmdb, rec['tmdb_id'], rec['media_type']): rec 
-                            for rec in tmdb_recs[:40]
+                            for rec in tmdb_recs[:20]
                         }
                         for future in concurrent.futures.as_completed(future_to_tmdb):
                             try:
@@ -180,10 +180,10 @@ class RecommendationViewSet(viewsets.ViewSet):
                 for seed in seeds:
                     all_seed_recs.extend(get_tmdb_recommendations(seed.imdb_id)[:5])
                 
-                with concurrent.futures.ThreadPoolExecutor(max_workers=10) as executor:
+                with concurrent.futures.ThreadPoolExecutor(max_workers=5) as executor:
                     future_to_rec = {
                         executor.submit(get_imdb_id_for_tmdb, rec['tmdb_id'], rec['media_type']): rec 
-                        for rec in all_seed_recs
+                        for rec in all_seed_recs[:30]
                     }
                     for future in concurrent.futures.as_completed(future_to_rec):
                         try:
@@ -239,10 +239,10 @@ class RecommendationViewSet(viewsets.ViewSet):
         for movie in sampled_base:
             all_tmdb_recs.extend(get_tmdb_recommendations(movie.imdb_id)[:10])
             
-        with concurrent.futures.ThreadPoolExecutor(max_workers=10) as executor:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=5) as executor:
             future_to_rec = {
                 executor.submit(get_imdb_id_for_tmdb, rec['tmdb_id'], rec['media_type']): rec 
-                for rec in all_tmdb_recs
+                for rec in all_tmdb_recs[:20]
             }
             for future in concurrent.futures.as_completed(future_to_rec):
                 try:

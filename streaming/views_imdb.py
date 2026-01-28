@@ -28,7 +28,7 @@ def get_tmdb_rating(movie):
         tmdb_id = None
         media_type = None
         
-        find_res = requests.get(find_url, params=find_params, timeout=8)  # Increased from 3s to 8s
+        find_res = requests.get(find_url, params=find_params, timeout=5)  # Increased from 3s to 8s
         if find_res.status_code == 200:
             find_data = find_res.json()
             movie_results = find_data.get('movie_results', [])
@@ -53,7 +53,7 @@ def get_tmdb_rating(movie):
             
         # 3. Fetch the actual vote_average
         url = f"https://api.themoviedb.org/3/{media_type}/{tmdb_id}"
-        response = requests.get(url, params={'api_key': api_key}, timeout=8)  # Increased from 3s to 8s
+        response = requests.get(url, params={'api_key': api_key}, timeout=5)  # Increased from 3s to 8s
         
         if response.status_code == 200:
             data = response.json()
@@ -325,7 +325,7 @@ def fetch_tmdb_discussions(request, imdb_id):
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
         }
         
-        response = requests.get(url, headers=headers, timeout=10)
+        response = requests.get(url, headers=headers, timeout=5)
         
         if response.status_code != 200:
             return Response({'discussions': []})
@@ -406,7 +406,7 @@ def fetch_tmdb_discussion_thread(request):
     
     try:
         print(f"Scraping TMDB thread replies from {url}")
-        response = requests.get(url, headers=headers, timeout=10)
+        response = requests.get(url, headers=headers, timeout=5)
         if response.status_code != 200:
             return Response({'replies': []})
             
