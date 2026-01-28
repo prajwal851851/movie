@@ -40,12 +40,22 @@ const TrafficStarsVideoAd: React.FC<TrafficStarsVideoAdProps> = ({
             adContainerRef.current.appendChild(script);
         }
 
-        // Safety: Auto-complete after 30 seconds
+        // Safety fallback: If no ad content appears within 8 seconds in production, skip it
+        // This prevents users from being stuck on a black screen if the TrafficStars fill rate is 0
+        const loadingFallback = setTimeout(() => {
+            if (!localhost) {
+                console.log("⚠️ Ad: Loading timed out, skipping to content.");
+                handleSkip();
+            }
+        }, 8000);
+
+        // Hard Safety: Auto-complete after 25 seconds regardless
         const safetyTimer = setTimeout(() => {
             handleSkip();
-        }, 30000);
+        }, 25000);
 
         return () => {
+            clearTimeout(loadingFallback);
             clearTimeout(safetyTimer);
         };
     }, [spotId]);
