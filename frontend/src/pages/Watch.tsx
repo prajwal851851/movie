@@ -12,6 +12,7 @@ import { ShareButton } from '../components/ShareButton';
 import { SEOMeta } from '../components/SEOMeta';
 import { AdBanner } from '../components/AdBanner';
 import { SocialBar } from '../components/SocialBar';
+import TrafficStarsVideoAd from '../components/TrafficStarsVideoAd';
 import type { Movie, StreamingLink } from '../types';
 
 export const Watch: React.FC = () => {
@@ -56,6 +57,20 @@ export const Watch: React.FC = () => {
 
     // Player Interaction State
     const [hasStartedPlaying, setHasStartedPlaying] = useState(false);
+
+    // Video Ad State - Show on every movie play
+    const [showVideoAd, setShowVideoAd] = useState(true);
+
+    const handleVideoAdComplete = () => {
+        setShowVideoAd(false);
+    };
+
+    // Reset ad when movie, season, or episode changes
+    useEffect(() => {
+        if (movie?.imdb_id) {
+            setShowVideoAd(true);
+        }
+    }, [movie?.imdb_id, selectedSeason, selectedEpisode]);
 
     // MOVE HOOKS TO TOP TO AVOID ORDER VIOLATIONS
     const movieMetadata = useMemo(() => movie?.metadata as any, [movie?.metadata]);
@@ -867,6 +882,15 @@ export const Watch: React.FC = () => {
                                     <div className="absolute inset-0 bg-black flex items-center justify-center z-20">
                                         <LoadingSpinner size="lg" />
                                     </div>
+                                )}
+
+                                {/* Video Ad - Shows inside player container */}
+                                {showVideoAd && (
+                                    <TrafficStarsVideoAd
+                                        spotId="5025550"
+                                        onAdComplete={handleVideoAdComplete}
+                                        skipAfterSeconds={5}
+                                    />
                                 )}
 
                                 {error ? (
