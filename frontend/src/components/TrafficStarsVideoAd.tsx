@@ -15,14 +15,10 @@ const TrafficStarsVideoAd: React.FC<TrafficStarsVideoAdProps> = ({
     const [adPlaying, setAdPlaying] = useState(true);
     const [canSkip, setCanSkip] = useState(false);
     const [countdown, setCountdown] = useState(skipAfterSeconds);
-    const [isLocalhost, setIsLocalhost] = useState(false);
     const adContainerRef = useRef<HTMLDivElement>(null);
     const scriptLoadedRef = useRef(false);
 
     useEffect(() => {
-        const localhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-        setIsLocalhost(localhost);
-
         // Prevent double loading
         if (scriptLoadedRef.current) return;
         scriptLoadedRef.current = true;
@@ -42,10 +38,8 @@ const TrafficStarsVideoAd: React.FC<TrafficStarsVideoAdProps> = ({
         // Safety fallback: If no ad content appears within 8 seconds in production, skip it
         // This prevents users from being stuck on a black screen if the TrafficStars fill rate is 0
         const loadingFallback = setTimeout(() => {
-            if (!localhost) {
-                console.log("⚠️ Ad: Loading timed out, skipping to content.");
-                handleSkip();
-            }
+            console.log("⚠️ Ad: Loading timed out, skipping to content.");
+            handleSkip();
         }, 8000);
 
         // Hard Safety: Auto-complete after 25 seconds regardless
