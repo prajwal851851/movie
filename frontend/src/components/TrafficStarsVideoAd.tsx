@@ -23,13 +23,23 @@ const TrafficStarsVideoAd: React.FC<TrafficStarsVideoAdProps> = ({
         if (scriptLoadedRef.current) return;
         scriptLoadedRef.current = true;
 
-        // Load TrafficStars Outstream SDK (comes with its own player)
+        // Load TrafficStars Outstream SDK (Snippet version)
         const script = document.createElement('script');
         script.type = 'text/javascript';
-        script.src = 'https://cdn.runative-syndicate.com/sdk/v1/o.js';
-        script.setAttribute('data-ts-spot', spotId);
+        script.src = 'https://cdn.runative-syndicate.com/sdk/v1/outstream.video.js';
         script.async = true;
-        script.defer = true;
+
+        script.onload = () => {
+            // @ts-ignore
+            if (window.TSOutstreamVideo) {
+                // @ts-ignore
+                window.TSOutstreamVideo({
+                    spot: spotId,
+                    containerId: "ts_ad_video_r0k2s",
+                    cookieExpires: "0", // Show every time
+                });
+            }
+        };
 
         if (adContainerRef.current) {
             adContainerRef.current.appendChild(script);
@@ -80,7 +90,7 @@ const TrafficStarsVideoAd: React.FC<TrafficStarsVideoAdProps> = ({
             </div>
 
             {/* TrafficStars Video Container */}
-            <div className={styles.adContainer} ref={adContainerRef}>
+            <div className={styles.adContainer} ref={adContainerRef} id="ts_ad_video_r0k2s">
                 {/* 
                     We no longer force the demo video on localhost. 
                     The SDK will now ALWAYS try to load the real ad. 
