@@ -1142,6 +1142,7 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
         # OPTIMIZED: Simplified query for maximum speed
         # Use indexed title field with basic relevance
         from django.db.models import Q
+        from recommendations.views import MOVIE_LIST_FIELDS
         
         queryset = Movie.objects.filter(
             title__icontains=query,
@@ -1156,12 +1157,23 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
                 default=Value(3),
                 output_field=IntegerField()
             )
-        ).values(
-            'imdb_id', 'title', 'year', 'poster_url', 'content_type', 'relevance'
-        ).distinct().order_by('relevance', '-year')[:10]
+        ).only(*MOVIE_LIST_FIELDS).order_by('relevance', '-year')[:10]
         
-        # Convert to list for serialization
-        result = list(queryset)
+        # Convert to list and optimize poster URL (send only filename)
+        result = []
+        for movie in queryset:
+            poster = movie.poster_url
+            if poster and 'image.tmdb.org' in poster:
+                poster = poster.split('/')[-1]
+                
+            result.append({
+                'imdb_id': movie.imdb_id,
+                'title': movie.title,
+                'year': movie.year,
+                'poster': poster,
+                'content_type': movie.content_type,
+                'relevance': movie.relevance
+            })
         
         # Cache for 1 hour (3600 seconds) for instant subsequent searches
         cache.set(cache_key, result, 3600)

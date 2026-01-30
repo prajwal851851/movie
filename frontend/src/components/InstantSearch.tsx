@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiService } from '../services/api.service';
-import type { Movie } from '../types';
+import { Movie, getPosterUrl } from '../types';
 
 interface InstantSearchProps {
     value: string;
@@ -11,6 +11,8 @@ interface InstantSearchProps {
     contentType?: 'movie' | 'series';
     autoFocus?: boolean;
     onSearch?: (value: string) => void;
+    showSuggestions?: boolean;
+    onSelect?: (movie: Movie) => void;
 }
 
 export const InstantSearch: React.FC<InstantSearchProps> = ({
@@ -20,7 +22,9 @@ export const InstantSearch: React.FC<InstantSearchProps> = ({
     className = "",
     contentType,
     autoFocus = false,
-    onSearch
+    onSearch,
+    showSuggestions = true,
+    onSelect
 }) => {
     const [suggestions, setSuggestions] = useState<Movie[]>([]);
     const [isOpen, setIsOpen] = useState(false);
@@ -80,9 +84,11 @@ export const InstantSearch: React.FC<InstantSearchProps> = ({
         // Otherwise, wait for 400ms of inactivity to prevent laggy typing
         const delay = lastChar === ' ' ? 50 : 400;
 
-        debounceTimerRef.current = setTimeout(() => {
-            fetchSuggestions(newValue);
-        }, delay);
+        if (showSuggestions) {
+            debounceTimerRef.current = setTimeout(() => {
+                fetchSuggestions(newValue);
+            }, delay);
+        }
     };
 
     const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -114,7 +120,11 @@ export const InstantSearch: React.FC<InstantSearchProps> = ({
 
     const handleSelect = (movie: Movie) => {
         setIsOpen(false);
-        navigate(`/watch/${movie.imdb_id}`);
+        if (onSelect) {
+            onSelect(movie);
+        } else {
+            navigate(`/watch/${movie.imdb_id}`);
+        }
     };
 
     return (
@@ -146,7 +156,7 @@ export const InstantSearch: React.FC<InstantSearchProps> = ({
             </div>
 
             {/* Suggestions Dropdown */}
-            {isOpen && value.length >= 2 && (
+            {showSuggestions && isOpen && value.length >= 2 && (
                 <div className="absolute top-full left-0 right-0 mt-2 bg-dark-800 border border-white/10 rounded-lg shadow-2xl overflow-hidden z-[100] animate-fade-in backdrop-blur-xl">
                     <div className="max-h-[400px] overflow-y-auto">
                         {suggestions.length > 0 ? (
@@ -158,9 +168,9 @@ export const InstantSearch: React.FC<InstantSearchProps> = ({
                                     className={`flex items-center gap-4 p-3 cursor-pointer transition-colors ${index === selectedIndex ? 'bg-primary/20 text-white' : 'text-gray-300 hover:bg-white/5'
                                         }`}
                                 >
-                                    <div className="w-10 h-14 shrink-0 overflow-hidden rounded bg-dark-900">
-                                        {movie.poster_url ? (
-                                            <img src={movie.poster_url} alt="" className="w-full h-full object-cover" />
+                                    <div className="w-10 h-14 shrink-0 overflow-hidden rounded bg-dark-900 border border-white/5">
+                                        {getPosterUrl(movie) ? (
+                                            <img src={getPosterUrl(movie)} alt="" className="w-full h-full object-cover" />
                                         ) : (
                                             <div className="w-full h-full flex items-center justify-center text-xs">🎬</div>
                                         )}

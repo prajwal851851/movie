@@ -295,3 +295,6 @@ OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 
 # TMDB API Key (for fetching movie metadata dynamically)
 TMDB_API_KEY = os.getenv("TMDB_API_KEY")
+
+# TasteDive API Key (for better qualitative recommendations)
+TASTEDIVE_API_KEY = os.getenv("TASTEDIVE_API_KEY")

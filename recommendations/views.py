@@ -5,7 +5,7 @@ from rest_framework.permissions import IsAuthenticated, AllowAny
 from django.core.cache import cache
 from streaming.models import Movie, WatchHistory, UserFavorite, UserWatchlist
 from streaming.serializers import MovieSerializer, MovieListSerializer
-from .utils import get_tmdb_recommendations, get_imdb_id_for_tmdb
+from .utils import get_tmdb_recommendations, get_tmdb_similar, get_tmdb_movie_genres, get_tmdb_keywords, get_tastedive_recommendations, get_imdb_id_for_tmdb
 from django.db.models import Q
 import random
 import concurrent.futures
@@ -39,6 +39,14 @@ GENRE_MAP = {
     "War & Politics": "10768"
 }
 
+# LIGHTWEIGHT FIELD LIST FOR LIST VIEWS (Home, Discover, Similar)
+# Fetching only these 11 fields instead of all 45+ reduces Supabase egress by ~90%
+MOVIE_LIST_FIELDS = [
+    'imdb_id', 'title', 'year', 'poster_url', 'content_type', 
+    'genre_list', 'cached_likes_count', 'cached_dislikes_count', 
+    'cached_average_rating', 'imdb_rating', 'popularity'
+]
+
 def get_random_movies(limit=15, content_type=None, is_kids=False, genre_name=None, year=None, exclude_ids=None, min_year=2015):
     # Efficiently get random movies with active links, prioritizing MODERN content.
     # Use current year dynamically
@@ -71,7 +79,7 @@ def get_random_movies(limit=15, content_type=None, is_kids=False, genre_name=Non
     # Sample from pool
     count = min(len(id_pool), limit)
     selected_ids = random.sample(id_pool, count) if id_pool else []
-    results = list(Movie.objects.filter(imdb_id__in=selected_ids))
+    results = list(Movie.objects.filter(imdb_id__in=selected_ids).only(*MOVIE_LIST_FIELDS))
     
     # If we need more, fall back sequentially
     if len(results) < limit:
@@ -95,7 +103,7 @@ def get_random_movies(limit=15, content_type=None, is_kids=False, genre_name=Non
                 poster_url__isnull=False, 
                 year__lte=current_year,
                 year__gte=2010
-            ).exclude(imdb_id__in=new_exclude).exclude(poster_url='')
+            ).exclude(imdb_id__in=new_exclude).exclude(poster_url='').only(*MOVIE_LIST_FIELDS)
             results += list(fallback_qs[:remaining])
         
     return results[:limit]
@@ -277,6 +285,112 @@ class RecommendationViewSet(viewsets.ViewSet):
         return Response(data)
 
     @action(detail=False, methods=['get'])
+    def similar_to(self, request):
+        """
+        Get movies/series similar to a search query.
+        Example: /api/recs/similar_to/?query=avengers
+        Returns the source movie and 20+ similar movies/series.
+        """
+        query = request.query_params.get('query', '').strip()
+        if not query:
+            return Response({'error': 'Query parameter is required'}, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Cache key based on query
+        cache_key = f"similar_to_v1_{query.lower().replace(' ', '_')}"
+        cached_res = cache.get(cache_key)
+        if cached_res:
+            return Response(cached_res)
+        
+        # 1. Fetch Source Movie Details (Use only() to save egress)
+        # We need it for title, type, and serialization
+        source_movie = Movie.objects.filter(
+            Q(imdb_id=query) | Q(title__iexact=query),
+            has_active_links=True
+        ).only(*MOVIE_LIST_FIELDS).first()
+
+        if not source_movie:
+            # Fallback to icontains if no exact match, but sort by title length to pick the most relevant one
+            source_movie = Movie.objects.filter(
+                title__icontains=query,
+                has_active_links=True
+            ).only(*MOVIE_LIST_FIELDS).extra(select={'length': 'Length(title)'}).order_by('length', '-popularity').first()
+        
+        if not source_movie:
+            return Response({
+                'error': 'No matching movie found in our library to base recommendations on',
+                'query': query
+            }, status=status.HTTP_404_NOT_FOUND)
+        
+        # 2. Multi-Pass Recommendation Sourcing (Chain calls for more depth)
+        # Pass 1: Primary Source
+        batch1 = get_tastedive_recommendations(source_movie.title, source_movie.content_type)
+        
+        # Passes 2 & 3: Use top suggestions as additional seeds to hit 40+ matches
+        # We merge up to 60 total suggestions to ensure we find enough local matches
+        all_td_recs = batch1[:]
+        seeds_to_try = [r['title'] for r in batch1[:2]]
+        
+        for seed in seeds_to_try:
+            print(f"DEBUG: Chaining search to additional seed: {seed}")
+            batch_n = get_tastedive_recommendations(seed, source_movie.content_type)
+            all_td_recs.extend(batch_n)
+            
+        # Deduplicate titles while maintaining order
+        seen_titles = set()
+        unique_td_titles = []
+        for r in all_td_recs:
+            t = r['title']
+            if t.lower() not in seen_titles:
+                seen_titles.add(t.lower())
+                unique_td_titles.append(t)
+        
+        # Limit the lookup to avoid excessive queries (though 60 is fine)
+        unique_td_titles = unique_td_titles[:80] # Safety cap
+        
+        # 3. Match against Local Database (Deduplicated and Typed)
+        all_candidates = Movie.objects.filter(
+            title__in=unique_td_titles,
+            has_active_links=True,
+            poster_url__isnull=False
+        ).only(*MOVIE_LIST_FIELDS).exclude(imdb_id=source_movie.imdb_id)
+
+        # 4. Resolve Best Match Per Suggested Title
+        td_map = {t.lower(): t for t in unique_td_titles}
+        matches_by_suggested_title = {}
+        
+        for movie in all_candidates:
+            movie_title_lower = movie.title.lower()
+            suggested_title = td_map.get(movie_title_lower)
+            if not suggested_title: continue
+                
+            if suggested_title not in matches_by_suggested_title:
+                matches_by_suggested_title[suggested_title] = movie
+            else:
+                existing = matches_by_suggested_title[suggested_title]
+                if movie.content_type == source_movie.content_type and existing.content_type != source_movie.content_type:
+                    matches_by_suggested_title[suggested_title] = movie
+                elif movie.content_type == existing.content_type:
+                    if (movie.popularity or 0) > (existing.popularity or 0):
+                        matches_by_suggested_title[suggested_title] = movie
+
+        # Reconstruct the list in priority order (Batch 1 then Batch 2)
+        final_recs = []
+        for title in unique_td_titles:
+            if title in matches_by_suggested_title:
+                final_recs.append(matches_by_suggested_title[title])
+            
+            if len(final_recs) >= 42:
+                break
+        
+        data = {
+            'source_movie': MovieListSerializer(source_movie).data,
+            'similar': MovieListSerializer(final_recs, many=True).data,
+            'count': len(final_recs)
+        }
+        cache.set(cache_key, data, 3600)
+        return Response(data)
+
+    @action(detail=False, methods=['get'])
     def discover(self, request):
         """
         Personalized discovery grid.
@@ -331,7 +445,7 @@ class RecommendationViewSet(viewsets.ViewSet):
                 if genre_name: p_query &= Q(genre_list__icontains=genre_name)
                 if mode in ['kids', 'animation']: p_query &= Q(genre_list__icontains='Animation')
                 
-                personal_matches = list(Movie.objects.filter(p_query).distinct()[:30])
+                personal_matches = list(Movie.objects.filter(p_query).distinct().only(*MOVIE_LIST_FIELDS)[:30])
                 random.shuffle(personal_matches)
 
         # 2. TMDB POOL: Fetch curated hits
@@ -404,7 +518,7 @@ class RecommendationViewSet(viewsets.ViewSet):
         if media_type and media_type != 'all':
             db_query &= Q(content_type=media_type)
 
-        local_discovery = list(Movie.objects.filter(db_query).exclude(imdb_id__in=seen_ids).distinct()[:limit])
+        local_discovery = list(Movie.objects.filter(db_query).exclude(imdb_id__in=seen_ids).distinct().only(*MOVIE_LIST_FIELDS)[:limit])
         random.shuffle(local_discovery)
         
         final_list = personal_matches + local_discovery

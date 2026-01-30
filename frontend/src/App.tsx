@@ -27,6 +27,7 @@ const Animation = lazy(() => import('./pages/Animation').then(m => ({ default: m
 const NepaliMovies = lazy(() => import('./pages/NepaliMovies').then(m => ({ default: m.NepaliMovies })));
 const Profile = lazy(() => import('./pages/Profile').then(m => ({ default: m.Profile })));
 const Shuffle = lazy(() => import('./pages/Shuffle').then(m => ({ default: m.Shuffle })));
+const Recommendations = lazy(() => import('./pages/Recommendations').then(m => ({ default: m.Recommendations })));
 const Upcoming = lazy(() => import('./pages/Upcoming').then(m => ({ default: m.Upcoming })));
 const PersonDetails = lazy(() => import('./pages/PersonDetails').then(m => ({ default: m.PersonDetails })));
 const FAQ = lazy(() => import('./pages/FAQ').then(m => ({ default: m.FAQ })));
@@ -115,6 +116,7 @@ function App() {
                                     <Route path="/search" element={<Search />} />
                                     <Route path="/trending" element={<Trending />} />
                                     <Route path="/shuffle" element={<Shuffle />} />
+                                    <Route path="/recommendations" element={<Recommendations />} />
                                     <Route path="/upcoming" element={<Upcoming />} />
                                     <Route path="/profile" element={<Profile />} />
                                     <Route path="/person/:id" element={<PersonDetails />} />

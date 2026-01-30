@@ -48,7 +48,6 @@ class ApiService {
                 method: 'GET',
                 credentials: 'include', // Essential to receive the cookie
             });
-            console.log('✅ CSRF token initialized');
         } catch (err) {
             console.warn('⚠️ Failed to initialize CSRF token:', err);
         }
@@ -90,7 +89,6 @@ class ApiService {
         if (filters.exclude_titles) params.append('exclude_titles', filters.exclude_titles);
 
         const url = `/movies/?${params}`;
-        console.log(`🔍 Fetching: ${url}`);
         return this.request(url, 'GET', null, true);
     }
 
@@ -224,6 +222,18 @@ class ApiService {
         if (contentType) params.append('content_type', contentType);
 
         return this.request(`/movies/suggestions/?${params.toString()}`, 'GET', null, false);
+    }
+
+    /**
+     * Get similar movies based on a movie/series name
+     * Returns the matched source movie and a list of similar movies
+     */
+    async getSimilarMovies(query: string): Promise<{
+        source_movie: Movie;
+        similar: Movie[];
+        count: number;
+    }> {
+        return this.request(`/recs/similar_to/?query=${encodeURIComponent(query)}`, 'GET', null, false);
     }
 
     /**
@@ -544,7 +554,6 @@ class ApiService {
                 if (data.refresh) {
                     localStorage.setItem('refresh_token', data.refresh);
                 }
-                console.log("✅ Token refreshed successfully");
                 return true;
             }
             return false;
