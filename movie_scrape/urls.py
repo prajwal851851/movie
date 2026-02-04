@@ -1,11 +1,14 @@
 import os
+from django.conf import settings
 from django.contrib import admin
 from django.urls import path, include, re_path
 from django.views.generic import TemplateView
 from django.contrib.sitemaps.views import sitemap, index as sitemap_index
 from streaming.sitemaps import MovieSitemap, StaticSitemap
 from streaming.views_sitemap import CustomSitemapView
+from streaming.views_seo import MovieSEOView, SmartWatchView
 from streaming.views_test import TestView
+from django.views.static import serve
 from django.http import JsonResponse
 from django.db import connection
 from django.core.management import call_command
@@ -48,8 +51,11 @@ sitemaps = {
 urlpatterns = [
     path('admin/', admin.site.urls),
     
-    # Root API info / Health Check
-    path('', health_check, name='health_check'),
+    # Root path: Serve SPA index.html (Allows Google to index the homepage)
+    path('', TemplateView.as_view(template_name='index.html'), name='homepage'),
+    
+    # API info / Health Check (moved from root)
+    path('api/health-diagnostic/', health_check, name='health_diagnostic'),
     
     # Include all streaming URLs (API + player proxy)
     path('', include('streaming.urls')),
@@ -69,11 +75,24 @@ urlpatterns = [
     # Custom Sitemap (simple XML generation - bypasses Django sitemap framework)
     path('sitemap.xml', CustomSitemapView.as_view(), name='custom-sitemap'),
     
+    # SEO Bot endpoint - serves HTML to search engines
+    path('bot/watch/<str:imdb_id>/', MovieSEOView.as_view(), name='movie-seo'),
+    
+    # Intelligent Watch route (SSR for bots, SPA for users)
+    path('watch/<str:imdb_id>', SmartWatchView.as_view(), name='smart-watch'),
+    path('watch/<str:imdb_id>/', SmartWatchView.as_view(), name='smart-watch-slash'),
+
+
+    # Root Assets (Directly from frontend/dist)
+    path('logo.png', serve, {'document_root': os.path.join(settings.BASE_DIR, 'frontend', 'dist'), 'path': 'logo.png'}),
+    path('vite.svg', serve, {'document_root': os.path.join(settings.BASE_DIR, 'frontend', 'dist'), 'path': 'vite.svg'}),
+    re_path(r'^assets/(?P<path>.*)$', serve, {'document_root': os.path.join(settings.BASE_DIR, 'frontend', 'dist', 'assets')}),
+
     # Static Crawl Files (Served from frontend dist)
     path('robots.txt', TemplateView.as_view(template_name="robots.txt", content_type="text/plain")),
     path('ads.txt', TemplateView.as_view(template_name="ads.txt", content_type="text/plain")),
     
     # SPA Fallback: Serve index.html for any other non-API route
     # Exclude sitemap, api, admin, and other static assets explicitly
-    re_path(r'^((?!(api|admin|static|media|player|sitemap|robots\.txt|ads\.txt|favicon\.ico)).)*$', TemplateView.as_view(template_name='index.html'), name='spa-fallback'),
+    re_path(r'^((?!(api|admin|static|media|player|sitemap|robots\.txt|ads\.txt|favicon\.ico|assets/|logo\.png|vite\.svg)).)*$', TemplateView.as_view(template_name='index.html'), name='spa-fallback'),
 ]

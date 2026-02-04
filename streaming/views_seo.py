@@ -54,10 +54,7 @@ def is_bot(user_agent):
 class MovieSEOView(View):
     """
     Serve SEO-optimized HTML for bots, redirect normal users to React app.
-    
-    Usage:
-    - Bot visits /bot/watch/tt0111161 → Gets full HTML with metadata
-    - User visits /bot/watch/tt0111161 → Redirects to /watch/tt0111161 (React)
+    Historical endpoint, kept for backward compatibility if needed.
     """
     
     def get(self, request, imdb_id):
@@ -65,14 +62,32 @@ class MovieSEOView(View):
         
         # Check if it's a bot
         if is_bot(user_agent):
-            # Serve SEO template
             try:
                 movie = get_object_or_404(Movie, imdb_id=imdb_id)
-                return render(request, 'movie_seo.html', {
-                    'movie': movie
-                })
+                return render(request, 'movie_seo.html', {'movie': movie})
             except Movie.DoesNotExist:
                 return HttpResponse(status=404)
         else:
-            # Redirect normal users to frontend (React will handle routing)
-            return redirect(f'https://streammux.digital/watch/{imdb_id}', permanent=False)
+            return redirect(f'/watch/{imdb_id}', permanent=False)
+
+
+class SmartWatchView(View):
+    """
+    Intelligent view for /watch/<imdb_id>/
+    - If Bot: Serve pre-rendered SEO HTML (movie_seo.html)
+    - If User: Serve the SPA (index.html)
+    """
+    def get(self, request, imdb_id):
+        user_agent = request.META.get('HTTP_USER_AGENT', '')
+        
+        if is_bot(user_agent):
+            try:
+                movie = get_object_or_404(Movie, imdb_id=imdb_id)
+                return render(request, 'movie_seo.html', {'movie': movie})
+            except Movie.DoesNotExist:
+                # Still serve SPA so React can show 404
+                return render(request, 'index.html')
+        
+        # Regular user: Serve the SPA
+        # Django will look in TEMPLATE_DIRS (which includes frontend/dist)
+        return render(request, 'index.html')
