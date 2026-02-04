@@ -5,6 +5,13 @@ set -o errexit
 # Install dependencies
 pip install -r requirements.txt
 
+# Build frontend
+echo "Building frontend..."
+cd frontend
+npm install
+npm run build
+cd ..
+
 # Create static directory if it doesn't exist
 mkdir -p staticfiles
 

@@ -56,6 +56,7 @@ urlpatterns = [
     
     # API info / Health Check (moved from root)
     path('api/health-diagnostic/', health_check, name='health_diagnostic'),
+    path('api/health-diagnostic', health_check, name='health_diagnostic_no_slash'),
     
     # Include all streaming URLs (API + player proxy)
     path('', include('streaming.urls')),
