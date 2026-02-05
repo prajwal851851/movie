@@ -88,6 +88,22 @@ export const Navigation: React.FC = () => {
                                 <span className="text-primary text-xl md:text-3xl font-black group-hover:scale-105 transition-transform">StreamMux</span>
                             </Link>
 
+                            {/* Mobile Search Button - Right after logo */}
+                            <button
+                                onClick={() => setSearchOpen(!searchOpen)}
+                                className="md:hidden p-2 rounded-full bg-white/5 hover:bg-white/10 transition-colors border border-white/10 group"
+                                aria-label="Search"
+                            >
+                                <svg
+                                    className="h-5 w-5 text-gray-400 group-hover:text-white transition-colors"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    viewBox="0 0 24 24"
+                                >
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                                </svg>
+                            </button>
+
                             {/* Back button */}
                             {location.pathname !== '/' && (
                                 <button
@@ -292,6 +308,34 @@ export const Navigation: React.FC = () => {
                     </div>
                 </div>
 
+                {/* Mobile Search Bar - Appears below navbar */}
+                {searchOpen && (
+                    <div className="md:hidden mt-3 animate-slide-down">
+                        <div className="flex items-center gap-2">
+                            <div className="flex-1">
+                                <InstantSearch
+                                    value={searchQuery}
+                                    onChange={(val) => {
+                                        setSearchQuery(val);
+                                    }}
+                                    placeholder="Search movies, shows..."
+                                    className="w-full"
+                                    autoFocus
+                                />
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setSearchOpen(false);
+                                    setSearchQuery('');
+                                }}
+                                className="p-2 text-dark-400 hover:text-white transition-all transform hover:rotate-90 shrink-0"
+                            >
+                                ✕
+                            </button>
+                        </div>
+                    </div>
+                )}
 
 
                 <div className="md:hidden mt-4 relative">
@@ -466,6 +510,13 @@ export const Navigation: React.FC = () => {
                 }
                 .animate-slide-up {
                     animation: slide-up 0.3s ease-out forwards;
+                }
+                @keyframes slide-down {
+                    from { transform: translateY(-10px); opacity: 0; }
+                    to { transform: translateY(0); opacity: 1; }
+                }
+                .animate-slide-down {
+                    animation: slide-down 0.3s ease-out forwards;
                 }
             `}} />
         </nav>
