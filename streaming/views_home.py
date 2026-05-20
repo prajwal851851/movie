@@ -22,7 +22,7 @@ def home_data(request):
     from datetime import datetime
     time_slot = datetime.now().hour // 12  # 0 for AM, 1 for PM
     date_str = datetime.now().strftime('%Y-%m-%d')
-    cache_key = f'home_page_data_v2_{date_str}_{time_slot}'
+    cache_key = f'home_page_data_v6_{date_str}_{time_slot}'
     
     cached_data = cache.get(cache_key)
     
@@ -71,9 +71,16 @@ def home_data(request):
             random.shuffle(mix)
             return mix[:limit]
 
-        # 1. Hero Movies - Mixed recent hits (2025-2026)
-        hero_pool = get_mixed_year_pool(base_qs.filter(content_type='movie'), limit=10, years=[current_year, current_year-1])
-        hero_data = MovieListSerializer(hero_pool, many=True).data
+        # 1. Hero Movies - Best Movies (randomized from top 50 blockbusters)
+        hero_pool = list(base_qs.filter(content_type='movie', metadata__revenue__gt=100000000, imdb_rating__isnull=False).order_by('-imdb_rating')[:50])
+        random.shuffle(hero_pool)
+        
+        hero_data = []
+        for m in hero_pool[:10]:
+            m_data = MovieListSerializer(m).data
+            m_data['synopsis'] = m.synopsis
+            m_data['poster_url'] = m.poster_url  # Add back full poster url for Hero
+            hero_data.append(m_data)
         
         # 2. New Releases - STRICTLY 2026 with randomization
         # Fetch more than needed, shuffle, then take 18
@@ -93,11 +100,26 @@ def home_data(request):
         random.shuffle(animation_pool_large)
         animation_data = MovieListSerializer(animation_pool_large[:20], many=True).data
         
-    # 5. Trending Content - Use local popularity metrics with randomization
+        # 5. Trending Content - Use local popularity metrics with randomization
         # Fetch more than needed, shuffle, then take 25
         trending_pool = list(base_qs.order_by('-cached_likes_count', '-popularity', '-imdb_id')[:80])
         random.shuffle(trending_pool)
         trending_data = MovieListSerializer(trending_pool[:25], many=True).data
+
+        # 6. Hollywood Movies - English blockbusters (randomized from top 100)
+        hollywood_pool = list(base_qs.filter(content_type='movie', metadata__original_language='en', metadata__revenue__gt=50000000, imdb_rating__isnull=False).order_by('-imdb_rating')[:100])
+        random.shuffle(hollywood_pool)
+        hollywood_data = MovieListSerializer(hollywood_pool[:20], many=True).data
+
+        # 7. Bollywood Movies - Hindi movies (randomized from top 100)
+        bollywood_pool = list(base_qs.filter(content_type='movie', metadata__original_language='hi', imdb_rating__gte=6.0, imdb_rating__lte=9.0).order_by('-imdb_rating')[:100])
+        random.shuffle(bollywood_pool)
+        bollywood_data = MovieListSerializer(bollywood_pool[:20], many=True).data
+
+        # 8. All Time Most Popular - Top rated blockbusters (revenue > $100M, randomized from top 100)
+        all_time_popular_pool = list(base_qs.filter(content_type='movie', metadata__revenue__gt=100000000, imdb_rating__isnull=False).order_by('-imdb_rating')[:100])
+        random.shuffle(all_time_popular_pool)
+        all_time_popular_data = MovieListSerializer(all_time_popular_pool[:20], many=True).data
 
         # Combine all data
         response_data = {
@@ -105,7 +127,10 @@ def home_data(request):
             'new_releases': new_releases_data,
             'popular_series': popular_series_data,
             'animation': animation_data,
-            'trending': trending_data
+            'trending': trending_data,
+            'hollywood': hollywood_data,
+            'bollywood': bollywood_data,
+            'all_time_popular': all_time_popular_data
         }
         
         # Cache for 12 hours (43200 seconds)
@@ -122,5 +147,8 @@ def home_data(request):
             'new_releases': [],
             'popular_series': [],
             'animation': [],
-            'trending': []
+            'trending': [],
+            'hollywood': [],
+            'bollywood': [],
+            'all_time_popular': []
         }, status=500)

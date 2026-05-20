@@ -170,7 +170,7 @@ if USE_REDIS:
             'TIMEOUT': 43200,  # 12 hours (reduced Redis usage - only 2 refreshes/day instead of 6)
         }
     }
-    print("✅ Using Redis cache (Production)")
+    print("[OK] Using Redis cache (Production)")
 else:
     # Development: Local memory cache (no Redis server needed)
     CACHES = {
@@ -183,7 +183,7 @@ else:
             'TIMEOUT': 43200,  # 12 hours
         }
     }
-    print("⚠️ Using local memory cache (Development - no Redis)")
+    print("[WARNING] Using local memory cache (Development - no Redis)")
 
 
 

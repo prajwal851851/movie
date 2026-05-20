@@ -123,6 +123,9 @@ class ApiService {
         popular_series: Movie[];
         animation: Movie[];
         trending: Movie[];
+        hollywood: Movie[];
+        bollywood: Movie[];
+        all_time_popular: Movie[];
     }> {
         return this.request(`/home/`, 'GET', null, false);
     }

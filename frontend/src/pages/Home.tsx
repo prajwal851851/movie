@@ -23,6 +23,9 @@ export const Home: React.FC = () => {
     const [newReleases, setNewReleases] = useState<Movie[]>(homeData.newReleases || []);
     const [animationContent, setAnimationContent] = useState<Movie[]>(homeData.animationContent || []);
     const [trendingContent, setTrendingContent] = useState<Movie[]>(homeData.trendingContent || []);
+    const [hollywoodMovies, setHollywoodMovies] = useState<Movie[]>(homeData.hollywoodMovies || []);
+    const [bollywoodMovies, setBollywoodMovies] = useState<Movie[]>(homeData.bollywoodMovies || []);
+    const [allTimePopular, setAllTimePopular] = useState<Movie[]>(homeData.allTimePopular || []);
     const [recommendedMovies, setRecommendedMovies] = useState<Movie[]>([]);
     const [recsLoading, setRecsLoading] = useState(false);
 
@@ -58,6 +61,9 @@ export const Home: React.FC = () => {
             setNewReleases(homeData.new_releases || []);
             setAnimationContent(homeData.animation || []);
             setTrendingContent(homeData.trending || []);
+            setHollywoodMovies(homeData.hollywood || []);
+            setBollywoodMovies(homeData.bollywood || []);
+            setAllTimePopular(homeData.all_time_popular || []);
 
             // Immediately show content
             setLoading(false);
@@ -67,7 +73,10 @@ export const Home: React.FC = () => {
                 heroMovies: homeData.hero,
                 newReleases: homeData.new_releases,
                 animationContent: homeData.animation,
-                trendingContent: homeData.trending
+                trendingContent: homeData.trending,
+                hollywoodMovies: homeData.hollywood,
+                bollywoodMovies: homeData.bollywood,
+                allTimePopular: homeData.all_time_popular
             });
 
         } catch (error) {
@@ -134,12 +143,30 @@ export const Home: React.FC = () => {
                             />
                         ) : null}
 
-                        {/* New Releases */}
+                         {/* New Releases */}
                         <MovieCarousel
                             title="New Releases"
                             movies={newReleases}
                             viewAllLink="/movies"
                         />
+
+                        {/* Hollywood Hits */}
+                        {hollywoodMovies.length > 0 && (
+                            <MovieCarousel
+                                title="Hollywood Hits"
+                                movies={hollywoodMovies}
+                                viewAllLink="/movies?genre=Hollywood"
+                            />
+                        )}
+
+                        {/* Bollywood Cinema */}
+                        {bollywoodMovies.length > 0 && (
+                            <MovieCarousel
+                                title="Bollywood Cinema"
+                                movies={bollywoodMovies}
+                                viewAllLink="/movies?genre=Bollywood"
+                            />
+                        )}
 
                         {/* Trending Now */}
                         {trendingContent.length > 0 && (
@@ -147,6 +174,14 @@ export const Home: React.FC = () => {
                                 title="Trending Now"
                                 movies={trendingContent}
                                 viewAllLink="/trending"
+                            />
+                        )}
+
+                        {/* All Time Most Popular */}
+                        {allTimePopular.length > 0 && (
+                            <MovieCarousel
+                                title="All Time Most Popular"
+                                movies={allTimePopular}
                             />
                         )}
 

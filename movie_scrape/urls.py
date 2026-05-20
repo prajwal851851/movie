@@ -14,6 +14,7 @@ from django.db import connection
 from django.core.management import call_command
 import io
 
+
 def health_check(request):
     db_ok = False
     migration_status = "unknown"
