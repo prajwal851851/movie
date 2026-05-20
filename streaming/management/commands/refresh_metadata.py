@@ -3,6 +3,41 @@ from streaming.models import Movie
 import requests
 import os
 import time
+import json
+from django.db.models import Q, F
+
+def fetch_popular_and_trending_ids(api_key):
+    """
+    Fetch TMDB IDs of popular and trending series to prioritize them.
+    """
+    popular_ids = set()
+    try:
+        # Fetch 5 pages of trending TV shows of the week
+        for page in range(1, 6):
+            url = f"https://api.themoviedb.org/3/trending/tv/week?api_key={api_key}&page={page}"
+            response = requests.get(url, timeout=10)
+            if response.status_code == 200:
+                data = response.json()
+                for item in data.get('results', []):
+                    if item.get('id'):
+                        popular_ids.add(str(item.get('id')))
+            else:
+                break
+                
+        # Fetch 5 pages of popular TV shows
+        for page in range(1, 6):
+            url = f"https://api.themoviedb.org/3/tv/popular?api_key={api_key}&page={page}"
+            response = requests.get(url, timeout=10)
+            if response.status_code == 200:
+                data = response.json()
+                for item in data.get('results', []):
+                    if item.get('id'):
+                        popular_ids.add(str(item.get('id')))
+            else:
+                break
+    except Exception:
+        pass
+    return popular_ids
 
 
 class Command(BaseCommand):
@@ -48,11 +83,55 @@ class Command(BaseCommand):
         if title_filter:
             queryset = queryset.filter(title__icontains=title_filter)
         
-        if limit:
-            queryset = queryset[:limit]
+        self.stdout.write(self.style.SUCCESS('🔥 Fetching popular and trending series list from TMDB to prioritize...'))
+        popular_ids = fetch_popular_and_trending_ids(api_key)
+        self.stdout.write(f'Fetched {len(popular_ids)} popular/trending TV IDs from TMDB')
         
-        total = queryset.count()
-        self.stdout.write(f'Found {total} series to update\n')
+        # Partition the queryset based on popular TMDB IDs
+        priority_queryset = Movie.objects.none()
+        other_queryset = queryset
+        
+        if popular_ids:
+            q_objects = Q()
+            for tid in popular_ids:
+                q_objects |= Q(source_url__contains=f'/tv/{tid}')
+            
+            # Filter the main queryset to get those that match popular TMDB IDs
+            priority_queryset = queryset.filter(q_objects)
+            # The others are those that do not match the popular IDs
+            other_queryset = queryset.exclude(q_objects)
+            
+        # Order both querysets by popularity, year, and imdb_rating (nulls last)
+        priority_queryset = priority_queryset.order_by(
+            F('popularity').desc(nulls_last=True),
+            F('year').desc(nulls_last=True),
+            F('imdb_rating').desc(nulls_last=True)
+        )
+        
+        other_queryset = other_queryset.order_by(
+            F('popularity').desc(nulls_last=True),
+            F('year').desc(nulls_last=True),
+            F('imdb_rating').desc(nulls_last=True)
+        )
+        
+        # Evaluate/Slice with limit
+        series_list = []
+        if limit:
+            priority_list = list(priority_queryset[:limit])
+            self.stdout.write(f'Matched {len(priority_list)} popular series in our database')
+            if len(priority_list) < limit:
+                remaining = limit - len(priority_list)
+                other_list = list(other_queryset[:remaining])
+                series_list = priority_list + other_list
+            else:
+                series_list = priority_list
+        else:
+            priority_list = list(priority_queryset)
+            self.stdout.write(f'Matched {len(priority_list)} popular series in our database')
+            series_list = priority_list + list(other_queryset)
+            
+        total = len(series_list)
+        self.stdout.write(f'Total series to update: {total}\n')
         
         stats = {
             'updated': 0,
@@ -60,7 +139,7 @@ class Command(BaseCommand):
             'errors': 0
         }
         
-        for idx, series in enumerate(queryset, 1):
+        for idx, series in enumerate(series_list, 1):
             try:
                 # Extract TMDB ID from source_url
                 if not series.source_url or 'themoviedb.org/tv/' not in series.source_url:
@@ -114,7 +193,16 @@ class Command(BaseCommand):
                 })
                 
                 series.metadata = updated_metadata
-                series.save(update_fields=['metadata'])
+                
+                # Also save popularity and IMDb rating in database fields to keep it updated!
+                if data.get('popularity'):
+                    series.popularity = data.get('popularity')
+                
+                # Populate missing IMDb ratings with the TMDB vote average as backup
+                if not series.imdb_rating and data.get('vote_average'):
+                    series.imdb_rating = data.get('vote_average')
+                    
+                series.save(update_fields=['metadata', 'popularity', 'imdb_rating'])
                 
                 if old_episode_count != new_episode_count:
                     self.stdout.write(
