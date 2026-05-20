@@ -1,0 +1,52 @@
+# Netlify Configuration for StreamMux
+
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+# CRITICAL: Prerender.io for SEO - intercept bot traffic
+# This solves the "Soft 404" issue by rendering JavaScript for search engines
+[[redirects]]
+  from = "/*"
+  to = "https://service.prerender.io/https://streammux.digital/:splat"
+  status = 200
+  force = false
+  
+  [redirects.conditions]
+    User-Agent = [
+      "googlebot", 
+      "bingbot", 
+      "yandex", 
+      "baiduspider", 
+      "facebookexternalhit", 
+      "twitterbot", 
+      "rogerbot", 
+      "linkedinbot", 
+      "embedly", 
+      "Slackbot",
+      "Discordbot",
+      "WhatsApp",
+      "Applebot"
+    ]
+
+  [redirects.headers]
+    X-Prerender-Token = "9lftd9Z4nNkOkIjSukud"
+
+# Sitemap should be served directly from backend (don't redirect to SPA)
+[[redirects]]
+  from = "/sitemap.xml"
+  to = "https://movie-backend-g3sn.onrender.com/sitemap.xml"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/sitemap-*.xml"
+  to = "https://movie-backend-g3sn.onrender.com/sitemap-:splat"
+  status = 200
+  force = true
+
+# SPA fallback - serve index.html for all normal user traffic
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

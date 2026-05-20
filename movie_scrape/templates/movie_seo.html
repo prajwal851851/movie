@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- SEO Meta Tags -->
+    <title>Watch {{ movie.title }} ({{ movie.year }}) Online Free | StreamMux</title>
+    <meta name="description"
+        content="Stream {{ movie.title }} online free in HD. {{ movie.synopsis|default:'Watch this '|add:movie.content_type|add:' on StreamMux without registration.' }} Available now in high quality.">
+    <meta name="keywords"
+        content="{{ movie.title }}, watch {{ movie.title }} online, {{ movie.title }} free streaming, {{ movie.genre_list }}, streammux">
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="video.{% if movie.content_type == 'series' %}tv_show{% else %}movie{% endif %}">
+    <meta property="og:title" content="Watch {{ movie.title }} ({{ movie.year }}) Online Free">
+    <meta property="og:description"
+        content="{{ movie.synopsis|default:'Stream this '|add:movie.content_type|add:' for free on StreamMux.'|truncatechars:200 }}">
+    <meta property="og:image" content="{{ movie.poster_url }}">
+    <meta property="og:url" content="https://streammux.digital/watch/{{ movie.imdb_id }}">
+    <meta property="og:site_name" content="StreamMux">
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Watch {{ movie.title }} ({{ movie.year }}) Online Free">
+    <meta name="twitter:description"
+        content="{{ movie.synopsis|default:'Stream for free on StreamMux'|truncatechars:150 }}">
+    <meta name="twitter:image" content="{{ movie.poster_url }}">
+
+    <!-- Schema.org Structured Data -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "{% if movie.content_type == 'series' %}TVSeries{% else %}Movie{% endif %}",
+      "name": "{{ movie.title }}",
+      "url": "https://streammux.digital/watch/{{ movie.imdb_id }}",
+      "image": "{{ movie.poster_url }}",
+      "description": "{{ movie.synopsis|default:'Watch on StreamMux'|escapejs }}",
+      "datePublished": "{{ movie.year }}-01-01",
+      {% if movie.genre_list %}
+      "genre": "{{ movie.genre_list }}",
+      {% endif %}
+      {% if movie.imdb_rating %}
+      "aggregateRating": {
+        "@type": "AggregateRating",
+        "ratingValue": "{{ movie.imdb_rating }}",
+        "bestRating": "10"
+      },
+      {% endif %}
+      "potentialAction": {
+        "@type": "WatchAction",
+        "target": {
+          "@type": "EntryPoint",
+          "urlTemplate": "https://streammux.digital/watch/{{ movie.imdb_id }}",
+          "actionPlatform": [
+            "http://schema.org/DesktopWebPlatform",
+            "http://schema.org/MobileWebPlatform"
+          ]
+        }
+      }
+    }
+    </script>
+
+    <!-- VideoObject Schema for better video discovery -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "VideoObject",
+      "name": "Watch {{ movie.title }} ({{ movie.year }}) Online Free",
+      "description": "{{ movie.synopsis|default:'Stream on StreamMux'|escapejs }}",
+      "thumbnailUrl": "{{ movie.poster_url }}",
+      "uploadDate": "{{ movie.year }}-01-01T00:00:00Z",
+      "contentUrl": "https://streammux.digital/watch/{{ movie.imdb_id }}",
+      "embedUrl": "https://streammux.digital/watch/{{ movie.imdb_id }}"
+    }
+    </script>
+
+    <!-- Canonical URL -->
+    <link rel="canonical" href="https://streammux.digital/watch/{{ movie.imdb_id }}">
+
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+            line-height: 1.6;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #0a0a0a;
+            color: #fff;
+        }
+
+        h1 {
+            font-size: 2rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .movie-meta {
+            color: #999;
+            margin-bottom: 1.5rem;
+        }
+
+        .poster {
+            max-width: 300px;
+            height: auto;
+            border-radius: 8px;
+            margin: 1rem 0;
+        }
+
+        .synopsis {
+            line-height: 1.8;
+        }
+
+        .genres {
+            margin: 1rem 0;
+            color: #00bfff;
+        }
+
+        .cta {
+            background: #e50914;
+            color: white;
+            padding: 12px 24px;
+            border-radius: 4px;
+            text-decoration: none;
+            display: inline-block;
+            margin-top: 1rem;
+        }
+    </style>
+</head>
+
+<body>
+    <!-- Visible content for search engines -->
+    <h1>Watch {{ movie.title }} ({{ movie.year }}) Online Free</h1>
+
+    <div class="movie-meta">
+        {% if movie.content_type == 'series' %}TV Series{% else %}Movie{% endif %}
+        {% if movie.imdb_rating %} • ⭐ {{ movie.imdb_rating }}/10{% endif %}
+    </div>
+
+    <img src="{{ movie.poster_url }}" alt="{{ movie.title }} poster" class="poster">
+
+    {% if movie.genre_list %}
+    <div class="genres">
+        <strong>Genres:</strong> {{ movie.genre_list }}
+    </div>
+    {% endif %}
+
+    {% if movie.synopsis %}
+    <div class="synopsis">
+        <h2>Synopsis</h2>
+        <p>{{ movie.synopsis }}</p>
+    </div>
+    {% else %}
+    <div class="synopsis">
+        <p>Stream {{ movie.title }} online for free in high quality on StreamMux. No registration required.</p>
+    </div>
+    {% endif %}
+
+    <a href="https://streammux.digital/watch/{{ movie.imdb_id }}" class="cta">
+        ▶ Watch Now
+    </a>
+
+    <noscript>
+        <h3>How to Watch</h3>
+        <p>Click the "Watch Now" button above to stream {{ movie.title }} for free. StreamMux offers ad-supported
+            streaming in HD quality without requiring an account.</p>
+    </noscript>
+</body>
+
+</html>

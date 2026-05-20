@@ -1,0 +1,38 @@
+name: Daily Movie Scraper
+
+on:
+  schedule:
+    # Run every 6 hours (adjust as needed)
+    - cron: '0 */6 * * *'
+  workflow_dispatch: # Allows manual trigger from GitHub UI
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360 # Max allowed by GitHub Free Tier
+
+    steps:
+    - uses: actions/checkout@v3
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.10'
+
+    - name: Install Dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+
+    - name: Run Movie Scraper (2026 Q1 Target)
+      env:
+        DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        SECRET_KEY: ${{ secrets.SECRET_KEY }}
+        DEBUG: 'False'
+      run: |
+        # Run Movies First
+        python manage.py run_improved_scraper --spider tmdb_vidsrc_v2 --limit 50000 --max-pages 500
+        
+        # Then Run Series
+        python manage.py run_improved_scraper --spider tmdb_vidsrc --limit 50000 --max-pages 500

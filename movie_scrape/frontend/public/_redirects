@@ -1,0 +1,9 @@
+# SEO for search engine bots - redirect to Django backend for server-rendered HTML
+/watch/*  https://movie-backend-g3sn.onrender.com/bot/watch/:splat  200  User-Agent=*bot*,*crawler*,*spider*,googlebot,bingbot,slurp,duckduckbot
+
+# Sitemaps from backend
+/sitemap.xml  https://movie-backend-g3sn.onrender.com/sitemap.xml  200!
+/sitemap-*    https://movie-backend-g3sn.onrender.com/sitemap-:splat   200!
+
+# SPA fallback for normal users
+/*    /index.html   200

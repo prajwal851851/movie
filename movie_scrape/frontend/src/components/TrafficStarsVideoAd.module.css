@@ -1,0 +1,117 @@
+.videoAdOverlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 100%;
+  background: #000;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  /* Let clicks pass through to the ad player below */
+}
+
+.adContainer {
+  width: 100%;
+  height: 100%;
+  max-width: 1200px;
+  max-height: 675px;
+  position: relative;
+  pointer-events: auto;
+  /* Enable interaction with the ad player */
+}
+
+.skipControls {
+  position: absolute;
+  bottom: 20px;
+  right: 20px;
+  z-index: 100000;
+  pointer-events: auto;
+  /* Keep skip controls clickable */
+}
+
+.skipCountdown {
+  background: rgba(0, 0, 0, 0.8);
+  color: #fff;
+  padding: 10px 20px;
+  border-radius: 4px;
+  font-size: 14px;
+  font-weight: 600;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  user-select: none;
+}
+
+.skipButton {
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  padding: 8px 16px;
+  border-radius: 2px;
+  font-size: 14px;
+  font-weight: 400;
+  cursor: pointer;
+  text-transform: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  /* Removed all animations/shadows for instant feel */
+}
+
+.skipButton:hover {
+  background: rgba(0, 0, 0, 0.8);
+  border-color: #fff;
+}
+
+.skipButton:active {
+  background: #000;
+}
+
+.adBadge {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  background: rgba(255, 212, 59, 0.95);
+  color: #000;
+  padding: 6px 12px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  z-index: 100000;
+  pointer-events: auto;
+  /* Just in case someone wants to click the badge (unlikely but safe) */
+}
+
+@media (max-width: 768px) {
+  .adContainer {
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+  }
+
+  .skipControls {
+    bottom: 60px;
+    right: 20px;
+  }
+
+  .skipButton,
+  .skipCountdown {
+    padding: 10px 20px;
+    font-size: 13px;
+  }
+
+  .adBadge {
+    top: 15px;
+    left: 15px;
+    padding: 5px 10px;
+    font-size: 11px;
+  }
+}
