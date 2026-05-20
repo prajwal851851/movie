@@ -15,6 +15,31 @@ import { SocialBar } from '../components/SocialBar';
 import TrafficStarsVideoAd from '../components/TrafficStarsVideoAd';
 import type { Movie, StreamingLink } from '../types';
 
+/** VidSrc VIP / CC use vsembed.su (vidsrc.vip & vidsrc.cc no longer resolve). */
+function resolveVsembedEmbedUrl(
+    link: StreamingLink,
+    imdbId: string,
+    contentType: 'movie' | 'series' | undefined,
+    season: number,
+    episode: number,
+): string | null {
+    const name = (link.server_name || '').toLowerCase();
+    const lower = link.stream_url.toLowerCase();
+    const useVsembed =
+        name.includes('vidsrc vip') ||
+        name.includes('vidsrc cc') ||
+        lower.includes('vidsrc.vip') ||
+        lower.includes('vidsrc.cc') ||
+        lower.includes('vsembed.su') ||
+        lower.includes('vsembed.ru');
+    if (!useVsembed) return null;
+    const base = 'https://vsembed.su/embed/';
+    if (contentType === 'series') {
+        return `${base}tv/${imdbId}/${season}-${episode}`;
+    }
+    return `${base}movie/${imdbId}`;
+}
+
 export const Watch: React.FC = () => {
     const { imdbId } = useParams<{ imdbId: string }>();
     const navigate = useNavigate();
@@ -443,23 +468,35 @@ export const Watch: React.FC = () => {
             loadDirectVideo(link.stream_url);
         } else {
             // Iframe embed
+            const mId = movie?.imdb_id || imdbId || '';
+            const vsembedUrl = resolveVsembedEmbedUrl(
+                link,
+                mId,
+                movie?.content_type,
+                selectedSeason,
+                selectedEpisode,
+            );
+            if (vsembedUrl) {
+                loadIframe(vsembedUrl, link);
+                setTimeout(() => setPlayerLoading(false), 1500);
+                return;
+            }
+
             let finalUrl = link.stream_url;
 
             // Handle TV Show parameter injection for VidSrc clones and alternatives
             if (movie?.content_type === 'series') {
                 const lowerUrl = link.stream_url.toLowerCase();
 
-                // Modern VidSrc clones (vidsrc.to, vidsrc.xyz, vidsrc.pm, vidsrc.cc, etc.)
+                // Modern VidSrc clones (vidsrc.to, vidsrc.xyz, vidsrc.pm, etc.)
                 // These typically use the /tv/imdbID/s/e format
                 if (lowerUrl.includes('vidsrc.to') || lowerUrl.includes('vidsrc.xyz') ||
-                    lowerUrl.includes('vidsrc.pm') || lowerUrl.includes('vidsrc.cc') ||
-                    lowerUrl.includes('vidsrc.vip') || lowerUrl.includes('vidsrc.pro') ||
+                    lowerUrl.includes('vidsrc.pm') || lowerUrl.includes('vidsrc.pro') ||
                     lowerUrl.includes('vidsrc.su') || lowerUrl.includes('vidplay.to')) {
 
                     const domain = link.stream_url.split('/')[2];
-                    const isV2 = lowerUrl.includes('.pm') || lowerUrl.includes('.cc');
+                    const isV2 = lowerUrl.includes('.pm');
                     const pathPrefix = isV2 ? 'v2/embed' : 'embed';
-                    const mId = movie?.imdb_id || imdbId;
 
                     finalUrl = `https://${domain}/${pathPrefix}/tv/${mId}/${selectedSeason}/${selectedEpisode}`;
                 }

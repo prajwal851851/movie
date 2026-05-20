@@ -24,6 +24,27 @@ from .serializers import (
 )
 from movie_scrape.authentication import SafeJWTAuthentication
 
+# VidSrc VIP / CC moved to vsembed.su (vidsrc.vip & vidsrc.cc DNS dead)
+VSEMbed_EMBED_BASE = 'https://vsembed.su/embed/'
+VSEMbed_LEGACY_HOSTS = ('vidsrc.vip', 'vidsrc.cc', 'vsembed.ru', 'vsembed.su')
+
+
+def is_vidsrc_vip_or_cc(server_name: str, stream_url: str) -> bool:
+    name = (server_name or '').lower()
+    url = (stream_url or '').lower()
+    if 'vidsrc vip' in name or 'vidsrc cc' in name:
+        return True
+    return any(host in url for host in VSEMbed_LEGACY_HOSTS)
+
+
+def build_vsembed_url(imdb_id: str, content_type: str, season=None, episode=None) -> str:
+    if content_type == 'series':
+        s = int(season) if season is not None else 1
+        e = int(episode) if episode is not None else 1
+        return f'{VSEMbed_EMBED_BASE}tv/{imdb_id}/{s}-{e}'
+    return f'{VSEMbed_EMBED_BASE}movie/{imdb_id}'
+
+
 @csrf_exempt
 @require_http_methods(["GET"])
 def fix_sequences(request):
@@ -1250,6 +1271,7 @@ class MovieWatchView(APIView):
         # Domains that MUST use proxy due to X-Frame-Options or other restrictions
         PROXY_DOMAINS = [
             'vidsrc.to', 'vidsrc.pro', 'vidsrc.su', 'vidsrc.xyz', 'vidsrc.pm', 'vidsrc.cc',
+            'vsembed.su', 'vsembed.ru',
             'vidplay.to', 'smashystream.com', 'superembed.stream', '2embed.cc', 'autoembed.cc', 'multiembed.mov'
         ]
         
@@ -1289,9 +1311,9 @@ class MovieWatchView(APIView):
         if not is_nepali:
             backup_servers = [
                 {'name': 'VidSrc ME', 'base': 'https://vidsrc.me/embed/', 'type': 'vidsrc_v2', 'priority': 1000},
-                {'name': 'VidSrc VIP', 'base': 'https://vidsrc.vip/embed/', 'type': 'vidsrc_v2', 'priority': 950},
+                {'name': 'VidSrc VIP', 'base': VSEMbed_EMBED_BASE, 'type': 'vsembed', 'priority': 950},
                 {'name': 'MultiEmbed HD', 'base': 'https://multiembed.mov/?video_id=', 'type': 'multiembed', 'priority': 900},
-                {'name': 'VidSrc CC', 'base': 'https://vidsrc.cc/v2/embed/', 'type': 'vidsrc_v2', 'priority': 850},
+                {'name': 'VidSrc CC', 'base': VSEMbed_EMBED_BASE, 'type': 'vsembed', 'priority': 850},
                 {'name': 'VidSrc TO', 'base': 'https://vidsrc.to/embed/', 'type': 'vidsrc_v2', 'priority': 800},
                 {'name': 'VidSrc SU', 'base': 'https://vidsrc.su/embed/', 'type': 'vidsrc_v2', 'priority': 750},
                 {'name': 'VidSrc XYZ', 'base': 'https://vidsrc.xyz/embed/', 'type': 'vidsrc_v2', 'priority': 700},
@@ -1307,7 +1329,9 @@ class MovieWatchView(APIView):
         for server in backup_servers:
             url = ""
             if movie.content_type == 'series':
-                if server['type'] == 'vidsrc_v2':
+                if server['type'] == 'vsembed':
+                    url = f"{server['base']}tv/{imdb_id}/1-1"
+                elif server['type'] == 'vidsrc_v2':
                     url = f"{server['base']}tv/{imdb_id}/1/1"
                 elif server['type'] == 'autoembed' and tmdb_id:
                     url = f"{server['base']}tv/{tmdb_id}?s=1&e=1"
@@ -1316,7 +1340,9 @@ class MovieWatchView(APIView):
                 else: # 2embed
                     url = f"https://www.2embed.cc/embedtv/{imdb_id}&s=1&e=1"
             else:
-                if server['type'] == 'autoembed' and tmdb_id:
+                if server['type'] == 'vsembed':
+                    url = f"{server['base']}movie/{imdb_id}"
+                elif server['type'] == 'autoembed' and tmdb_id:
                     url = f"{server['base']}movie/{tmdb_id}"
                 elif server['type'] == 'multiembed':
                     url = f"{server['base']}{imdb_id}"
@@ -1354,6 +1380,9 @@ class MovieWatchView(APIView):
 
             # Use already present 'id' from serializer instead of DB lookup
             link['link_id'] = link.get('id')
+            if is_vidsrc_vip_or_cc(server_name, link.get('stream_url', '')):
+                link['stream_url'] = build_vsembed_url(imdb_id, movie.content_type)
+            stream_url = (link.get('stream_url') or '').lower()
             link['needs_proxy'] = any(domain in stream_url for domain in PROXY_DOMAINS)
             
             # Add priority for sorting
@@ -1365,15 +1394,23 @@ class MovieWatchView(APIView):
             link['priority'] = prio
             processed_links.append(link)
         
-        # Merge Injected + Original (avoid duplicates)
+        # Merge Injected + Original (avoid duplicates by domain; VIP/CC share vsembed.su)
         final_processed = processed_links.copy()
         existing_domains = [l['stream_url'].split('/')[2] for l in processed_links if '/' in l.get('stream_url', '')]
+        existing_server_names = {(l.get('server_name') or '').lower() for l in processed_links}
         
         for inj in injected_links:
             try:
+                inj_name = (inj.get('server_name') or '').lower()
+                if inj_name in existing_server_names:
+                    continue
                 inj_domain = inj['stream_url'].split('/')[2]
-                if inj_domain not in existing_domains:
+                allow_shared_domain = inj_name in ('vidsrc vip', 'vidsrc cc')
+                if inj_domain not in existing_domains or allow_shared_domain:
                     final_processed.append(inj)
+                    existing_server_names.add(inj_name)
+                    if inj_domain not in existing_domains:
+                        existing_domains.append(inj_domain)
             except IndexError:
                 continue
 
@@ -1414,12 +1451,27 @@ def player_proxy(request, imdb_id, link_id):
         episode = request.GET.get('e')
         start_time = request.GET.get('t') or request.GET.get('start')
         
-        if movie.content_type == 'series' and ('vidsrc' in stream_url.lower() or 'vidplay' in stream_url.lower()):
+        if is_vidsrc_vip_or_cc(link.server_name, stream_url):
+            stream_url = build_vsembed_url(
+                movie.imdb_id, movie.content_type, season, episode
+            )
+        elif movie.content_type == 'series' and (
+            'vidsrc' in stream_url.lower() or 'vidplay' in stream_url.lower() or 'vsembed' in stream_url.lower()
+        ):
             import re
             # vidsrc clones style: .../tv/{id}/{s}/{e}
-            vidsrc_clones = ['vidsrc.to', 'vidsrc.xyz', 'vidsrc.pm', 'vidsrc.cc', 'vidsrc.pro', 'vidsrc.su', 'vidsrc.vip', 'vidplay.to']
+            vidsrc_clones = [
+                'vidsrc.to', 'vidsrc.xyz', 'vidsrc.pm', 'vidsrc.cc', 'vidsrc.pro', 'vidsrc.su',
+                'vidsrc.vip', 'vsembed.su', 'vsembed.ru', 'vidplay.to',
+            ]
             if any(clone in stream_url.lower() for clone in vidsrc_clones) and season and episode:
-                if '/tv/' in stream_url:
+                if 'vsembed.su' in stream_url.lower() or 'vsembed.ru' in stream_url.lower():
+                    stream_url = re.sub(
+                        r'(/tv/[^/]+).*',
+                        r'\1/' + f'{season}-{episode}',
+                        stream_url,
+                    )
+                elif '/tv/' in stream_url:
                     stream_url = re.sub(r'(/tv/[^/]+).*', r'\1/' + f"{season}/{episode}", stream_url)
                 elif '/embed/tv/' in stream_url:
                     stream_url = re.sub(r'(/embed/tv/[^/]+).*', r'\1/' + f"{season}/{episode}", stream_url)

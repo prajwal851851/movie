@@ -214,6 +214,9 @@ export const Trending: React.FC = () => {
                             alt={movies[0].title}
                             className="w-full h-full object-cover object-top blur-[2px] opacity-40 scale-105"
                         />
+                        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                            <span className="text-[25vw] md:text-[20vw] font-black text-white/5 select-none animate-pulse">#1</span>
+                        </div>
                     </div>
 
                     <div className="absolute inset-0 z-20 flex flex-col justify-end p-6 md:p-16 lg:p-24 max-w-5xl">
@@ -226,7 +229,7 @@ export const Trending: React.FC = () => {
                                 {movies[0].title}
                             </h1>
                             <p className="text-white/70 text-lg md:text-xl max-w-2xl line-clamp-3">
-                                {movies[0].synopsis || 'Description not available.'}
+                                {movies[0].synopsis || `Watch ${movies[0].title} online free in HD on StreamMux.`}
                             </p>
                             <div className="flex gap-4 pt-6">
                                 <button

@@ -26,6 +26,7 @@ export const Home: React.FC = () => {
     const [hollywoodMovies, setHollywoodMovies] = useState<Movie[]>(homeData.hollywoodMovies || []);
     const [bollywoodMovies, setBollywoodMovies] = useState<Movie[]>(homeData.bollywoodMovies || []);
     const [allTimePopular, setAllTimePopular] = useState<Movie[]>(homeData.allTimePopular || []);
+    const [allTimeBestTv, setAllTimeBestTv] = useState<Movie[]>(homeData.allTimeBestTv || []);
     const [recommendedMovies, setRecommendedMovies] = useState<Movie[]>([]);
     const [recsLoading, setRecsLoading] = useState(false);
 
@@ -64,6 +65,7 @@ export const Home: React.FC = () => {
             setHollywoodMovies(homeData.hollywood || []);
             setBollywoodMovies(homeData.bollywood || []);
             setAllTimePopular(homeData.all_time_popular || []);
+            setAllTimeBestTv(homeData.all_time_best_tv || []);
 
             // Immediately show content
             setLoading(false);
@@ -76,7 +78,8 @@ export const Home: React.FC = () => {
                 trendingContent: homeData.trending,
                 hollywoodMovies: homeData.hollywood,
                 bollywoodMovies: homeData.bollywood,
-                allTimePopular: homeData.all_time_popular
+                allTimePopular: homeData.all_time_popular,
+                allTimeBestTv: homeData.all_time_best_tv,
             });
 
         } catch (error) {
@@ -116,15 +119,6 @@ export const Home: React.FC = () => {
             {/* Hero Slider */}
             {heroMovies.length > 0 && <HeroSlider movies={heroMovies} />}
 
-            {/* Premium Header Banner */}
-            <div className="w-full flex justify-center py-8 bg-dark-900">
-                <div className="text-center">
-                    <div className="text-[10px] text-gray-500 uppercase tracking-[0.2em] mb-2 font-bold select-none">Top Sponsored Content</div>
-                    <AdBanner spot="76dd0e57bb1142a28b4018d6f819315a" width="728" height="90" className="hidden border-transparent md:flex" noStyle={true} />
-                    <AdBanner spot="76dd0e57bb1142a28b4018d6f819315a" width="300" height="250" className="flex border-transparent md:hidden" noStyle={true} />
-                </div>
-            </div>
-
             {/* Engagement Ad Overlay */}
             <SocialBar />
 
@@ -133,15 +127,14 @@ export const Home: React.FC = () => {
                 <div className="flex flex-col md:flex-row gap-8">
                     {/* Main Content (Carousels) */}
                     <div className="flex-1 space-y-12 min-w-0 order-2 md:order-1">
-                        {/* Recommended for You */}
-                        {recsLoading ? (
-                            <SkeletonCarousel title={true} />
-                        ) : recommendedMovies.length > 0 ? (
+                        {/* 1. Hollywood Hits */}
+                        {hollywoodMovies.length > 0 && (
                             <MovieCarousel
-                                title={isAuthenticated ? "Recommended for You" : "Popular Picks"}
-                                movies={recommendedMovies}
+                                title="Hollywood Hits"
+                                movies={hollywoodMovies}
+                                viewAllLink="/movies?genre=Hollywood"
                             />
-                        ) : null}
+                        )}
 
                          {/* New Releases */}
                         <MovieCarousel
@@ -150,12 +143,17 @@ export const Home: React.FC = () => {
                             viewAllLink="/movies"
                         />
 
-                        {/* Hollywood Hits */}
-                        {hollywoodMovies.length > 0 && (
+                        {/* 3. Recommended for You (Hollywood’s previous slot) */}
+                        {recsLoading ? (
+                            <SkeletonCarousel title={true} />
+                        ) : (
                             <MovieCarousel
-                                title="Hollywood Hits"
-                                movies={hollywoodMovies}
-                                viewAllLink="/movies?genre=Hollywood"
+                                title={isAuthenticated ? "Recommended for You" : "Popular Picks"}
+                                movies={
+                                    recommendedMovies.length > 0
+                                        ? recommendedMovies
+                                        : trendingContent.slice(0, 20)
+                                }
                             />
                         )}
 
@@ -177,11 +175,21 @@ export const Home: React.FC = () => {
                             />
                         )}
 
-                        {/* All Time Most Popular */}
+                        {/* All Time Most Popular (movies) */}
                         {allTimePopular.length > 0 && (
                             <MovieCarousel
-                                title="All Time Most Popular"
+                                title="All Time Best Movies"
                                 movies={allTimePopular}
+                                viewAllLink="/movies"
+                            />
+                        )}
+
+                        {/* All Time Best TV Shows */}
+                        {allTimeBestTv.length > 0 && (
+                            <MovieCarousel
+                                title="All Time Best TV Shows"
+                                movies={allTimeBestTv}
+                                viewAllLink="/tv-shows"
                             />
                         )}
 

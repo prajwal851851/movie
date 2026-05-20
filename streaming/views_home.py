@@ -9,29 +9,144 @@ from django.utils import timezone
 
 from movie_scrape.authentication import SafeJWTAuthentication
 
+# Curated all-time TV pool (not ranked by IMDb). Rotated in 20-title windows every 12 hours.
+ALL_TIME_ICONIC_TV_IMDB_IDS = (
+    'tt0903747',  # Breaking Bad
+    'tt0944947',  # Game of Thrones
+    'tt5753856',  # Dark
+    'tt0306414',  # The Wire
+    'tt0141842',  # The Sopranos
+    'tt3032476',  # Better Call Saul
+    'tt7366338',  # Chernobyl
+    'tt0185906',  # Band of Brothers
+    'tt4574334',  # Stranger Things
+    'tt7660850',  # Succession
+    'tt2442560',  # Peaky Blinders
+    'tt4786824',  # The Crown
+    'tt2356777',  # True Detective
+    'tt1475582',  # Sherlock
+    'tt2802850',  # Fargo
+    'tt0804503',  # Mad Men
+    'tt0412142',  # House
+    'tt0386676',  # The Office (US)
+    'tt0108778',  # Friends
+    'tt0098904',  # Seinfeld
+    'tt4158110',  # Mr. Robot
+    'tt2140479',  # The Americans
+    'tt0407362',  # Battlestar Galactica (2004)
+    'tt0773262',  # Dexter
+    'tt2243973',  # Hannibal
+    'tt2699128',  # The Leftovers
+    'tt8111088',  # The Mandalorian
+    'tt5180504',  # The Witcher
+    'tt3581920',  # The Last of Us
+    'tt10919420',  # Squid Game
+    'tt6468322',  # Money Heist
+    'tt1190634',  # The Boys
+    'tt5071412',  # Ozark
+    'tt2085059',  # Black Mirror
+    'tt2861424',  # Rick and Morty
+    'tt5491994',  # Planet Earth II
+    'tt2306299',  # Vikings
+    'tt2707408',  # Narcos
+    'tt0475784',  # Westworld
+    'tt0411008',  # Lost
+    'tt0388629',  # One Piece
+    'tt1839578',  # Person of Interest
+    'tt1442437',  # Modern Family
+    'tt0460641',  # How I Met Your Mother
+    'tt1632701',  # Brooklyn Nine-Nine
+    'tt2560140',  # Attack on Titan
+    'tt6744772',  # The Haunting of Hill House
+    'tt9288030',  # Reacher
+    'tt8740790',  # The Bear
+    'tt7203552',  # The Morning Show
+    'tt9140554',  # Loki
+    'tt9253284',  # Andor
+    'tt1832668',  # Archer
+    'tt3398228',  # BoJack Horseman
+    'tt1355642',  # Twin Peaks (2017)
+    'tt0098844',  # Twin Peaks (1990)
+    'tt1520211',  # The Walking Dead
+    'tt3749900',  # Gotham
+    'tt4052886',  # Lucifer
+    'tt2401256',  # The Night Of
+    'tt4288182',  # Atlanta
+    'tt4236770',  # Yellowstone
+    'tt7205622',  # The Umbrella Academy
+    'tt9286908',  # Wednesday
+)
+
+TV_BEST_ROTATION_SECONDS = 12 * 3600
+TV_BEST_PER_WINDOW = 20
+
+
+def _build_rotating_all_time_best_tv(base_qs, tv_rot_slot: int):
+    """Pick the next window of iconic series from the curated pool (12h rotation)."""
+    iconic_qs = base_qs.filter(
+        content_type='series',
+        imdb_id__in=ALL_TIME_ICONIC_TV_IMDB_IDS,
+    )
+    by_id = {m.imdb_id: m for m in iconic_qs}
+    # Stable priority order, only titles available in DB
+    pool = [by_id[i] for i in ALL_TIME_ICONIC_TV_IMDB_IDS if i in by_id]
+    if not pool:
+        return []
+
+    n = len(pool)
+    take = min(TV_BEST_PER_WINDOW, n)
+    if n <= take:
+        selected = pool
+    else:
+        # Advance window by 20 each 12h slot; wrap around the full iconic pool
+        start = (tv_rot_slot * take) % n
+        selected = [pool[(start + i) % n] for i in range(take)]
+
+    return MovieListSerializer(selected, many=True).data
+
+
+def _get_all_time_best_tv_cached(base_qs, tv_rot_slot: int):
+    tv_cache_key = f'home_all_time_best_tv_v1_{tv_rot_slot}'
+    cached_tv = cache.get(tv_cache_key)
+    if cached_tv is not None:
+        return cached_tv
+    data = _build_rotating_all_time_best_tv(base_qs, tv_rot_slot)
+    cache.set(tv_cache_key, data, TV_BEST_ROTATION_SECONDS)
+    return data
+
+
 @api_view(['GET', 'HEAD'])
 @permission_classes([AllowAny])
 @authentication_classes([SafeJWTAuthentication])
 def home_data(request):
     """
     Combined endpoint for all home page data.
-    Returns hero movies, new releases, popular series, and animation content.
-    Cached for 5 minutes to improve performance.
+    Returns hero movies, new releases, popular series, animation, and carousels.
+    Cached with a 112-hour rotation window so shuffled picks (hero, blockbusters, etc.)
+    stay stable until the next window, then refresh together.
     """
-    # Time-based cache key - changes every 12 hours to rotate content
-    from datetime import datetime
-    time_slot = datetime.now().hour // 12  # 0 for AM, 1 for PM
-    date_str = datetime.now().strftime('%Y-%m-%d')
-    cache_key = f'home_page_data_v6_{date_str}_{time_slot}'
+    # Cache + shuffle rotation: one bucket every 112 hours (epoch-based)
+    HOME_ROTATION_SECONDS = 112 * 3600
+    rot_slot = int(timezone.now().timestamp() // HOME_ROTATION_SECONDS)
+    cache_key = f'home_page_data_v9_{rot_slot}'
     
+    tv_rot_slot = int(timezone.now().timestamp() // TV_BEST_ROTATION_SECONDS)
+
     cached_data = cache.get(cache_key)
-    
+
     if cached_data:
+        # TV carousel rotates every 12h even when the rest of home is still on the 112h cache
+        base_qs_quick = Movie.objects.filter(
+            poster_url__isnull=False,
+            has_active_links=True,
+            year__lte=timezone.now().year,
+        ).exclude(poster_url='')
+        cached_data = dict(cached_data)
+        cached_data['all_time_best_tv'] = _get_all_time_best_tv_cached(base_qs_quick, tv_rot_slot)
         return Response(cached_data)
     
     # Fetch all data in parallel using optimized filters
     try:
-        from django.db.models import Q
         # Use current year dynamically
         current_year = timezone.now().year
         
@@ -43,7 +158,7 @@ def home_data(request):
             year__lte=current_year
         ).exclude(poster_url='')
         
-        # Set random seed based on cache key for consistent randomization per 12-hour period
+        # Set random seed based on cache key for consistent randomization per rotation window
         random.seed(cache_key)
 
         # Helper to get a stable sorted list
@@ -116,10 +231,13 @@ def home_data(request):
         random.shuffle(bollywood_pool)
         bollywood_data = MovieListSerializer(bollywood_pool[:20], many=True).data
 
-        # 8. All Time Most Popular - Top rated blockbusters (revenue > $100M, randomized from top 100)
+        # 8. All Time Most Popular (movies) - Top rated blockbusters (revenue > $100M, randomized from top 100)
         all_time_popular_pool = list(base_qs.filter(content_type='movie', metadata__revenue__gt=100000000, imdb_rating__isnull=False).order_by('-imdb_rating')[:100])
         random.shuffle(all_time_popular_pool)
         all_time_popular_data = MovieListSerializer(all_time_popular_pool[:20], many=True).data
+
+        # 9. All Time Best TV — curated pool, 20 titles per 12h window (separate cache)
+        all_time_best_tv_data = _get_all_time_best_tv_cached(base_qs, tv_rot_slot)
 
         # Combine all data
         response_data = {
@@ -130,11 +248,12 @@ def home_data(request):
             'trending': trending_data,
             'hollywood': hollywood_data,
             'bollywood': bollywood_data,
-            'all_time_popular': all_time_popular_data
+            'all_time_popular': all_time_popular_data,
+            'all_time_best_tv': all_time_best_tv_data,
         }
-        
-        # Cache for 12 hours (43200 seconds)
-        cache.set(cache_key, response_data, 43200)
+
+        # Align TTL with rotation window so entries expire with the slot
+        cache.set(cache_key, response_data, HOME_ROTATION_SECONDS)
         
         return Response(response_data)
         
@@ -150,5 +269,6 @@ def home_data(request):
             'trending': [],
             'hollywood': [],
             'bollywood': [],
-            'all_time_popular': []
+            'all_time_popular': [],
+            'all_time_best_tv': [],
         }, status=500)

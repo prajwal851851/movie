@@ -10,6 +10,7 @@ interface HeroSliderProps {
 export const HeroSlider: React.FC<HeroSliderProps> = ({ movies }) => {
     const [currentIndex, setCurrentIndex] = useState(0);
     const navigate = useNavigate();
+
     const nextSlide = useCallback(() => {
         setCurrentIndex((prev) => (prev + 1) % movies.length);
     }, [movies.length]);
@@ -84,15 +85,22 @@ export const HeroSlider: React.FC<HeroSliderProps> = ({ movies }) => {
 
             {/* Content */}
             <div className="relative z-20 h-full max-w-7xl mx-auto px-6 md:px-12 lg:px-16 flex flex-col justify-end pb-32 md:pb-40">
+                {/* Outline Rank Number in Background */}
+                <div className="absolute left-[35%] md:left-[40%] top-[25%] md:top-[15%] pointer-events-none select-none opacity-10 z-0">
+                    <span className="text-[18rem] md:text-[28rem] font-black text-transparent leading-none" style={{ WebkitTextStroke: '6px rgba(255,255,255,1)' }}>
+                        #{currentIndex + 1}
+                    </span>
+                </div>
+
                 <div className="max-w-3xl space-y-4 animate-fade-in-up z-10">
                     {/* Title */}
                     <h1 className="text-5xl md:text-7xl font-black text-white leading-tight drop-shadow-2xl break-words max-w-full">
                         {currentMovie.title}
                     </h1>
 
-                    {/* Movie description */}
-                    <p className="text-white/90 text-lg md:text-xl font-medium tracking-wide drop-shadow-md line-clamp-3">
-                        {currentMovie.synopsis || 'Description not available.'}
+                    {/* Clean Subtitle Description */}
+                    <p className="text-white/90 text-lg md:text-xl font-medium tracking-wide drop-shadow-md">
+                        Watch {currentMovie.title} online free in HD on StreamMux.
                     </p>
 
                     {/* Action Button */}
