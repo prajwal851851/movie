@@ -24,6 +24,19 @@ export const ContinueWatchingSidebar: React.FC = () => {
         return res;
     };
 
+    // Smart poster URL helper for continue watching (works with old and new data)
+    const getPosterUrl = (item: any): string => {
+        // If poster_url exists and is a full URL, use it
+        if (item.poster_url && (item.poster_url.startsWith('http://') || item.poster_url.startsWith('https://'))) {
+            return item.poster_url;
+        }
+        // If poster_url is just a filename, construct TMDB URL
+        if (item.poster_url && !item.poster_url.includes('/')) {
+            return `https://image.tmdb.org/t/p/w500/${item.poster_url}`;
+        }
+        return '';
+    };
+
     return (
         <div className="bg-dark-800/40 backdrop-blur-md rounded-2xl border border-white/5 p-6 h-fit sticky top-24">
             <div className="flex items-center justify-between mb-6">
@@ -43,9 +56,9 @@ export const ContinueWatchingSidebar: React.FC = () => {
                         >
                             {/* Mini Poster */}
                             <div className="relative w-20 aspect-[2/3] shrink-0 rounded-lg overflow-hidden shadow-lg">
-                                {item.poster_url ? (
+                                {getPosterUrl(item) ? (
                                     <img
-                                        src={item.poster_url}
+                                        src={getPosterUrl(item)}
                                         alt={item.title}
                                         className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
                                     />

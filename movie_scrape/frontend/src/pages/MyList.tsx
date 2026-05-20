@@ -7,7 +7,6 @@ import { LoadingPage } from '../components/LoadingSpinner';
 import { apiService } from '../services/api.service';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
-import { StatsDashboard } from '../components/StatsDashboard';
 import type { Movie } from '../types';
 
 export const MyList: React.FC = () => {
@@ -16,7 +15,6 @@ export const MyList: React.FC = () => {
     const navigate = useNavigate();
     const [movies, setMovies] = useState<Movie[]>([]);
     const [loading, setLoading] = useState(true);
-    const [activeTab, setActiveTab] = useState<'items' | 'stats'>('items');
 
     useEffect(() => {
         if (isAuthenticated) {
@@ -58,28 +56,6 @@ export const MyList: React.FC = () => {
                         <h1 className="text-5xl font-black text-white tracking-tighter mb-2">My Library</h1>
                         <p className="text-dark-400 font-medium">Manage your personal collection and database insights</p>
                     </div>
-
-                    {/* Tab Selector */}
-                    <div className="flex p-1 bg-white/5 rounded-2xl border border-white/10 backdrop-blur-xl">
-                        <button
-                            onClick={() => setActiveTab('items')}
-                            className={`px-8 py-2.5 rounded-xl text-sm font-black uppercase tracking-widest transition-all ${activeTab === 'items'
-                                ? 'bg-primary text-white shadow-lg'
-                                : 'text-dark-400 hover:text-white'
-                                }`}
-                        >
-                            Saved Items
-                        </button>
-                        <button
-                            onClick={() => setActiveTab('stats')}
-                            className={`px-8 py-2.5 rounded-xl text-sm font-black uppercase tracking-widest transition-all ${activeTab === 'stats'
-                                ? 'bg-primary text-white shadow-lg'
-                                : 'text-dark-400 hover:text-white'
-                                }`}
-                        >
-                            Statistics
-                        </button>
-                    </div>
                 </div>
 
                 {!isAuthenticated ? (
@@ -97,10 +73,6 @@ export const MyList: React.FC = () => {
                         >
                             Sign In to Account
                         </button>
-                    </div>
-                ) : activeTab === 'stats' ? (
-                    <div className="animate-fade-in">
-                        <StatsDashboard />
                     </div>
                 ) : movies.length > 0 ? (
                     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6 animate-fade-in">

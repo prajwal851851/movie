@@ -1,27 +1,29 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { MovieCard } from '../components/MovieCard';
-import { SkeletonGrid, SkeletonCarousel } from '../components/LoadingSpinner';
+import { AdBanner } from '../components/AdBanner';
+import { SkeletonGrid } from '../components/LoadingSpinner';
 import { apiService } from '../services/api.service';
-import { FeaturedMovieHero } from '../components/FeaturedMovieHero';
-import { MovieCarousel } from '../components/MovieCarousel';
 import { FilterDropdown } from '../components/FilterDropdown';
 import { InstantSearch } from '../components/InstantSearch';
-import { useAuth } from '../context/AuthContext';
 import { useApp } from '../context/AppContext';
+import { SEOMeta } from '../components/SEOMeta';
 import type { Movie } from '../types';
 
 const ITEMS_PER_PAGE = 54; // Better for grids (divisible by 2, 3, 6, 9)
 
 export const Movies: React.FC = () => {
-    const { isAuthenticated } = useAuth();
-    const { watchHistory, favorites, pageCache, setPageCacheData } = useApp();
+    const { pageCache, setPageCacheData } = useApp();
+
+    // Track if this is the very first mount to prevent race condition
+    const isInitialMount = useRef(true);
+    // Track if initial data from consolidated endpoint has been loaded
+    const hasLoadedInitialData = useRef(false);
 
     const [movies, setMovies] = useState<Movie[]>(pageCache['movies']?.movies || []);
-    const [featuredMovie, setFeaturedMovie] = useState<Movie | null>(pageCache['movies']?.featuredMovie || null);
     const [loading, setLoading] = useState(!pageCache['movies']);
     const [loadingMore, setLoadingMore] = useState(false);
-    const [currentPage, setCurrentPage] = useState(1);
+    const [nextCursor, setNextCursor] = useState<string | null>(null);
     const [hasMore, setHasMore] = useState(true);
     const [searchOpen, setSearchOpen] = useState(false);
 
@@ -29,15 +31,11 @@ export const Movies: React.FC = () => {
     const [searchQuery, setSearchQuery] = useState('');
     const [yearFilter, setYearFilter] = useState('');
     const [years, setYears] = useState<number[]>([]);
-    const [recommendedMovies, setRecommendedMovies] = useState<Movie[]>([]);
     const [genreFilter, setGenreFilter] = useState('');
     const [genres, setGenres] = useState<string[]>([]);
     const [localSearchQuery, setLocalSearchQuery] = useState('');
-    const [recsLoading, setRecsLoading] = useState(false);
 
     const [searchParams, setSearchParams] = useSearchParams();
-
-    const MAX_ITEMS = 150;
 
     // Initial Sync from URL + Cache Restoration
     useEffect(() => {
@@ -45,12 +43,24 @@ export const Movies: React.FC = () => {
         const urlSearch = searchParams.get('search') || searchParams.get('q') || '';
         const urlYear = searchParams.get('year') || '';
 
-        // Restore from cache if it's the initial empty state
+        // CRITICAL FIX: Skip calling loadMovies on initial mount
+        // Let the initial data effect (below) handle the first load
+        if (isInitialMount.current) {
+            isInitialMount.current = false;
+            // Just set the filter states from URL, don't load data yet
+            setGenreFilter(urlGenre);
+            setSearchQuery(urlSearch);
+            setLocalSearchQuery(urlSearch);
+            setYearFilter(urlYear);
+            return;
+        }
+
+        // Restore from cache if returning to page with no filters
         if (!urlGenre && !urlSearch && !urlYear && pageCache['movies']) {
             const cached = pageCache['movies'];
             setMovies(cached.movies);
-            setFeaturedMovie(cached.featuredMovie);
             setLoading(false);
+            return;
         }
 
         setGenreFilter(urlGenre);
@@ -58,36 +68,43 @@ export const Movies: React.FC = () => {
         setLocalSearchQuery(urlSearch);
         setYearFilter(urlYear);
 
-        setMovies(prev => (!urlGenre && !urlSearch && !urlYear && pageCache['movies']) ? prev : []);
-        setCurrentPage(1);
+        setMovies([]);
+        setNextCursor(null);
         setHasMore(true);
-        loadMovies(1, true, { genre: urlGenre, search: urlSearch, year: urlYear });
+
+        // Safe to call loadMovies now since initial mount is complete
+        loadMovies(true, { genre: urlGenre, search: urlSearch, year: urlYear });
     }, [searchParams]);
 
-    // Initial Load
+    // Initial Load - OPTIMIZED: Single API call instead of 3 separate calls
     useEffect(() => {
         const init = async () => {
-            await Promise.all([loadYears(), loadGenres()]);
+            try {
+                // Single consolidated API call for years + genres + initial movies
+                const pageData = await apiService.getMoviesPageData();
+                setYears(pageData.years);
+                const filteredGenres = pageData.genres.filter(g =>
+                    !["Sci-Fi & Fantasy"].includes(g)
+                );
+                setGenres(filteredGenres);
+
+                // Use initial movies from consolidated call if no filters
+                const urlGenre = searchParams.get('genre') || '';
+                const urlSearch = searchParams.get('search') || searchParams.get('q') || '';
+                const urlYear = searchParams.get('year') || '';
+
+                if (!urlGenre && !urlSearch && !urlYear && !pageCache['movies']) {
+                    setMovies(pageData.movies);
+                    setLoading(false);
+                    setPageCacheData('movies', { movies: pageData.movies });
+                    hasLoadedInitialData.current = true; // Mark as loaded
+                }
+            } catch (error) {
+                console.error('Error loading movies page data:', error);
+            }
         };
         init();
     }, []);
-
-    // Reactive Recommendations
-    useEffect(() => {
-        loadRecommendations();
-    }, [isAuthenticated, watchHistory.length, favorites.length]);
-
-    const loadRecommendations = async () => {
-        try {
-            setRecsLoading(true);
-            const data = await apiService.getRecommendations('movie');
-            setRecommendedMovies(data);
-        } catch (error) {
-            console.error('Error loading movie recommendations:', error);
-        } finally {
-            setRecsLoading(false);
-        }
-    };
 
     // Filter Changes Logic (Debounced)
     useEffect(() => {
@@ -112,28 +129,7 @@ export const Movies: React.FC = () => {
         return () => clearTimeout(timeout);
     }, [searchQuery, yearFilter, genreFilter, setSearchParams]);
 
-    const loadYears = async () => {
-        try {
-            const yearsData = await apiService.getYears();
-            setYears(yearsData);
-        } catch (error) {
-            console.error('Error loading years:', error);
-        }
-    };
-
-    const loadGenres = async () => {
-        try {
-            const genresData = await apiService.getGenres();
-            const filteredGenres = genresData.filter(g =>
-                !["Action & Adventure", "Sci-Fi & Fantasy", "Soap", "Talk", "War & Politics"].includes(g)
-            );
-            setGenres(filteredGenres);
-        } catch (error) {
-            console.error('Error loading genres:', error);
-        }
-    };
-
-    const loadMovies = async (page: number, isReset: boolean = false, overrides?: { search?: string, genre?: string, year?: string }) => {
+    const loadMovies = async (isReset: boolean = false, overrides?: { search?: string, genre?: string, year?: string }) => {
         const currentSearch = overrides?.search !== undefined ? overrides.search : searchQuery;
         const currentGenre = overrides?.genre !== undefined ? overrides.genre : genreFilter;
         const currentYear = overrides?.year !== undefined ? overrides.year : yearFilter;
@@ -149,16 +145,8 @@ export const Movies: React.FC = () => {
         }
 
         try {
-            const offset = (page - 1) * ITEMS_PER_PAGE;
-
-            // Check if we reached the limit
-            if (offset >= MAX_ITEMS) {
-                setHasMore(false);
-                return;
-            }
-
             let data;
-            if (page === 1 && !currentSearch) {
+            if (isReset && !currentSearch) {
                 // Initial Smart Discovery Grid (Prioritizes History/Favorites + TMDB Hits)
                 const discovery = await apiService.getDiscover(
                     'trending',
@@ -168,12 +156,11 @@ export const Movies: React.FC = () => {
                     currentYear || undefined,
                     currentGenre || undefined
                 );
-                data = { results: discovery, count: discovery.length };
+                data = { results: discovery, count: discovery.length, next: null };
             } else {
                 data = await apiService.getMovies({
                     content_type: 'movie',
-                    limit: ITEMS_PER_PAGE,
-                    offset: offset,
+                    cursor: isReset ? undefined : nextCursor || undefined,
                     search: currentSearch || undefined,
                     year: currentYear ? parseInt(currentYear) : undefined,
                     year_min: (currentSearch || currentYear || currentGenre) ? undefined : 2011,
@@ -182,28 +169,28 @@ export const Movies: React.FC = () => {
                 });
             }
 
-            let newFeaturedMovie = featuredMovie;
             if (isReset) {
                 setMovies(data.results);
-                if (data.results.length > 0) {
-                    newFeaturedMovie = data.results[Math.floor(Math.random() * Math.min(data.results.length, 10))];
-                    setFeaturedMovie(newFeaturedMovie);
-                }
             } else {
                 setMovies(prev => [...prev, ...data.results]);
             }
 
             // Cache discovery results
-            if (page === 1 && !currentSearch && !currentGenre && !currentYear) {
+            if (isReset && !currentSearch && !currentGenre && !currentYear) {
                 setPageCacheData('movies', {
-                    movies: data.results,
-                    featuredMovie: newFeaturedMovie
+                    movies: data.results
                 });
             }
 
-            const nextOffset = offset + data.results.length;
-            setHasMore(data.results.length === ITEMS_PER_PAGE && nextOffset < MAX_ITEMS);
-            setCurrentPage(page);
+            // Extract the cursor from the "next" URL
+            if (data.next) {
+                const url = new URL(data.next, window.location.origin);
+                setNextCursor(url.searchParams.get('cursor'));
+                setHasMore(true);
+            } else {
+                setNextCursor(null);
+                setHasMore(false);
+            }
         } catch (err) {
             console.error('Error loading movies:', err);
         } finally {
@@ -213,8 +200,8 @@ export const Movies: React.FC = () => {
     };
 
     const loadMore = () => {
-        if (loadingMore || !hasMore) return;
-        loadMovies(currentPage + 1);
+        if (loadingMore || !hasMore || !nextCursor) return;
+        loadMovies();
     };
 
     // Infinite Scroll detection
@@ -226,13 +213,16 @@ export const Movies: React.FC = () => {
 
         window.addEventListener('scroll', handleScroll);
         return () => window.removeEventListener('scroll', handleScroll);
-    }, [loadingMore, hasMore, currentPage]);
+    }, [loadingMore, hasMore, nextCursor]);
 
     return (
         <div className="min-h-screen bg-dark-900 pb-20">
-            {/* Hero Section - Only on start and no filters */}
-            {!searchQuery && !yearFilter && !genreFilter && featuredMovie && <FeaturedMovieHero movie={featuredMovie} />}
-
+            <SEOMeta
+                title={searchQuery ? `Search: ${searchQuery} Movies` : (genreFilter ? `${genreFilter} Movies - StreamMux` : "Browse All Movies - StreamMux")}
+                description={`Watch ${genreFilter || 'the latest'} movies for free on StreamMux. High quality HD streaming, no registration, no hidden fees.`}
+                keywords={`watch movies online, ${genreFilter ? genreFilter + ' movies,' : ''} free movie streaming, streammux movies, hd movies online`}
+                canonicalUrl="https://streammux.digital/movies"
+            />
             {/* Filter Bar (Sticky) */}
             <div className="sticky top-[104px] md:top-[72px] z-40 px-6 py-4 flex flex-wrap items-center justify-between gap-4 bg-dark-900/95 backdrop-blur-md border-b border-white/5 shadow-lg transition-all duration-300">
                 <div className="flex items-baseline gap-4">
@@ -300,23 +290,14 @@ export const Movies: React.FC = () => {
             </div>
 
             {/* Content Grid */}
-            <div className={`px-6 md:px-12 space-y-8 ${!searchQuery && !yearFilter && !genreFilter ? 'mt-4' : 'pt-10'}`}>
-                {/* Recommended Carousel - Only start */}
-                {!searchQuery && !yearFilter && !genreFilter && (
-                    <div className="-mx-6 md:-mx-12">
-                        {recsLoading ? (
-                            <SkeletonCarousel title={true} />
-                        ) : recommendedMovies.length > 0 ? (
-                            <MovieCarousel
-                                title={isAuthenticated ? "✨ Recommended for You" : "🔥 Popular Picks"}
-                                movies={recommendedMovies}
-                            />
-                        ) : null}
-                    </div>
-                )}
+            <div className="px-6 md:px-12 space-y-8 pt-10">
+                {/* Ads Section */}
+                <div className="mb-10 flex justify-center">
+                    <AdBanner spot="a179ab2096c04f398466853e958bd24" desktopSpot="76dd0e57bb1142a28b4018d6f819315a" width="300" height="250" />
+                </div>
 
-                {/* Main Grid Header */}
-                <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                {/* Filters Row */}
+                <div className="flex flex-wrap items-center gap-4 mb-10 p-6 bg-dark-800/30 rounded-3xl border border-white/5 backdrop-blur-xl sticky top-20 z-40 transition-all hover:bg-dark-800/50 shadow-2xl">
                     <h3 className="text-xl font-semibold text-gray-200 uppercase tracking-wider">
                         {searchQuery || yearFilter || genreFilter ? 'Search Results' : 'Explore All Movies'}
                     </h3>
@@ -351,7 +332,7 @@ export const Movies: React.FC = () => {
                             {!hasMore && movies.length > 0 && (
                                 <div className="text-center space-y-2 py-4">
                                     <p className="text-gray-500 text-sm font-medium tracking-widest uppercase opacity-50">
-                                       "End of content. Loading more content may slow down the website; please use the search bar to find your favorite content.
+                                        "End of content. Loading more content may slow down the website; please use the search bar to find your favorite content.
                                     </p>
                                 </div>
                             )}

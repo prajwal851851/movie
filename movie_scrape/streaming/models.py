@@ -10,7 +10,7 @@ class Movie(models.Model):
         ('series', 'Series'),
     ]
     
-    imdb_id = models.CharField(max_length=20, unique=True, primary_key=True, help_text="e.g., tt0468569")
+    imdb_id = models.CharField(max_length=100, unique=True, primary_key=True, help_text="e.g., tt0468569")
     title = models.CharField(max_length=255, db_index=True)
     year = models.IntegerField(null=True, blank=True, db_index=True)
     synopsis = models.TextField(blank=True)
@@ -23,6 +23,16 @@ class Movie(models.Model):
     metadata = models.JSONField(default=dict, blank=True, help_text="Extra data like season counts e.g. {'seasons': [{'season_number': 1, 'episode_count': 10}]}")
     genre_list = models.CharField(max_length=500, blank=True, db_index=True, help_text="Comma-separated genres for fast filtering")
     popularity = models.FloatField(default=0, db_index=True, help_text="Popularity score from TMDB or local interactions")
+    imdb_rating = models.FloatField(null=True, blank=True, db_index=True, help_text="IMDb rating (0-10)")
+    
+    # Cached aggregation fields for performance
+    cached_likes_count = models.IntegerField(default=0, db_index=True, help_text="Cached count of likes")
+    cached_dislikes_count = models.IntegerField(default=0, db_index=True, help_text="Cached count of dislikes")
+    cached_average_rating = models.FloatField(null=True, blank=True, db_index=True, help_text="Cached average rating")
+    cached_stats_updated = models.DateTimeField(null=True, blank=True, help_text="Last time cached stats were updated")
+    
+    # Performance optimization: Denormalized field to avoid expensive joins
+    has_active_links = models.BooleanField(default=False, db_index=True, help_text="True if movie has at least one active streaming link")
 
     def save(self, *args, **kwargs):
         # Automatically populate genre_list from metadata for fast searching
@@ -39,6 +49,14 @@ class Movie(models.Model):
 
     def __str__(self):
         return f"{self.title} ({self.year})"
+    
+    class Meta:
+        indexes = [
+            models.Index(fields=['title']),  # For fast search
+            models.Index(fields=['content_type', 'year', '-popularity']),
+            models.Index(fields=['content_type', '-cached_likes_count']),
+            models.Index(fields=['genre_list', '-popularity']),
+        ]
 
 class StreamingLink(models.Model):
     movie = models.ForeignKey(Movie, on_delete=models.CASCADE, related_name='links')
@@ -94,15 +112,18 @@ class WatchHistory(models.Model):
         return f"{self.user.email} watched {self.movie.title}"
 
 class Review(models.Model):
-    movie = models.ForeignKey(Movie, on_delete=models.CASCADE, related_name='reviews')
+    movie = models.ForeignKey(Movie, on_delete=models.CASCADE, related_name='reviews', db_index=True)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
-    rating = models.IntegerField(choices=[(i, i) for i in range(1, 6)], help_text="Rating from 1 to 5")
+    rating = models.IntegerField(choices=[(i, i) for i in range(1, 6)], help_text="Rating from 1 to 5", db_index=True)
     comment = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['movie', 'rating']),
+        ]
 
     def __str__(self):
         return f"Review by {self.user.email} for {self.movie.title} - {self.rating} stars"
@@ -114,12 +135,15 @@ class MovieInteraction(models.Model):
     ]
     
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='movie_interactions')
-    movie = models.ForeignKey(Movie, on_delete=models.CASCADE, related_name='interactions')
-    interaction_type = models.CharField(max_length=10, choices=INTERACTION_TYPES)
+    movie = models.ForeignKey(Movie, on_delete=models.CASCADE, related_name='interactions', db_index=True)
+    interaction_type = models.CharField(max_length=10, choices=INTERACTION_TYPES, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         unique_together = ('user', 'movie')
+        indexes = [
+            models.Index(fields=['movie', 'interaction_type']),
+        ]
 
     def __str__(self):
         return f"{self.user.email} {self.interaction_type}d {self.movie.title}"

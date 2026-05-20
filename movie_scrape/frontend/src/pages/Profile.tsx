@@ -105,7 +105,7 @@ export const Profile: React.FC = () => {
                                             onClick={handleLogout}
                                             className="px-6 py-2.5 border border-red-500/30 text-red-500 hover:bg-red-500/10 font-bold text-sm rounded-xl transition-all"
                                         >
-                                            Sign Out of StreamFlix
+                                            Sign Out of StreamMux
                                         </button>
                                     </div>
                                 </>

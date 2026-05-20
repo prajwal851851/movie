@@ -31,7 +31,7 @@ export const Signup: React.FC = () => {
 
             <div className="w-full max-w-md glass-dark p-8 rounded-3xl border border-white/5 shadow-2xl animate-scale-in relative z-10">
                 <div className="text-center mb-10">
-                    <h1 className="text-4xl font-black text-white mb-2 tracking-tight">Join <span className="text-primary">StreamFlix</span></h1>
+                    <h1 className="text-4xl font-black text-white mb-2 tracking-tight">Join <span className="text-primary">StreamMux</span></h1>
                     <p className="text-gray-400">Create an account to save your favorite movies.</p>
                 </div>
 
@@ -68,7 +68,7 @@ export const Signup: React.FC = () => {
                     </div>
 
                     <p className="text-xs text-gray-500 leading-relaxed">
-                        By signing up, you agree to our <span className="text-gray-300 underline cursor-pointer">Terms of Service</span> and <span className="text-gray-300 underline cursor-pointer">Privacy Policy</span>.
+                        By signing up, you agree to our <Link to="/terms" className="text-gray-300 underline hover:text-primary transition-colors">Terms of Service</Link> and <Link to="/privacy" className="text-gray-300 underline hover:text-primary transition-colors">Privacy Policy</Link>.
                     </p>
 
                     <button

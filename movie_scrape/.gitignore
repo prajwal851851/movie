@@ -13,19 +13,26 @@ db.sqlite3-shm
 .env
 *.sqlite3-shm
 *.sqlite3-wal
+
 # OS
 .DS_Store
 Thumbs.db
 
-
-# Django
+# Database & Backups
 *.sqlite3
+backups/
 media/
 staticfiles/
 
-# Dumps
-*.json
+# Dumps & Scripts
+db_backup.json
+api_response.json
+failed_items.json
 *.dump
+export_data.py
+load_data_prod*.py
+migrate_prod.py
+verify_export.py
 
 # Env
 .env
@@ -35,4 +42,4 @@ venv/
 node_modules/
 frontend/dist/
 frontend/build/
-.env
+.envnew.env

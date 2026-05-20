@@ -37,19 +37,19 @@ class Command(BaseCommand):
             '--spider',
             type=str,
             default='archive',
-            choices=['archive', 'makemovies', 'goojara', 'goojara_v2','sflix', 'oneflix_ultimate', 'oneflix_network', 'tmdb_vidsrc', 'tmdb_vidsrc_v2', 'all'],
-            help='Which spider to run (archive, makemovies, goojara, goojara_v2, m4uhd, oneflix_ultimate, oneflix_network, tmdb_vidsrc, or all)'
+            choices=['archive', 'makemovies', 'goojara', 'goojara_v2', 'sflix', 'oneflix_ultimate', 'oneflix_network', 'tmdb_vidsrc', 'tmdb_vidsrc_v2', 'nepali', 'sync', 'all'],
+            help='Which spider to run (archive, makemovies, goojara, goojara_v2, m4uhd, oneflix_ultimate, oneflix_network, tmdb_vidsrc, nepali, or all)'
         )
         parser.add_argument(
             '--limit',
             type=int,
-            default=30,
+            default=50000,
             help='Maximum number of movies to scrape'
         )
         parser.add_argument(
             '--max-pages',
             type=int,
-            default=5,
+            default=500,
             help='Maximum number of pages to scrape per URL (for pagination support)'
         )
         parser.add_argument(
@@ -57,6 +57,17 @@ class Command(BaseCommand):
             type=str,
             default=None,
             help='TMDB API key (required for tmdb_vidsrc spider)'
+        )
+        parser.add_argument(
+            '--sync-trending',
+            action='store_true',
+            help='Run in trending sync mode'
+        )
+        parser.add_argument(
+            '--tmdb-id',
+            type=int,
+            default=None,
+            help='Specific TMDB ID to scrape'
         )
 
     def handle(self, *args, **options):
@@ -154,21 +165,30 @@ class Command(BaseCommand):
             if spider_choice == 'oneflix_network':
                 self.stdout.write('Adding 1Flix Network Capture spider (Advanced URL Extraction)...')
                 process.crawl(OneflixNetworkCaptureSpider, limit=limit, max_pages=max_pages)
-            
-            if spider_choice == 'tmdb_vidsrc':
+            if spider_choice == 'tmdb_vidsrc' or spider_choice == 'sync' or spider_choice == 'all':
                 api_key = options.get('api_key') or '9c179ef2342597bccad54c238061343e'
-                self.stdout.write('Adding TMDB-VidSrc spider (API-based, no scraping)...')
-                process.crawl(TmdbVidsrcSpider, api_key=api_key, limit=limit, max_pages=max_pages)
+                sync_trending = 'true' if options.get('sync_trending') or spider_choice == 'sync' else 'false'
+                tmdb_id = options.get('tmdb_id')
+                self.stdout.write(f'Adding TMDB-VidSrc spider (Sync: {sync_trending}, ID: {tmdb_id})...')
+                process.crawl(TmdbVidsrcSpider, api_key=api_key, limit=limit, max_pages=max_pages, sync_trending=sync_trending, movie_id=tmdb_id)
 
             if spider_choice == 'tmdb_vidsrc_v2':
                 api_key = options.get('api_key') or '9c179ef2342597bccad54c238061343e'
-                self.stdout.write('Adding TMDB-VidSrc Spider V2 (High Detail + Metadata)...')
-                process.crawl(TmdbVidsrcSpiderV2, api_key=api_key, limit=limit, max_pages=max_pages)
+                sync_trending = 'true' if options.get('sync_trending') else 'false'
+                tmdb_id = options.get('tmdb_id')
+                self.stdout.write(f'Adding TMDB-VidSrc V2 (Movies) spider (Sync: {sync_trending}, ID: {tmdb_id})...')
+                process.crawl(TmdbVidsrcSpiderV2, api_key=api_key, limit=limit, max_pages=max_pages, sync_trending=sync_trending, movie_id=tmdb_id)
+
+            if spider_choice == 'nepali' or spider_choice == 'all':
+                nepali_module = importlib.import_module('scraper.spiders.nepali_movie_spider')
+                NepaliMovieSpider = nepali_module.NepaliMovieSpider
+                self.stdout.write('Adding Nepali Movies spider (NepMovies.com)...')
+                process.crawl(NepaliMovieSpider, limit=limit, max_pages=max_pages)
 
             self.stdout.write(self.style.SUCCESS('\nStarting crawl...'))
             process.start()
 
-            self.stdout.write(self.style.SUCCESS('\n✓ Scraping completed!'))
+            self.stdout.write(self.style.SUCCESS('\n[DONE] Scraping process completed successfully.'))
             self.stdout.write('Run "python manage.py runserver" and check http://localhost:8000/')
 
         except Exception as e:

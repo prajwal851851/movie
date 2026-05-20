@@ -7,6 +7,7 @@ import { MovieCard } from '../components/MovieCard';
 import { SkeletonGrid } from '../components/LoadingSpinner';
 
 import { apiService } from '../services/api.service';
+import { AdBanner } from '../components/AdBanner';
 import { InstantSearch } from '../components/InstantSearch';
 import type { Movie } from '../types';
 
@@ -73,7 +74,8 @@ export const Search: React.FC = () => {
                 genre: genreFilter || undefined,
                 limit: ITEMS_PER_LOAD,
                 offset: currentOffset,
-                ordering: '-year,-imdb_id'
+                ordering: '-year,-imdb_id',
+                simple: true
             });
 
             if (isReset) {
@@ -140,6 +142,11 @@ export const Search: React.FC = () => {
                         className="w-full"
                     />
 
+                    {/* Ads Section */}
+                    <div className="mt-8 flex justify-center">
+                        <AdBanner spot="a179ab2096c04f398466853e958bd24" desktopSpot="76dd0e57bb1142a28b4018d6f819315a" width="300" height="250" />
+                    </div>
+
                     {(query || genre) && !loading && (
                         <p className="text-gray-400 mt-4 font-medium animate-fade-in">
                             Found <span className="text-white">{totalCount}</span> results
@@ -147,6 +154,15 @@ export const Search: React.FC = () => {
                             {genre && <> in <span className="text-white">{genre}</span></>}
                         </p>
                     )}
+                </div>
+
+                {/* Premium Search Results Banner */}
+                <div className="mb-12 w-full flex justify-center py-6 border-y border-white/5 bg-white/5 rounded-3xl">
+                    <div className="text-center">
+                        <div className="text-[10px] text-gray-500 uppercase tracking-widest mb-3 font-bold">Recommended for searchers</div>
+                        <AdBanner spot="76dd0e57bb1142a28b4018d6f819315a" width="728" height="90" className="hidden md:flex" />
+                        <AdBanner spot="76dd0e57bb1142a28b4018d6f819315a" width="300" height="250" className="flex md:hidden" />
+                    </div>
                 </div>
 
                 {/* Grid */}

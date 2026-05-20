@@ -44,6 +44,7 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'django.contrib.sitemaps',
     'movie_scrape',
     'streaming.apps.StreamingConfig',
     'rest_framework',
@@ -61,12 +62,13 @@ INSTALLED_APPS = [
 # Daphne forces an asyncio reactor that deadlocks Scrapy on Windows.
 # We remove daphne and channels when running a scraper command to allow Scrapy to use its own reactor.
 import sys
-if os.environ.get('IS_SCRAPER') == 'true' or any(cmd in sys.argv for cmd in ['run_improved_scraper', 'run_scraper', 'crawl']):
+if os.environ.get('IS_SCRAPER') == 'true' or any(cmd in sys.argv for cmd in ['run_improved_scraper', 'run_scraper', 'crawl', 'sync_content']):
     for app in ['daphne', 'channels']:
         if app in INSTALLED_APPS:
             INSTALLED_APPS.remove(app)
 
 MIDDLEWARE = [
+    'django.middleware.gzip.GZipMiddleware',  # PERFORMANCE: Compress responses (70-80% smaller)
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
@@ -127,7 +129,7 @@ CHANNEL_LAYERS = {
 DATABASES = {
     'default': dj_database_url.config(
         default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
-        conn_max_age=600,
+        conn_max_age=0,
     )
 }
 
@@ -136,6 +138,53 @@ if DATABASES['default']['ENGINE'] == 'django.db.backends.sqlite3':
     DATABASES['default']['OPTIONS'] = {
         'timeout': 30,
     }
+
+# Cache configuration - UPGRADED TO REDIS for egress optimization
+# Redis provides shared cache across server instances and persistent caching
+# Expected: 80% egress reduction through intelligent response caching
+# Caching Configuration
+# Production: Uses Redis (fast, shared across all workers)
+# Development: Falls back to local memory cache (slower than Redis, but works without Redis server)
+import sys
+
+# Detect if we're in production (Render sets REDIS_URL)
+USE_REDIS = bool(os.getenv('REDIS_URL'))
+
+if USE_REDIS:
+    # Production: Redis cache (Render with Upstash)
+    CACHES = {
+        'default': {
+            'BACKEND': 'django_redis.cache.RedisCache',
+            'LOCATION': os.getenv('REDIS_URL'),
+            'OPTIONS': {
+                'CLIENT_CLASS': 'django_redis.client.DefaultClient',
+                'SOCKET_CONNECT_TIMEOUT': 5,
+                'SOCKET_TIMEOUT': 5,
+                'COMPRESSOR': 'django_redis.compressors.zlib.ZlibCompressor',
+                'IGNORE_EXCEPTIONS': True,  # Fail gracefully
+                'CONNECTION_POOL_KWARGS': {
+                    'ssl_cert_reqs': None,  # Upstash requires TLS
+                },
+            },
+            'KEY_PREFIX': 'streammux',
+            'TIMEOUT': 43200,  # 12 hours (reduced Redis usage - only 2 refreshes/day instead of 6)
+        }
+    }
+    print("[OK] Using Redis cache (Production)")
+else:
+    # Development: Local memory cache (no Redis server needed)
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+            'LOCATION': 'streammux-local-cache',
+            'OPTIONS': {
+                'MAX_ENTRIES': 1000,  # Max number of cached items
+            },
+            'TIMEOUT': 43200,  # 12 hours
+        }
+    }
+    print("[WARNING] Using local memory cache (Development - no Redis)")
+
 
 
 # Password validation
@@ -199,7 +248,7 @@ SIMPLE_JWT = {
 # Email Backend Settings
 # Switching to Resend.com because Render blocks Gmail SMTP
 EMAIL_BACKEND = 'movie_scrape.email_backend.ResendEmailBackend'
-RESEND_API_KEY = os.getenv('RESEND_API_KEY', 're_7TQyGKqZ_G3AquaHxPf8V7qnapG185EzF')
+RESEND_API_KEY = os.getenv('RESEND_API_KEY', 're_F2zSJTUW_taCGPdy69XduFYF65aSZhnvq')
 DEFAULT_FROM_EMAIL = 'noreply@streammux.digital'
 
 CORS_ALLOW_ALL_ORIGINS = os.getenv('CORS_ALLOW_ALL_ORIGINS', 'False') == 'True'
@@ -210,9 +259,11 @@ else:
 
 # Essential for Production POST requests (Login, Favorites, Reviews)
 # If this is missing, Django blocks POST requests from external domains even if CORS is allowed
-CSRF_TRUSTED_ORIGINS = os.getenv('CSRF_TRUSTED_ORIGINS', 'https://streammux.netlify.app,https://streammux.digital,https://www.streammux.digital,https://movie-backend-g3sn.onrender.com,http://localhost:5173,http://127.0.0.1:5173').split(',')
+CSRF_TRUSTED_ORIGINS = os.getenv('CSRF_TRUSTED_ORIGINS', 'https://streammux.netlify.app,https://streammux.digital,https://www.streammux.digital,https://movie-backend-g3sn.onrender.com,http://localhost:5173,http://127.0.0.1:5173,http://localhost:8001,http://127.0.0.1:8001').split(',')
 
 CORS_ALLOW_CREDENTIALS = True
+USE_X_FORWARDED_HOST = True
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 # Explicitly allow headers for cross-origin JWT auth
 CORS_ALLOW_HEADERS = [
@@ -241,3 +292,9 @@ GOOGLE_AI_API_KEY = os.getenv("GOOGLE_AI_API_KEY")
 
 # OpenAI API Key
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
+
+# TMDB API Key (for fetching movie metadata dynamically)
+TMDB_API_KEY = os.getenv("TMDB_API_KEY")
+
+# TasteDive API Key (for better qualitative recommendations)
+TASTEDIVE_API_KEY = os.getenv("TASTEDIVE_API_KEY")

@@ -3,10 +3,12 @@ import { useNavigate } from 'react-router-dom';
 import { apiService } from '../services/api.service';
 import { useApp } from '../context/AppContext';
 import type { Movie } from '../types';
+import { getPosterUrl } from '../types';  // Phase 2: Poster optimization helper
 
 export const Shuffle: React.FC = () => {
     const [shuffleType, setShuffleType] = useState<'movie' | 'series'>('movie');
-    const [selectedYear, setSelectedYear] = useState<string>('');
+    const [yearFrom, setYearFrom] = useState<string>('');
+    const [yearTo, setYearTo] = useState<string>('');
     const [selectedGenre, setSelectedGenre] = useState<string>('');
     const [genres, setGenres] = useState<string[]>([]);
     const [movies, setMovies] = useState<Movie[]>([]);
@@ -15,8 +17,16 @@ export const Shuffle: React.FC = () => {
     const [hasStarted, setHasStarted] = useState(false);
     const [scrollPosition, setScrollPosition] = useState(0);
     const [transitionDuration, setTransitionDuration] = useState(0);
+    const [seenIds, setSeenIds] = useState<Set<string>>(new Set());
+    const [seenTitles, setSeenTitles] = useState<Set<string>>(new Set());
     const navigate = useNavigate();
     const { toggleFavorite, isFavorite, addToList, isInList } = useApp();
+
+    useEffect(() => {
+        // Reset seenIds and seenTitles when filters change significantly
+        setSeenIds(new Set());
+        setSeenTitles(new Set());
+    }, [yearFrom, yearTo, selectedGenre, shuffleType]);
 
     useEffect(() => {
         const fetchGenres = async () => {
@@ -36,8 +46,16 @@ export const Shuffle: React.FC = () => {
     const TOTAL_ITEMS = 30; // Total items to fetch
     const ANIMATION_DURATION = 4000; // 4 seconds
 
+    // Race condition prevention
+    const shuffleIdRef = React.useRef(0);
+
     const startShuffle = async (typeOverride?: 'movie' | 'series') => {
         const type = typeOverride || shuffleType;
+
+        // Increment shuffle ID to invalidate previous attempts
+        const currentShuffleId = shuffleIdRef.current + 1;
+        shuffleIdRef.current = currentShuffleId;
+
         // Reset animation state instantly
         setIsShuffling(true);
         setHasStarted(true);
@@ -46,16 +64,25 @@ export const Shuffle: React.FC = () => {
         setScrollPosition(0);     // Jump to top
 
         try {
-            console.log(`🎲 Shuffling ${type}: Year=${selectedYear}, Genre=${selectedGenre}`);
+            console.log(`🎲 Shuffling ${type}: Year=${yearFrom}-${yearTo}, Genre=${selectedGenre}, ExcludeIds=${seenIds.size}, ExcludeTitles=${seenTitles.size} (ID: ${currentShuffleId})`);
 
             // Fetch a batch of movies/series with filters
             const data = await apiService.getMovies({
                 content_type: type,
                 ordering: 'random',
                 limit: TOTAL_ITEMS,
-                year: selectedYear ? parseInt(selectedYear) : undefined,
-                genre: selectedGenre || undefined
+                year_from: yearFrom ? parseInt(yearFrom, 10) : undefined,
+                year_to: yearTo ? parseInt(yearTo, 10) : undefined,
+                genre: selectedGenre || undefined,
+                exclude_ids: seenIds.size > 0 ? Array.from(seenIds).join(',') : undefined,
+                exclude_titles: seenTitles.size > 0 ? Array.from(seenTitles).join(',') : undefined
             });
+
+            // Prevent race condition: If a newer shuffle started, abort here
+            if (shuffleIdRef.current !== currentShuffleId) {
+                console.log(`🚫 Shuffle ${currentShuffleId} aborted (stale)`);
+                return;
+            }
 
             console.log(`✅ Shuffle results: ${data.results.length} items found`);
 
@@ -63,6 +90,10 @@ export const Shuffle: React.FC = () => {
                 // Pre-select the winning movie from results
                 const winnerIndexInResults = Math.floor(Math.random() * data.results.length);
                 const winningMovie = data.results[winnerIndexInResults];
+
+                // Add to seen lists so they're excluded next time
+                setSeenIds(prev => new Set(prev).add(winningMovie.imdb_id));
+                setSeenTitles(prev => new Set(prev).add(winningMovie.title));
 
                 // Build the reel items
                 let reelItems: Movie[] = [];
@@ -82,6 +113,9 @@ export const Shuffle: React.FC = () => {
 
                 // Trigger animation
                 setTimeout(() => {
+                    // Check validity again before starting animation
+                    if (shuffleIdRef.current !== currentShuffleId) return;
+
                     setTransitionDuration(ANIMATION_DURATION);
                     requestAnimationFrame(() => {
                         setScrollPosition(WINNER_INDEX * ITEM_HEIGHT);
@@ -89,6 +123,8 @@ export const Shuffle: React.FC = () => {
 
                     // Set winner state exactly to the pre-selected movie
                     setTimeout(() => {
+                        if (shuffleIdRef.current !== currentShuffleId) return;
+
                         setWinner(winningMovie);
                         setIsShuffling(false);
                     }, ANIMATION_DURATION);
@@ -102,9 +138,11 @@ export const Shuffle: React.FC = () => {
             }
 
         } catch (error) {
-            console.error('Error fetching shuffle items:', error);
-            setIsShuffling(false);
-            setHasStarted(false);
+            if (shuffleIdRef.current === currentShuffleId) {
+                console.error('Error fetching shuffle items:', error);
+                setIsShuffling(false);
+                setHasStarted(false);
+            }
         }
     };
 
@@ -159,7 +197,10 @@ export const Shuffle: React.FC = () => {
                             </span>
                         </h1>
                         <p className="text-2xl text-gray-400 font-light max-w-2xl mx-auto leading-relaxed">
-                            Can't decide what to watch? Let our randomizer pick the perfect {shuffleType === 'movie' ? 'movie' : 'series'} for you.
+                            {(!yearFrom && !yearTo && !selectedGenre)
+                                ? "Let our AI pick the perfect match based on your preferences and what's trending."
+                                : `Can't decide what to watch? Let our randomizer pick the perfect ${shuffleType === 'movie' ? 'movie' : 'series'} for you.`
+                            }
                         </p>
                     </div>
 
@@ -189,17 +230,29 @@ export const Shuffle: React.FC = () => {
                         {/* Filters */}
                         <div className="flex flex-wrap justify-center gap-4 animate-fade-in delay-200">
                             <div className="flex flex-col gap-2">
-                                <label className="text-xs text-gray-500 font-bold uppercase tracking-wider ml-1">Year</label>
-                                <select
-                                    value={selectedYear}
-                                    onChange={(e) => setSelectedYear(e.target.value)}
-                                    className="bg-dark-800/80 border border-white/10 rounded-xl px-6 py-3 text-white font-bold outline-none focus:ring-2 focus:ring-primary/50 transition-all cursor-pointer min-w-[140px]"
-                                >
-                                    <option value="">Any Year</option>
-                                    {Array.from({ length: 76 }, (_, i) => 2025 - i).map(year => (
-                                        <option key={year} value={year}>{year}</option>
-                                    ))}
-                                </select>
+                                <label className="text-xs text-gray-500 font-bold uppercase tracking-wider ml-1">Year From</label>
+                                <input
+                                    type="number"
+                                    value={yearFrom}
+                                    onChange={(e) => setYearFrom(e.target.value)}
+                                    placeholder="1950"
+                                    min="1950"
+                                    max={new Date().getFullYear()}
+                                    className="bg-dark-800/80 border border-white/10 rounded-xl px-6 py-3 text-white font-bold outline-none focus:ring-2 focus:ring-primary/50 transition-all min-w-[120px]"
+                                />
+                            </div>
+
+                            <div className="flex flex-col gap-2">
+                                <label className="text-xs text-gray-500 font-bold uppercase tracking-wider ml-1">Year To</label>
+                                <input
+                                    type="number"
+                                    value={yearTo}
+                                    onChange={(e) => setYearTo(e.target.value)}
+                                    placeholder={new Date().getFullYear().toString()}
+                                    min="1950"
+                                    max={new Date().getFullYear()}
+                                    className="bg-dark-800/80 border border-white/10 rounded-xl px-6 py-3 text-white font-bold outline-none focus:ring-2 focus:ring-primary/50 transition-all min-w-[120px]"
+                                />
                             </div>
 
                             <div className="flex flex-col gap-2">
@@ -210,9 +263,17 @@ export const Shuffle: React.FC = () => {
                                     className="bg-dark-800/80 border border-white/10 rounded-xl px-6 py-3 text-white font-bold outline-none focus:ring-2 focus:ring-primary/50 transition-all cursor-pointer min-w-[180px]"
                                 >
                                     <option value="">Any Genre</option>
-                                    {genres.map(genre => (
-                                        <option key={genre} value={genre}>{genre}</option>
-                                    ))}
+                                    {genres
+                                        .filter(genre => {
+                                            if (shuffleType === 'movie') {
+                                                return !["Sci-Fi & Fantasy"].includes(genre);
+                                            } else {
+                                                return !["Science Fiction", "Horror"].includes(genre);
+                                            }
+                                        })
+                                        .map(genre => (
+                                            <option key={genre} value={genre}>{genre}</option>
+                                        ))}
                                 </select>
                             </div>
                         </div>
@@ -230,7 +291,7 @@ export const Shuffle: React.FC = () => {
             {winner && (
                 <div className="absolute inset-0 z-0 animate-fade-in">
                     <img
-                        src={winner.poster_url}
+                        src={getPosterUrl(winner)}
                         alt={winner.title}
                         className="w-full h-full object-cover opacity-20 blur-xl scale-110"
                     />
@@ -259,7 +320,7 @@ export const Shuffle: React.FC = () => {
                                 className="w-full h-[400px] flex items-center justify-center p-2"
                             >
                                 <img
-                                    src={m.poster_url}
+                                    src={getPosterUrl(m)}
                                     alt={m.title}
                                     className="h-full w-auto object-cover rounded-lg shadow-md"
                                 />
@@ -295,7 +356,7 @@ export const Shuffle: React.FC = () => {
                         </div>
 
                         <p className="text-gray-300 text-lg leading-relaxed max-w-2xl mx-auto md:mx-0">
-                            {winner.synopsis}
+                            {winner.synopsis || `Ready to watch ${winner.title}? Click Watch Now to start streaming!`}
                         </p>
 
                         <div className="flex flex-col sm:flex-row items-center justify-center md:justify-start gap-4">
@@ -310,6 +371,20 @@ export const Shuffle: React.FC = () => {
                             </button>
 
                             <ShuffleButton onClick={() => startShuffle()} label="Shuffle Again" isPrimary={false} />
+
+                            <button
+                                onClick={() => {
+                                    setHasStarted(false);
+                                    setWinner(null);
+                                    setMovies([]);
+                                }}
+                                className="w-full sm:w-auto px-8 py-4 bg-dark-800 hover:bg-dark-700 text-gray-300 hover:text-white text-lg font-bold rounded-full border border-white/5 transition-all flex items-center justify-center gap-2"
+                            >
+                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                                </svg>
+                                Back to Filters
+                            </button>
                         </div>
 
                         <div className="flex items-center justify-center md:justify-start gap-8 pt-4 border-t border-dark-700/50">

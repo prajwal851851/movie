@@ -6,7 +6,7 @@ from django.core.cache import cache
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .pagination import CursorPaginationExample
+from .pagination import StandardCursorPagination
 from django.core.management import call_command
 from django.shortcuts import get_object_or_404, render
 from django.http import HttpResponse, JsonResponse
@@ -14,21 +14,417 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from django.views.decorators.clickjacking import xframe_options_exempt
 from django.db import models
-from django.db.models import Q, Count
+from django.db.models import Q, Count, Avg
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from .models import Movie, StreamingLink, UserWatchlist, UserFavorite, WatchHistory, Review, MovieInteraction
 from .serializers import (
-    MovieSerializer, UserWatchlistSerializer, 
+    MovieSerializer, MovieListSerializer, UserWatchlistSerializer, 
     UserFavoriteSerializer, WatchHistorySerializer,
     ReviewSerializer, MovieInteractionSerializer
 )
+from movie_scrape.authentication import SafeJWTAuthentication
+
+# VidSrc VIP / CC moved to vsembed.su (vidsrc.vip & vidsrc.cc DNS dead)
+VSEMbed_EMBED_BASE = 'https://vsembed.su/embed/'
+VSEMbed_LEGACY_HOSTS = ('vidsrc.vip', 'vidsrc.cc', 'vsembed.ru', 'vsembed.su')
+
+
+def is_vidsrc_vip_or_cc(server_name: str, stream_url: str) -> bool:
+    name = (server_name or '').lower()
+    url = (stream_url or '').lower()
+    if 'vidsrc vip' in name or 'vidsrc cc' in name:
+        return True
+    return any(host in url for host in VSEMbed_LEGACY_HOSTS)
+
+
+def build_vsembed_url(imdb_id: str, content_type: str, season=None, episode=None) -> str:
+    if content_type == 'series':
+        s = int(season) if season is not None else 1
+        e = int(episode) if episode is not None else 1
+        return f'{VSEMbed_EMBED_BASE}tv/{imdb_id}/{s}-{e}'
+    return f'{VSEMbed_EMBED_BASE}movie/{imdb_id}'
+
+
+@csrf_exempt
+@require_http_methods(["GET"])
+def fix_sequences(request):
+    """
+    Temporary endpoint to fix PostgreSQL sequences without shell access.
+    """
+    try:
+        from django.core.management import call_command
+        import io
+        
+        output = io.StringIO()
+        call_command('fix_all_sequences', stdout=output)
+        result = output.getvalue()
+        
+        return JsonResponse({
+            "status": "success",
+            "message": "Sequence fix command executed",
+            "details": result
+        })
+    except Exception as e:
+        return JsonResponse({
+            "status": "error",
+            "message": str(e)
+        }, status=500)
+
+class HomePageView(APIView):
+    """
+    Consolidated endpoint for home page - returns all sections in one request.
+    Cached for 12 hours with randomized content selection each cycle.
+    """
+    authentication_classes = [SafeJWTAuthentication]
+    permission_classes = [AllowAny]
+    
+    def get(self, request):
+        import logging
+        import random
+        from datetime import datetime
+        logger = logging.getLogger(__name__)
+        
+        # Time-based cache key - changes every 12 hours to rotate content
+        # This ensures users see fresh/different movies each cache cycle
+        time_slot = datetime.now().hour // 12  # 0 for AM, 1 for PM
+        date_str = datetime.now().strftime('%Y-%m-%d')
+        cache_key = f'home_page_data_v2_{date_str}_{time_slot}'
+        
+        try:
+            cached_data = cache.get(cache_key)
+            
+            if cached_data:
+                logger.info(f"✅ CACHE HIT: Returning cached home page data (key: {cache_key})")
+                return Response(cached_data)
+            
+            logger.info(f"❌ CACHE MISS: Fetching fresh data from database (key: {cache_key})")
+        except Exception as e:
+            logger.error(f"🚨 CACHE GET ERROR: {str(e)}")
+        
+        # Set random seed based on date and time_slot for consistent randomization per period
+        random.seed(f"{date_str}_{time_slot}")
+        
+        # Base queryset with active links only
+        base_qs = Movie.objects.filter(has_active_links=True)
+        
+        # Helper function: Get randomized selection by fetching pool and shuffling in Python
+        def get_random_selection(queryset, select_size=20, pool_size=100):
+            """Fetch pool_size items, shuffle them, then return select_size"""
+            # Fetch a larger pool to ensure variety
+            pool = list(queryset[:pool_size])
+            # Shuffle in Python for guaranteed randomization
+            random.shuffle(pool)
+            # Return the requested number
+            return pool[:select_size]
+        
+        # Get current year for filtering new releases
+        current_year = datetime.now().year
+        
+        # Randomized queries - fetch from larger pool, randomly select 20
+        data = {
+            'new_releases': MovieListSerializer(
+                get_random_selection(
+                    # Only show movies from last 2 years (e.g., 2025-2026)
+                    base_qs.filter(
+                        status='Released',
+                        year__gte=current_year - 1  # Current year and previous year only
+                    ),
+                    select_size=20
+                ),
+                many=True
+            ).data,
+            'trending': MovieListSerializer(
+                get_random_selection(
+                    base_qs,
+                    select_size=20
+                ),
+                many=True
+            ).data,
+            'popular_movies': MovieListSerializer(
+                get_random_selection(
+                    base_qs.filter(content_type='movie'),
+                    select_size=20
+                ),
+                many=True
+            ).data,
+            'popular_series': MovieListSerializer(
+                get_random_selection(
+                    base_qs.filter(content_type='series'),
+                    select_size=20
+                ),
+                many=True
+            ).data,
+            'kids': MovieListSerializer(
+                get_random_selection(
+                    base_qs.filter(genre_list__icontains='Animation'),
+                    select_size=20
+                ),
+                many=True
+            ).data,
+            'animation': MovieListSerializer(
+                get_random_selection(
+                    base_qs.filter(genre_list__icontains='Animation'),
+                    select_size=20
+                ),
+                many=True
+            ).data,
+        }
+        
+        # Cache for 12 hours
+        try:
+            cache.set(cache_key, data, 43200)
+            logger.info(f"💾 CACHE SAVED: Home page data cached for 12 hours (key: {cache_key})")
+        except Exception as e:
+            logger.error(f"🚨 CACHE SET ERROR: {str(e)}")
+        
+        return Response(data)
+
+
+class MoviesPageView(APIView):
+    """
+    Consolidated endpoint for Movies page - returns years, genres, and initial movies in one request.
+    Aggressively cached for 5 minutes to ensure instant load times.
+    """
+    authentication_classes = [SafeJWTAuthentication]
+    permission_classes = [AllowAny]
+    
+    def get(self, request):
+        from datetime import datetime
+        
+        # Time-based cache key - rotates content every 12 hours
+        time_slot = datetime.now().hour // 12
+        date_str = datetime.now().strftime('%Y-%m-%d')
+        cache_key = f'movies_page_data_v2_{date_str}_{time_slot}'
+        cached_data = cache.get(cache_key)
+        
+        if cached_data:
+            return Response(cached_data)
+        
+        # Years - same logic as MovieViewSet.years
+        years = Movie.objects.exclude(year__isnull=True).values_list('year', flat=True).distinct().order_by('-year')
+        
+        # Genres - same logic as MovieViewSet.genres (with cache bypass for this aggregation)
+        all_genre_strings = Movie.objects.exclude(genre_list='').values_list('genre_list', flat=True)
+        unique_genres = set()
+        for gs in all_genre_strings:
+            if gs:
+                for genre in gs.split(','):
+                    genre = genre.strip()
+                    if genre:
+                        unique_genres.add(genre)
+        genres = sorted(list(unique_genres))
+        
+        # Initial movies data - EXCLUDE Nepali to show diverse content
+        # Use the same logic as other pages for consistency
+        base_qs = Movie.objects.filter(
+            has_active_links=True, 
+            content_type='movie'
+        ).exclude(
+            genre_list__icontains='Nepali'  # Exclude Nepali movies for diverse initial content
+        )
+        initial_movies = MovieListSerializer(
+            base_qs.order_by('-popularity', '-year')[:150],
+            many=True
+        ).data
+        
+        data = {
+            'years': list(years),
+            'genres': genres,
+            'movies': initial_movies
+        }
+        
+        # Cache for 12 hours
+        cache.set(cache_key, data, 43200)
+        
+        return Response(data)
+
+
+class SeriesPageView(APIView):
+    """
+    Consolidated endpoint for Series page - returns years, genres, and initial series in one request.
+    Aggressively cached for 5 minutes to ensure instant load times.
+    """
+    authentication_classes = [SafeJWTAuthentication]
+    permission_classes = [AllowAny]
+    
+    def get(self, request):
+        from datetime import datetime
+        
+        # Time-based cache key - rotates content every 12 hours
+        time_slot = datetime.now().hour // 12
+        date_str = datetime.now().strftime('%Y-%m-%d')
+        cache_key = f'series_page_data_v1_{date_str}_{time_slot}'
+        cached_data = cache.get(cache_key)
+        
+        if cached_data:
+            return Response(cached_data)
+        
+        # Years
+        years = Movie.objects.exclude(year__isnull=True).values_list('year', flat=True).distinct().order_by('-year')
+        
+        # Genres
+        all_genre_strings = Movie.objects.exclude(genre_list='').values_list('genre_list', flat=True)
+        unique_genres = set()
+        for gs in all_genre_strings:
+            if gs:
+                for genre in gs.split(','):
+                    genre = genre.strip()
+                    if genre:
+                        unique_genres.add(genre)
+        genres = sorted(list(unique_genres))
+        
+        # Initial series data
+        base_qs = Movie.objects.filter(has_active_links=True, content_type='series')
+        initial_series = MovieListSerializer(
+            base_qs.order_by('-popularity', '-year')[:150],
+            many=True
+        ).data
+        
+        data = {
+            'years': list(years),
+            'genres': genres,
+            'series': initial_series
+        }
+        
+        # Cache for 5 minutes (300 seconds)
+        cache.set(cache_key, data, 43200)  # 12 hours
+        
+        return Response(data)
+
+
+class KidsPageView(APIView):
+    """
+    Consolidated endpoint for Kids page - returns years, genres, and initial kids content in one request.
+    Aggressively cached for 5 minutes to ensure instant load times.
+    """
+    authentication_classes = [SafeJWTAuthentication]
+    permission_classes = [AllowAny]
+    
+    def get(self, request):
+        from datetime import datetime
+        
+        # Time-based cache key - rotates content every 12 hours
+        time_slot = datetime.now().hour // 12
+        date_str = datetime.now().strftime('%Y-%m-%d')
+        cache_key = f'animation_page_data_v2_{date_str}_{time_slot}'
+        cached_data = cache.get(cache_key)
+        
+        if cached_data:
+            return Response(cached_data)
+        
+        # Years
+        years = Movie.objects.exclude(year__isnull=True).values_list('year', flat=True).distinct().order_by('-year')
+        
+        # Genres
+        all_genre_strings = Movie.objects.exclude(genre_list='').values_list('genre_list', flat=True)
+        unique_genres = set()
+        for gs in all_genre_strings:
+            if gs:
+                for genre in gs.split(','):
+                    genre = genre.strip()
+                    if genre:
+                        unique_genres.add(genre)
+        genres = sorted(list(unique_genres))
+        
+        # Initial kids content (Animation genre)
+        base_qs = Movie.objects.filter(has_active_links=True, genre_list__icontains='Animation')
+        initial_kids = MovieListSerializer(
+            base_qs.order_by('-popularity', '-year')[:150],
+            many=True
+        ).data
+        
+        data = {
+            'years': list(years),
+            'genres': genres,
+            'animation': initial_kids
+        }
+        
+        # Cache for 5 minutes (300 seconds)
+        cache.set(cache_key, data, 43200)  # 12 hours
+        
+        return Response(data)
+
+
+class TrendingPageView(APIView):
+    """
+    Consolidated endpoint for Trending page - returns years, genres, and initial trending content in one request.
+    Aggressively cached for 5 minutes to ensure instant load times.
+    """
+    authentication_classes = [SafeJWTAuthentication]
+    permission_classes = [AllowAny]
+    
+    def get(self, request):
+        from datetime import datetime
+        
+        # Time-based cache key - rotates content every 12 hours
+        time_slot = datetime.now().hour // 12
+        date_str = datetime.now().strftime('%Y-%m-%d')
+        cache_key = f'trending_page_data_v1_{date_str}_{time_slot}'
+        cached_data = cache.get(cache_key)
+        
+        if cached_data:
+            return Response(cached_data)
+        
+        # Years
+        years = Movie.objects.exclude(year__isnull=True).values_list('year', flat=True).distinct().order_by('-year')
+        
+        # Genres
+        all_genre_strings = Movie.objects.exclude(genre_list='').values_list('genre_list', flat=True)
+        unique_genres = set()
+        for gs in all_genre_strings:
+            if gs:
+                for genre in gs.split(','):
+                    genre = genre.strip()
+                    if genre:
+                        unique_genres.add(genre)
+        genres = sorted(list(unique_genres))
+        
+        # Initial trending content (by cached likes count)
+        base_qs = Movie.objects.filter(has_active_links=True)
+        initial_trending = MovieListSerializer(
+            base_qs.order_by('-cached_likes_count', '-popularity', '-year')[:150],
+            many=True
+        ).data
+        
+        data = {
+            'years': list(years),
+            'genres': genres,
+            'trending': initial_trending
+        }
+        
+        # Cache for 5 minutes (300 seconds)
+        cache.set(cache_key, data, 43200)  # 12 hours
+        
+        return Response(data)
 
 class UserWatchlistViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
     serializer_class = UserWatchlistSerializer
 
     def get_queryset(self):
-        return UserWatchlist.objects.filter(user=self.request.user)
+        return UserWatchlist.objects.filter(user=self.request.user).select_related('movie')
+
+    def create(self, request, *args, **kwargs):
+        # Idempotent creation - if it exists, return success(200) instead of error(400)
+        movie_id = request.data.get('movie')
+        if not movie_id:
+            return Response({"error": "Movie ID is required"}, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Check if already exists
+        existing = UserWatchlist.objects.filter(user=request.user, movie_id=movie_id).first()
+        if existing:
+            serializer = self.get_serializer(existing)
+            return Response(serializer.data, status=status.HTTP_200_OK)
+
+        # Limit to 12 items per user to optimize Supabase free tier usage
+        MAX_WATCHLIST_ITEMS = 12
+        current_count = UserWatchlist.objects.filter(user=request.user).count()
+        if current_count >= MAX_WATCHLIST_ITEMS:
+            return Response({
+                "error": "You can only add 12 movies to your watchlist. Remove any movies to add more."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        return super().create(request, *args, **kwargs)
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
@@ -38,7 +434,29 @@ class UserFavoriteViewSet(viewsets.ModelViewSet):
     serializer_class = UserFavoriteSerializer
 
     def get_queryset(self):
-        return UserFavorite.objects.filter(user=self.request.user)
+        return UserFavorite.objects.filter(user=self.request.user).select_related('movie')
+
+    def create(self, request, *args, **kwargs):
+        # Idempotent creation - if it exists, return success(200) instead of error(400)
+        movie_id = request.data.get('movie')
+        if not movie_id:
+            return Response({"error": "Movie ID is required"}, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Check if already exists
+        existing = UserFavorite.objects.filter(user=request.user, movie_id=movie_id).first()
+        if existing:
+            serializer = self.get_serializer(existing)
+            return Response(serializer.data, status=status.HTTP_200_OK)
+
+        # Limit to 12 items per user to optimize Supabase free tier usage
+        MAX_FAVORITE_ITEMS = 12
+        current_count = UserFavorite.objects.filter(user=request.user).count()
+        if current_count >= MAX_FAVORITE_ITEMS:
+            return Response({
+                "error": "You can only add 12 movies to your favorites. Remove any movies to add more."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        return super().create(request, *args, **kwargs)
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
@@ -48,35 +466,49 @@ class WatchHistoryViewSet(viewsets.ModelViewSet):
     serializer_class = WatchHistorySerializer
 
     def get_queryset(self):
-        return WatchHistory.objects.filter(user=self.request.user)
+        return WatchHistory.objects.filter(user=self.request.user).select_related('movie').order_by('-last_watched')[:8]
 
     @action(detail=False, methods=['delete'])
     def clear_all(self, request):
         WatchHistory.objects.filter(user=request.user).delete()
-        return Response({"message": "Watch history cleared successfully."}, status=status.HTTP_204_NO_CONTENT)
+        return Response({'status': 'success'}, status=status.HTTP_204_NO_CONTENT)
 
     def create(self, request, *args, **kwargs):
+        # Custom create to handle update-or-create logic for history
         movie_id = request.data.get('movie')
-        if not movie_id:
-            return Response({"movie": ["This field is required."]}, status=status.HTTP_400_BAD_REQUEST)
+        progress = request.data.get('progress', 0)
+        current_time = request.data.get('current_time', 0)
+        season = request.data.get('season')
+        episode = request.data.get('episode')
 
-        try:
-            obj, created = WatchHistory.objects.update_or_create(
-                user=request.user,
-                movie_id=movie_id,
-                defaults={
-                    'progress': request.data.get('progress', 0),
-                    'current_time': request.data.get('current_time', 0),
-                    'season': request.data.get('season'),
-                    'episode': request.data.get('episode'),
-                    'last_watched': timezone.now()
-                }
-            )
-            serializer = self.get_serializer(obj)
-            return Response(serializer.data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
-        except Exception as e:
-            print(f"❌ Error in WatchHistory create: {str(e)}")
-            return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        if not movie_id:
+            return Response({"error": "Movie ID required"}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Update existing or create new
+        history, created = WatchHistory.objects.update_or_create(
+            user=request.user,
+            movie_id=movie_id,
+            defaults={
+                'progress': progress,
+                'current_time': current_time,
+                'season': season,
+                'episode': episode,
+                'last_watched': timezone.now()
+            }
+        )
+        
+        # Automatically limit watch history to 8 items per user
+        # This prevents database bloat and keeps Supabase free tier usage low
+        MAX_WATCH_HISTORY = 8
+        user_history = WatchHistory.objects.filter(user=request.user).order_by('-last_watched')
+        if user_history.count() > MAX_WATCH_HISTORY:
+            # Delete old items beyond the limit
+            # Can't delete sliced queryset directly, so get IDs first
+            ids_to_delete = list(user_history[MAX_WATCH_HISTORY:].values_list('id', flat=True))
+            WatchHistory.objects.filter(id__in=ids_to_delete).delete()
+        
+        serializer = self.get_serializer(history)
+        return Response(serializer.data, status=status.HTTP_200_OK)
 
     def perform_create(self, serializer):
         # This is now handled by our manual create override
@@ -87,7 +519,9 @@ import threading
 import urllib.parse
 import requests
 import re
+import logging # Added logging
 
+logger = logging.getLogger(__name__)
 
 class ReviewViewSet(viewsets.ModelViewSet):
     permission_classes = [AllowAny]
@@ -104,15 +538,58 @@ class ReviewViewSet(viewsets.ModelViewSet):
             return [IsAuthenticated()]
         return [AllowAny()]
 
+    def create(self, request, *args, **kwargs):
+        print(f"\n📝 Review Creation Attempt")
+        print(f"👤 User: {request.user} (ID: {request.user.id if request.user.is_authenticated else 'Anon'})")
+        print(f"🔑 Auth: {request.auth}")
+        print(f"📦 Data: {request.data}")
+        
+        try:
+            serializer = self.get_serializer(data=request.data)
+            if not serializer.is_valid():
+                print(f"❌ Validation Errors: {serializer.errors}")
+                return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+                
+            self.perform_create(serializer)
+            headers = self.get_success_headers(serializer.data)
+            print(f"✅ Review Created Successfully: ID {serializer.data.get('id')}")
+            return Response(serializer.data, status=status.HTTP_201_CREATED, headers=headers)
+        except Exception as e:
+            print(f"❌ Exception during review creation: {e}")
+            import traceback
+            traceback.print_exc()
+            raise e
+
     def perform_create(self, serializer):
         # Allow multiple reviews per user
         serializer.save(user=self.request.user)
 
     def update(self, request, *args, **kwargs):
+        print(f"\n📝 Review Edit Attempt")
+        print(f"👤 User: {request.user}")
+        print(f"📦 Data: {request.data}")
+        
         instance = self.get_object()
         if instance.user != request.user:
+            print(f"❌ Permission Denied: User {request.user.id} tried to edit Review {instance.id} by User {instance.user.id}")
             return Response({"error": "You can only edit your own reviews."}, status=status.HTTP_403_FORBIDDEN)
-        return super().update(request, *args, **kwargs)
+            
+        try:
+            # Partial=True allows updating just rating/comment without sending movie ID again
+            kwargs['partial'] = True
+            serializer = self.get_serializer(instance, data=request.data, partial=True)
+            if not serializer.is_valid():
+                print(f"❌ Edit Validation Errors: {serializer.errors}")
+                return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+                
+            self.perform_update(serializer)
+            print(f"✅ Review Updated Successfully: ID {instance.id}")
+            return Response(serializer.data)
+        except Exception as e:
+             print(f"❌ Exception during review update: {e}")
+             import traceback
+             traceback.print_exc()
+             raise e
 
     def destroy(self, request, *args, **kwargs):
         instance = self.get_object()
@@ -157,63 +634,252 @@ class MovieInteractionViewSet(viewsets.ModelViewSet):
 
 
 class MovieViewSet(viewsets.ReadOnlyModelViewSet):
-    queryset = Movie.objects.all().prefetch_related('links', 'reviews')
-    serializer_class = MovieSerializer
+    queryset = Movie.objects.none() # Set in get_queryset
     lookup_field = 'imdb_id'
-    pagination_class = CursorPaginationExample
+    pagination_class = StandardCursorPagination
+    authentication_classes = [SafeJWTAuthentication]
+
+    def get_serializer_class(self):
+        if self.action == 'list':
+            return MovieListSerializer
+        return MovieSerializer
 
     def list(self, request, *args, **kwargs):
+        # EGRESS OPTIMIZATION: Cache responses for 1 hour (3600 seconds)
+        # This dramatically reduces Supabase egress by serving cached responses
+        # Only caches non-search, non-paginated requests (cursor=None, search=None)
+        # Expected reduction: 80% egress savings for browsing users
+        from django.core.cache import cache
+        from django.utils.encoding import force_str
+        import hashlib
+        
+        # Generate cache key from query params
+        cursor = request.query_params.get('cursor')
+        search = request.query_params.get('search')
+        
+        # Only cache initial page loads without search (most common use case)
+        if not cursor and not search:
+            cache_key_raw = f"movie_list_{request.query_params.urlencode()}"
+            cache_key = f"view_{hashlib.md5(force_str(cache_key_raw).encode()).hexdigest()}"
+            
+            cached_response = cache.get(cache_key)
+            if cached_response:
+                return Response(cached_response)
+        
         ordering = request.query_params.get('ordering')
-        page = request.query_params.get('page')
-        offset_param = request.query_params.get('offset')
         
         # Only use the "random slice" optimization for initial/single-page loads 
-        # (like carousels or home page hero) where no specific page/offset is requested.
-        # This prevents the "stuck on page 1" bug in paginated grids.
-        if ordering == 'random' and (not page or page == '1') and (not offset_param or offset_param == '0'):
-            queryset = self.filter_queryset(self.get_queryset())
+        # (like carousels or home page hero) where no specific offset/cursor is requested.
+        if ordering == 'random' and not cursor:
+            # Detect if any specific filters are applied
+            # Clean up query params
+            def to_int(val):
+                try:
+                    return int(val) if val else None
+                except:
+                    return None
+
+            year_from = to_int(request.query_params.get('year_from'))
+            year_to = to_int(request.query_params.get('year_to'))
+            year = to_int(request.query_params.get('year'))
+            genre = request.query_params.get('genre')
+            content_type = request.query_params.get('content_type')
+            is_kids = request.query_params.get('is_kids', 'false').lower() == 'true'
             
-            # Count caching to avoid heavy database scans on every refresh
-            # Keyed by parameters that affect the count
-            cache_key = f"count_{request.query_params.get('content_type', 'all')}_{request.query_params.get('year', 'all')}_{request.query_params.get('year_min', 'all')}_{request.query_params.get('year_max', 'all')}_{request.query_params.get('genre', 'all')}_{request.query_params.get('is_kids', 'false')}_{request.query_params.get('is_upcoming', 'false')}"
-            count = cache.get(cache_key)
+            exclude_ids_raw = request.query_params.get('exclude_ids', '')
+            exclude_ids = [id.strip() for id in exclude_ids_raw.split(',') if id.strip()]
             
-            if count is None:
-                # Optimized: Strip ordering and prefetches before counting
-                count = queryset.order_by().count()
-                cache.set(cache_key, count, 3600) # Cache for 1 hour
+            exclude_titles_raw = request.query_params.get('exclude_titles', '')
+            exclude_titles = [t.strip().lower() for t in exclude_titles_raw.split(',') if t.strip()]
             
+            has_filters = any([year_from, year_to, year, genre])
+            
+            from recommendations.utils import get_tmdb_list
+            from recommendations.views import get_random_movies, GENRE_MAP
+            import random
+            from concurrent.futures import ThreadPoolExecutor
+            
+            results_pool = []
+            pool_imdb_ids = set(exclude_ids)
+            pool_titles = set(exclude_titles)
+            
+            # Helper to fetch TMDB pages in parallel
+            def fetch_tmdb_pages(category, media_type, genre_id=None, year=None, year_from=None, year_to=None, num_pages=15):
+                titles = []
+                with ThreadPoolExecutor(max_workers=10) as executor:
+                    futures = [
+                        executor.submit(get_tmdb_list, category, media_type, page=p, genre_id=genre_id, year=year, year_from=year_from, year_to=year_to)
+                        for p in range(1, num_pages + 1)
+                    ]
+                    for future in futures:
+                        try:
+                            items = future.result()
+                            if items:
+                                titles.extend([item['title'] for item in items])
+                        except Exception as e:
+                            print(f"Error fetching TMDB page: {e}")
+                return list(set(titles)) # Deduplicate titles
+
+            # SCENARIO A: No Filters - Personalization / Trending
+            if not has_filters:
+                # 1. Personalization for authenticated users
+                if request.user.is_authenticated:
+                    user = request.user
+                    history_ids = WatchHistory.objects.filter(user=user).exclude(movie_id__in=exclude_ids).values_list('movie_id', flat=True)
+                    favorite_ids = UserFavorite.objects.filter(user=user).exclude(movie_id__in=exclude_ids).values_list('movie_id', flat=True)
+                    watchlist_ids = UserWatchlist.objects.filter(user=user).exclude(movie_id__in=exclude_ids).values_list('movie_id', flat=True)
+                    
+                    interacted_ids = list(set(list(history_ids) + list(favorite_ids) + list(watchlist_ids)))
+                    
+                    if interacted_ids:
+                        p_query = Q(imdb_id__in=interacted_ids, has_active_links=True)
+                        p_query &= ~Q(imdb_id__in=exclude_ids)
+                        if content_type: p_query &= Q(content_type=content_type)
+                        if is_kids: p_query &= Q(genre_list__icontains='Animation')
+                        
+                        personal_pool = list(Movie.objects.filter(p_query).distinct()[:50])
+                        for m in personal_pool:
+                            if m.title.lower() not in pool_titles:
+                                results_pool.append(m)
+                                pool_imdb_ids.add(m.imdb_id)
+                                pool_titles.add(m.title.lower())
+
+                # 2. Trending/Popular fallback (Fetch Deep: 20 pages ~ 400 items)
+                if len(results_pool) < 20:
+                    tmdb_titles = fetch_tmdb_pages('trending', content_type or 'movie', num_pages=20)
+                    if not tmdb_titles:
+                        tmdb_titles = fetch_tmdb_pages('popular', content_type or 'movie', num_pages=20)
+                    
+                    if tmdb_titles:
+                        # Batch query for efficiency
+                        t_query = Q(title__in=tmdb_titles, has_active_links=True)
+                        if content_type: t_query &= Q(content_type=content_type)
+                        if is_kids: t_query &= Q(genre_list__icontains='Animation')
+                        
+                        trending_pool = list(Movie.objects.filter(t_query).exclude(imdb_id__in=pool_imdb_ids).distinct()[:300])
+                        
+                        # Shuffle the candidate pool to ensure variety on refresh
+                        random.shuffle(trending_pool)
+                        
+                        for m in trending_pool:
+                            if m.title.lower() not in pool_titles:
+                                results_pool.append(m)
+                                pool_imdb_ids.add(m.imdb_id)
+                                pool_titles.add(m.title.lower())
+
+            # SCENARIO B: Filters Applied - Massive TMDB Filtered Discovery
+            else:
+                genre_id = GENRE_MAP.get(genre) if genre else None
+                
+                # Fetch Massive: 25 pages ~ 500 items (Using full range)
+                tmdb_titles = fetch_tmdb_pages(
+                    'discover', 
+                    content_type or 'movie', 
+                    genre_id=genre_id, 
+                    year=year,
+                    year_from=year_from,
+                    year_to=year_to,
+                    num_pages=25
+                )
+                
+                if tmdb_titles:
+                    f_query = Q(title__in=tmdb_titles, has_active_links=True)
+                    if content_type: f_query &= Q(content_type=content_type)
+                    if is_kids: f_query &= Q(genre_list__icontains='Animation')
+                    if year: 
+                        f_query &= Q(year=year)
+                    else:
+                        if year_from: f_query &= Q(year__gte=year_from)
+                        if year_to: f_query &= Q(year__lte=year_to)
+                    
+                    filtered_tmdb_pool = list(Movie.objects.filter(f_query).exclude(imdb_id__in=pool_imdb_ids).distinct()[:400])
+                    
+                    # Shuffle to avoid same results on refresh
+                    random.shuffle(filtered_tmdb_pool)
+                    
+                    for m in filtered_tmdb_pool:
+                        if m.title.lower() not in pool_titles:
+                            results_pool.append(m)
+                            pool_imdb_ids.add(m.imdb_id)
+                            pool_titles.add(m.title.lower())
+
+            # 3. Last Resort: Random Sampling from local DB (Expanded padding)
+            if len(results_pool) < 20:
+                qs = Movie.objects.filter(has_active_links=True).exclude(imdb_id__in=pool_imdb_ids)
+                if content_type: qs = qs.filter(content_type=content_type)
+                
+                if year:
+                    qs = qs.filter(year=year)
+                else:
+                    if year_from: qs = qs.filter(year__gte=year_from)
+                    if year_to: qs = qs.filter(year__lte=year_to)
+                
+                if genre: qs = qs.filter(genre_list__icontains=genre)
+                if is_kids: qs = qs.filter(genre_list__icontains='Animation')
+                
+                local_ids = list(qs.values_list('imdb_id', flat=True))
+                if local_ids:
+                    sample_size = min(50, len(local_ids))
+                    sampled_ids = random.sample(local_ids, sample_size)
+                    padding = list(Movie.objects.filter(imdb_id__in=sampled_ids))
+                    for m in padding:
+                        if m.title.lower() not in pool_titles:
+                            results_pool.append(m)
+                            pool_imdb_ids.add(m.imdb_id)
+                            pool_titles.add(m.title.lower())
+
+            # Shuffle and Return
+            random.shuffle(results_pool)
             limit_param = request.query_params.get('limit') or request.query_params.get('page_size')
             limit = int(limit_param) if limit_param else 20
+            final_results = results_pool[:limit]
             
-            if count > 0:
-                import random
-                # Fast random sampling
-                pool_size = min(count, max(limit * 2, 100))
-                max_offset = max(0, count - pool_size)
-                rd_offset = random.randint(0, max_offset)
-                
-                # Fetch a pool of candidates - Stripping order_by here makes the slice query faster
-                candidates = list(queryset.order_by()[rd_offset:rd_offset + pool_size])
-                random.shuffle(candidates)
-                result_slice = candidates[:limit]
-                
-                serializer = self.get_serializer(result_slice, many=True)
+            serializer = self.get_serializer(final_results, many=True)
+            return Response({
+                'count': len(results_pool),
+                'next': None,
+                'previous': None,
+                'results': serializer.data
+            })
+
+            
+        # Return only up to 100 movies/TV shows as requested for performance
+        # We handle this by limiting the queryset if no cursor is present (initial load)
+        if not cursor:
+            queryset = self.filter_queryset(self.get_queryset())
+            
+            # Optimization: for simple suggestions/lookups, return directly to preserve relevance order
+            # and bypass pagination overhead/ordering overrides
+            is_simple = request.query_params.get('simple', 'false').lower() == 'true'
+            if is_simple:
+                limit_param = request.query_params.get('limit') or request.query_params.get('page_size')
+                limit = int(limit_param) if limit_param else 8
+                results = queryset[:limit]
+                serializer = self.get_serializer(results, many=True)
                 return Response({
-                    'count': count,
+                    'count': queryset.count(),
                     'next': None,
                     'previous': None,
                     'results': serializer.data
                 })
-            else:
-                return Response({
-                    'count': 0,
-                    'next': None,
-                    'previous': None,
-                    'results': []
-                })
+
+            # For standard listing pages, limit to 100 total
+            # Cursor pagination will naturally handle the rest if users keep scrolling,
+            # but we want to encourage search for deeper results.
+            # However, the user specifically asked for "return only 100 movies and tv-shows"
+            # so we will limit the base queryset.
+            self.queryset = queryset[:100]
+        
+        # Call parent list method
+        response = super().list(request, *args, **kwargs)
+        
+        # Cache the response if it's a cacheable request
+        if not cursor and not search and response.status_code == 200:
+            cache_key_raw = f"movie_list_{request.query_params.urlencode()}"
+            cache_key = f"view_{hashlib.md5(force_str(cache_key_raw).encode()).hexdigest()}"
+            cache.set(cache_key, response.data, 43200)  # Cache for 12 hours
             
-        return super().list(request, *args, **kwargs)
+        return response
 
     @action(detail=True, methods=['get'])
     def user_status(self, request, imdb_id=None):
@@ -240,8 +906,50 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
             "interaction_type": interaction_type
         })
     
+    @action(detail=True, methods=['get'])
+    def tmdb_metadata(self, request, imdb_id=None):
+        """
+        Fetch TMDB metadata (synopsis, directors, etc.) independently.
+        Used for lazy-loading on the frontend to improve initial page load.
+        """
+        movie = self.get_object()
+        from streaming.services import TMDBService
+        
+        tmdb_data = TMDBService.get_movie_details(
+            movie.imdb_id,
+            movie.content_type
+        )
+        
+        if not tmdb_data:
+            return Response({"error": "Metadata not found"}, status=status.HTTP_404_NOT_FOUND)
+            
+        return Response(tmdb_data)
+    
     def get_queryset(self):
-        queryset = Movie.objects.all().prefetch_related('links', 'reviews')
+        # PERFORMANCE: Skip heavy annotations for suggestions/simple lookups
+        is_simple = self.request.query_params.get('simple', 'false').lower() == 'true'
+        
+        if is_simple:
+            # For simple/suggestion queries, only fetch minimal fields
+            queryset = Movie.objects.filter(links__is_active=True).distinct().only(
+                'imdb_id', 'title', 'year', 'poster_url', 'content_type'
+            )
+        else:
+            # Use cached fields instead of expensive annotations
+            # These are automatically updated by signals when interactions/reviews change
+            queryset = Movie.objects.all()
+        
+        # Only prefetch links when viewing the detail (which uses MovieSerializer)
+        if self.action == 'retrieve':
+            from django.db.models import Prefetch
+            queryset = queryset.prefetch_related(
+                Prefetch('links', queryset=StreamingLink.objects.filter(is_active=True))
+            )
+        
+        # GLOBAL FILTER: Only show items that have at least one active streaming link
+        # This ensures every movie/TV show shown is actually playable
+        # PERFORMANCE: Use the denormalized has_active_links field to avoid expensive joins/distinct
+        queryset = queryset.filter(has_active_links=True)
         content_type = self.request.query_params.get('content_type')
         search = self.request.query_params.get('search')
         year = self.request.query_params.get('year')
@@ -249,25 +957,74 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
         is_upcoming = self.request.query_params.get('is_upcoming')
 
         # DEFAULT: Exclude upcoming content from main lists unless is_upcoming=true is passed
+        current_year = timezone.now().year
         if is_upcoming and is_upcoming.lower() == 'true':
-            # Include status='Upcoming' OR year >= 2026
-            queryset = queryset.filter(Q(status='Upcoming') | Q(year__gte=2026))
+            # Include status='Upcoming' OR year > current_year
+            queryset = queryset.filter(Q(status='Upcoming') | Q(year__gt=current_year))
         else:
-            # Exclude status='Upcoming' AND year >= 2026
-            queryset = queryset.exclude(status='Upcoming').exclude(year__gte=2026)
+            # Exclude status='Upcoming' AND year > current_year
+            queryset = queryset.exclude(status='Upcoming').exclude(year__gt=current_year)
 
         if content_type:
             queryset = queryset.filter(content_type=content_type)
 
         if search:
             from django.db.models import Case, When, Value, IntegerField
-            queryset = queryset.filter(title__icontains=search)
+            
+            # Normalize search query
+            search_lower = search.lower().strip()
+            search_words = [w for w in search_lower.split() if len(w) > 1]
+            
+            # Build the filter: title or plot contains the search term
+            title_filter = Q(title__icontains=search_lower)
+            # Optimization: Skip plot search for suggestions (simple=true) to increase accuracy
+            plot_filter = Q()
+            if not is_simple and hasattr(Movie, 'plot'):
+                plot_filter = Q(plot__icontains=search_lower)
+            
+            # For multi-word searches, also check if all words are present
+            if len(search_words) > 1:
+                # Check if all words appear in title (in any order)
+                word_filters = Q()
+                for word in search_words:
+                    word_filters &= Q(title__icontains=word)
+                title_filter = title_filter | word_filters
+            
+            queryset = queryset.filter(title_filter | plot_filter)
+            
+            # Enhanced relevance scoring (Lower Value = Higher Priority)
+            relevance_cases = [
+                # 1. Exact title match (highest priority)
+                When(title__iexact=search_lower, then=Value(1)),
+                # 2. Title starts with search term
+                When(title__istartswith=search_lower, then=Value(2)),
+            ]
+            
+            # 3. Whole Word Match (Case Insensitive)
+            # Higher priority than "contains" but lower than "starts with"
+            # We can approximate this by checking for space before the word
+            relevance_cases.append(When(title__icontains=f" {search_lower}", then=Value(3)))
+            
+            # 4. Exact word match for multi-word queries (all words present)
+            if len(search_words) > 1:
+                all_words_condition = Q()
+                for word in search_words:
+                    all_words_condition &= Q(title__icontains=word)
+                relevance_cases.append(When(all_words_condition, then=Value(4)))
+            
+            # 5. Title contains search term anywhere
+            relevance_cases.append(When(title__icontains=search_lower, then=Value(5)))
+            
+            # 6. Plot/description contains search term (lower priority, only for main search)
+            if not is_simple and hasattr(Movie, 'plot'):
+                relevance_cases.append(When(plot__icontains=search_lower, then=Value(10)))
+            
+
+            
             queryset = queryset.annotate(
                 relevance=Case(
-                    When(title__iexact=search, then=Value(1)),
-                    When(title__istartswith=search, then=Value(2)),
-                    When(title__icontains=search, then=Value(3)),
-                    default=Value(4),
+                    *relevance_cases,
+                    default=Value(10),
                     output_field=IntegerField(),
                 )
             )
@@ -300,12 +1057,20 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
         ordering = self.request.query_params.get('ordering')
         if search:
             # Always prioritize relevance when searching
+            order_fields = ['relevance']
             if ordering:
-                fields = ordering.split(',')
-                fields = [f.replace('id', 'imdb_id') if f == 'id' or f == '-id' else f for f in fields]
-                queryset = queryset.order_by('relevance', *fields)
-            else:
-                queryset = queryset.order_by('relevance', '-year', '-imdb_id')
+                requested = [f.replace('id', 'imdb_id') if f == 'id' or f == '-id' else f for f in ordering.split(',')]
+                # Avoid redundant sorting
+                requested = [f for f in requested if f != 'relevance']
+                order_fields.extend(requested)
+            
+            # Always add tie-breakers to ensure stability and quality (Year, then ID)
+            if '-year' not in order_fields and 'year' not in order_fields:
+                order_fields.append('-year')
+            if 'imdb_id' not in order_fields and '-imdb_id' not in order_fields:
+                order_fields.append('-imdb_id')
+                
+            queryset = queryset.order_by(*order_fields)
         elif ordering:
             if ordering == 'random':
                 # Variety is now handled in the list() method via random offset for speed.
@@ -371,112 +1136,70 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
         except Exception as e:
             return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-    @action(detail=False, methods=['get'], url_path='stats')
-    def stats(self, request):
-        from django.db.models import Count, Q, Avg
-        from django.utils import timezone
-        from datetime import timedelta
-        from collections import Counter
+    @action(detail=False, methods=['get'], url_path='suggestions')
+    def suggestions(self, request):
+        """
+        Ultra-fast search suggestions - single optimized query
+        """
+        from django.core.cache import cache
+        from django.db.models import Case, When, Value, IntegerField, Max
         
-        # 1. Faster Full Genre Scan categorized by content type
-        overall_genres = Counter()
-        movie_genres = Counter()
-        series_genres = Counter()
+        # Trim whitespace from query (fixes "the doctor " vs "the doctor")
+        query = request.query_params.get('q', '').strip()
         
-        # Process all movies and series
-        queryset = Movie.objects.exclude(genre_list='').values_list('content_type', 'genre_list')
-        for content_type, gl in queryset:
-            if gl:
-                genres = [g.strip() for g in gl.split(',')]
-                overall_genres.update(genres)
-                if content_type == 'movie':
-                    movie_genres.update(genres)
-                else:
-                    series_genres.update(genres)
+        # Require minimum 2 characters
+        if len(query) < 2:
+            return Response([])
         
-        top_overall_genres = dict(sorted(overall_genres.items(), key=lambda x: x[1], reverse=True)[:10])
-        top_movie_genres = dict(sorted(movie_genres.items(), key=lambda x: x[1], reverse=True)[:10])
-        top_series_genres = dict(sorted(series_genres.items(), key=lambda x: x[1], reverse=True)[:10])
-
-        # 2. Site distribution by content type
-        site_dist = {}
-        sites_qs = Movie.objects.values('source_site', 'content_type').annotate(count=Count('imdb_id'))
-        for item in sites_qs:
-            site = item['source_site'] or 'Unknown'
-            ctype = item['content_type']
-            count = item['count']
-            if site not in site_dist:
-                site_dist[site] = {'movie': 0, 'series': 0, 'total': 0}
-            site_dist[site][ctype] += count
-            site_dist[site]['total'] += count
-
-        # 3. Growth Insights
-        now = timezone.now()
-        last_24h = now - timedelta(hours=24)
-        last_7d = now - timedelta(days=7)
-        last_30d = now - timedelta(days=30)
+        # Create cache key
+        content_type = request.query_params.get('content_type', '')
+        cache_key = f'search_v3:{query.lower()}:{content_type}'
         
-        new_items_24h = Movie.objects.filter(links__last_checked__gte=last_24h).distinct().count()
-        new_items_7d = Movie.objects.filter(links__last_checked__gte=last_7d).distinct().count()
-        new_items_30d = Movie.objects.filter(links__last_checked__gte=last_30d).distinct().count()
-
-        # 4. Quality & Content Distribution
-        quality_counts = dict(
-            StreamingLink.objects.values('quality')
-            .annotate(count=Count('quality'))
-            .values_list('quality', 'count')
-        )
+        # Try cache first (10 minute TTL for instant responses)
+        cached_result = cache.get(cache_key)
+        if cached_result is not None:
+            return Response(cached_result)
         
-        year_distribution = dict(
-            Movie.objects.values('year')
-            .annotate(count=Count('year'))
-            .order_by('-year')[:10]
-            .values_list('year', 'count')
-        )
-
-        # 5. Scraper Health
-        broken_links = StreamingLink.objects.filter(is_active=False).count()
-        servers = dict(
-            StreamingLink.objects.values('server_name')
-            .annotate(count=Count('server_name'))
-            .values_list('server_name', 'count')
-        )
-
-        # 6. User Engagement
-        engagement = {
-            'total_reviews': Review.objects.count(),
-            'total_likes': MovieInteraction.objects.filter(interaction_type='like').count(),
-            'total_dislikes': MovieInteraction.objects.filter(interaction_type='dislike').count(),
-        }
-
-        stats = {
-            'total_movies': Movie.objects.filter(content_type='movie').count(),
-            'total_series': Movie.objects.filter(content_type='series').count(),
-            'total_items': Movie.objects.count(),
-            'site_distribution': site_dist,
-            'items_with_links': Movie.objects.filter(links__is_active=True).distinct().count(),
-            'total_streaming_links': StreamingLink.objects.filter(is_active=True).count(),
-            'broken_links': broken_links,
-            'engagement': engagement,
-            'genres': {
-                'overall': top_overall_genres,
-                'movie': top_movie_genres,
-                'series': top_series_genres
-            },
-            'growth': {
-                'last_24h': new_items_24h,
-                'last_7d': new_items_7d,
-                'last_30d': new_items_30d
-            },
-            'distribution': {
-                'quality': quality_counts,
-                'years': year_distribution
-            },
-            'servers': servers,
-            'last_sync': now.strftime('%Y-%m-%d %H:%M:%S')
-        }
+        # OPTIMIZED: Simplified query for maximum speed
+        # Use indexed title field with basic relevance
+        from django.db.models import Q
+        from recommendations.views import MOVIE_LIST_FIELDS
         
-        return Response(stats)
+        queryset = Movie.objects.filter(
+            title__icontains=query,
+            has_active_links=True
+        ).annotate(
+            relevance=Case(
+                # Exact match gets priority 1
+                When(title__iexact=query, then=Value(1)),
+                # Starts with gets priority 2
+                When(title__istartswith=query, then=Value(2)),
+                # Contains anywhere gets priority 3
+                default=Value(3),
+                output_field=IntegerField()
+            )
+        ).only(*MOVIE_LIST_FIELDS).order_by('relevance', '-year')[:10]
+        
+        # Convert to list and optimize poster URL (send only filename)
+        result = []
+        for movie in queryset:
+            poster = movie.poster_url
+            if poster and 'image.tmdb.org' in poster:
+                poster = poster.split('/')[-1]
+                
+            result.append({
+                'imdb_id': movie.imdb_id,
+                'title': movie.title,
+                'year': movie.year,
+                'poster': poster,
+                'content_type': movie.content_type,
+                'relevance': movie.relevance
+            })
+        
+        # Cache for 1 hour (3600 seconds) for instant subsequent searches
+        cache.set(cache_key, result, 3600)
+        
+        return Response(result)
 
     @action(detail=False, methods=['get'], url_path='years')
     def years(self, request):
@@ -507,68 +1230,200 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
                         unique_genres.add(genre)
         
         result = sorted(list(unique_genres))
-        # Cache for 1 hour
-        cache.set('unique_movie_genres', result, 3600)
+        # Cache for 12 hours
+        cache.set('unique_movie_genres', result, 43200)
         return Response(result)
 
 
 class MovieWatchView(APIView):
     """Enhanced watch view that marks problematic servers for proxy usage"""
+    authentication_classes = [SafeJWTAuthentication]
+    permission_classes = [AllowAny]
     
     def get(self, request, imdb_id):
-        movie = get_object_or_404(Movie, imdb_id=imdb_id)
+        from django.core.cache import cache
+        import logging
+        logger = logging.getLogger(__name__)
+        
+        # EGRESS OPTIMIZATION: Cache entire watch response for 12 hours
+        cache_key = f'movie_watch_{imdb_id}'
+        
+        try:
+            cached_data = cache.get(cache_key)
+            if cached_data:
+                logger.info(f"✅ CACHE HIT: MovieWatchView for {imdb_id}")
+                return Response(cached_data)
+        except Exception as e:
+            logger.warning(f"Cache read error for {imdb_id}: {e}")
+        
+        # PERFORMANCE: Use cached fields from database instead of expensive annotations
+        from django.db.models import Prefetch
+        movie = get_object_or_404(
+            Movie.objects.prefetch_related(
+                Prefetch('links', queryset=StreamingLink.objects.filter(is_active=True))
+            ), 
+            imdb_id=imdb_id
+        )
+        
         serializer = MovieSerializer(movie)
         data = serializer.data
         
         # Domains that MUST use proxy due to X-Frame-Options or other restrictions
         PROXY_DOMAINS = [
-            'luluvdo.com',
-            'dood',
-            'mixdrop',
-            'upstream',
-            'myvidplay.com',
-            'vidplay',
-            # NOTE: sysmeasuring removed - URLs in DB are incomplete (just domain, no path)
-            # Need to re-scrape to get full embed URLs
+            'vidsrc.to', 'vidsrc.pro', 'vidsrc.su', 'vidsrc.xyz', 'vidsrc.pm', 'vidsrc.cc',
+            'vsembed.su', 'vsembed.ru',
+            'vidplay.to', 'smashystream.com', 'superembed.stream', '2embed.cc', 'autoembed.cc', 'multiembed.mov'
         ]
         
-        print(f"\n{'='*60}")
-        print(f"Processing movie: {movie.title}")
-        print(f"{'='*60}")
-        
-        for link in data.get('links', []):
-            stream_url = link.get('stream_url', '').lower()
-            server_name = link.get('server_name', '').lower()
-            
-            # Check if URL contains any problematic domain
-            needs_proxy = any(domain in stream_url for domain in PROXY_DOMAINS)
-            
-            # Get the actual StreamingLink ID for proxy URL
-            try:
-                streaming_link = StreamingLink.objects.filter(
-                    movie=movie, 
-                    stream_url=link['stream_url']
-                ).first()
-                link['link_id'] = streaming_link.id if streaming_link else None
-            except:
-                link['link_id'] = None
-            
-            link['needs_proxy'] = needs_proxy
-            
-            # Debug logging
-            print(f"\nServer: {link.get('server_name')}")
-            print(f"   URL: {link.get('stream_url')[:60]}...")
-            print(f"   Link ID: {link['link_id']}")
-            print(f"   Needs Proxy: {needs_proxy}")
-            
-            if needs_proxy and link['link_id']:
-                proxy_url = f"/player/{imdb_id}/{link['link_id']}/"
-                print(f"   Proxy URL: {proxy_url}")
-            else:
-                print(f"   Direct embed (may fail)")
-        
-        print(f"{'='*60}\n")
+        # Condition: Check if this is a Nepali movie
+        is_nepali = 'Nepali' in (movie.genre_list or "") or (movie.metadata or {}).get('original_language') == 'ne'
 
+        # Priority mapping for servers (higher = better)
+        SERVER_PRIORITY = {
+            'vidsrc me': 1000,
+            'vidsrc vip': 950,
+            'multiembed hd': 900,
+            'vidsrc cc': 850,
+            'vidsrc to': 800,
+            'vidsrc su': 750,
+            'vidsrc xyz': 700,
+            'vidsrc pm': 650,
+            'vidcloud': 80,
+            'doodstream': 10,
+            'vidsrc pro': 5,
+        }
+        
+        # If Nepali, YouTube is the ONLY priority server
+        if is_nepali:
+            SERVER_PRIORITY['youtube'] = 2000
+
+        # Extract TMDB ID for certain providers
+        tmdb_id = ""
+        if movie.source_url:
+            import re
+            tmdb_match = re.search(r'/(movie|tv)/(\d+)', movie.source_url)
+            if tmdb_match:
+                tmdb_id = tmdb_match.group(2)
+
+        # INJECTION: Add standard backup servers to ensure redundancy
+        # !!! SKIP VidSrc injection for Nepali movies as requested !!!
+        backup_servers = []
+        if not is_nepali:
+            backup_servers = [
+                {'name': 'VidSrc ME', 'base': 'https://vidsrc.me/embed/', 'type': 'vidsrc_v2', 'priority': 1000},
+                {'name': 'VidSrc VIP', 'base': VSEMbed_EMBED_BASE, 'type': 'vsembed', 'priority': 950},
+                {'name': 'MultiEmbed HD', 'base': 'https://multiembed.mov/?video_id=', 'type': 'multiembed', 'priority': 900},
+                {'name': 'VidSrc CC', 'base': VSEMbed_EMBED_BASE, 'type': 'vsembed', 'priority': 850},
+                {'name': 'VidSrc TO', 'base': 'https://vidsrc.to/embed/', 'type': 'vidsrc_v2', 'priority': 800},
+                {'name': 'VidSrc SU', 'base': 'https://vidsrc.su/embed/', 'type': 'vidsrc_v2', 'priority': 750},
+                {'name': 'VidSrc XYZ', 'base': 'https://vidsrc.xyz/embed/', 'type': 'vidsrc_v2', 'priority': 700},
+                {'name': 'VidSrc PM', 'base': 'https://vidsrc.pm/v2/embed/', 'type': 'vidsrc_v2', 'priority': 650},
+                {'name': 'SuperEmbed HD', 'base': 'https://superembed.stream/embed.php?video_id=', 'type': 'superembed', 'priority': 600},
+                {'name': '2Embed', 'base': 'https://www.2embed.cc/embed/', 'type': '2embed', 'priority': 550},
+                {'name': 'SmashyStream', 'base': 'https://embed.smashystream.com/play/', 'type': 'smashystream', 'priority': 520},
+                {'name': 'AutoEmbed', 'base': 'https://player.autoembed.cc/embed/', 'type': 'autoembed', 'priority': 510},
+                {'name': 'VidSrc PRO', 'base': 'https://vidsrc.pro/v2/embed/', 'type': 'vidsrc_v2', 'priority': 500},
+            ]
+        
+        injected_links = []
+        for server in backup_servers:
+            url = ""
+            if movie.content_type == 'series':
+                if server['type'] == 'vsembed':
+                    url = f"{server['base']}tv/{imdb_id}/1-1"
+                elif server['type'] == 'vidsrc_v2':
+                    url = f"{server['base']}tv/{imdb_id}/1/1"
+                elif server['type'] == 'autoembed' and tmdb_id:
+                    url = f"{server['base']}tv/{tmdb_id}?s=1&e=1"
+                elif server['type'] == 'multiembed':
+                    url = f"{server['base']}{imdb_id}&s=1&e=1"
+                else: # 2embed
+                    url = f"https://www.2embed.cc/embedtv/{imdb_id}&s=1&e=1"
+            else:
+                if server['type'] == 'vsembed':
+                    url = f"{server['base']}movie/{imdb_id}"
+                elif server['type'] == 'autoembed' and tmdb_id:
+                    url = f"{server['base']}movie/{tmdb_id}"
+                elif server['type'] == 'multiembed':
+                    url = f"{server['base']}{imdb_id}"
+                else:
+                    url = f"{server['base']}movie/{imdb_id}"
+                
+            injected_links.append({
+                'id': f"injected_{server['name'].lower().replace(' ', '_')}",
+                'link_id': None,
+                'server_name': server['name'],
+                'stream_url': url,
+                'quality': 'HD',
+                'language': 'EN',
+                'is_active': True,
+                'priority': server['priority'],
+                'needs_proxy': False,
+                'is_injected': True
+            })
+
+        processed_links = []
+        # Add original links from the serializer (already prefetched)
+        for link in data.get('links', []):
+            link['is_injected'] = False
+            stream_url = (link.get('stream_url') or '').lower()
+            server_name = (link.get('server_name') or '').lower()
+            
+            # --- USER RULE: Only show YouTube for Nepali movies, Hide YouTube for others ---
+            if is_nepali:
+                if 'youtube' not in stream_url:
+                    continue # Hide internal embeds/VidSrc for Nepali movies
+            else:
+                if 'youtube' in stream_url:
+                    continue # Hide YouTube links for non-Nepali movies to avoid confusion
+            # ------------------------------------------------------------------------------
+
+            # Use already present 'id' from serializer instead of DB lookup
+            link['link_id'] = link.get('id')
+            if is_vidsrc_vip_or_cc(server_name, link.get('stream_url', '')):
+                link['stream_url'] = build_vsembed_url(imdb_id, movie.content_type)
+            stream_url = (link.get('stream_url') or '').lower()
+            link['needs_proxy'] = any(domain in stream_url for domain in PROXY_DOMAINS)
+            
+            # Add priority for sorting
+            prio = 0
+            for name, p in SERVER_PRIORITY.items():
+                if name in server_name:
+                    prio = p
+                    break
+            link['priority'] = prio
+            processed_links.append(link)
+        
+        # Merge Injected + Original (avoid duplicates by domain; VIP/CC share vsembed.su)
+        final_processed = processed_links.copy()
+        existing_domains = [l['stream_url'].split('/')[2] for l in processed_links if '/' in l.get('stream_url', '')]
+        existing_server_names = {(l.get('server_name') or '').lower() for l in processed_links}
+        
+        for inj in injected_links:
+            try:
+                inj_name = (inj.get('server_name') or '').lower()
+                if inj_name in existing_server_names:
+                    continue
+                inj_domain = inj['stream_url'].split('/')[2]
+                allow_shared_domain = inj_name in ('vidsrc vip', 'vidsrc cc')
+                if inj_domain not in existing_domains or allow_shared_domain:
+                    final_processed.append(inj)
+                    existing_server_names.add(inj_name)
+                    if inj_domain not in existing_domains:
+                        existing_domains.append(inj_domain)
+            except IndexError:
+                continue
+
+        # Sort links: Priority High to Low
+        final_processed.sort(key=lambda x: x.get('priority', 0), reverse=True)
+        data['links'] = final_processed
+        
+        # Cache the processed response for 12 hours (43200 seconds)
+        try:
+            cache.set(cache_key, data, 43200)
+            logger.info(f"💾 CACHE SET: MovieWatchView for {imdb_id} (12 hours)")
+        except Exception as e:
+            logger.warning(f"Cache write error for {imdb_id}: {e}")
         
         return Response(data)
 
@@ -596,15 +1451,59 @@ def player_proxy(request, imdb_id, link_id):
         episode = request.GET.get('e')
         start_time = request.GET.get('t') or request.GET.get('start')
         
-        if movie.content_type == 'series' and ('vidsrc' in stream_url.lower() or 'vidplay' in stream_url.lower()):
+        if is_vidsrc_vip_or_cc(link.server_name, stream_url):
+            stream_url = build_vsembed_url(
+                movie.imdb_id, movie.content_type, season, episode
+            )
+        elif movie.content_type == 'series' and (
+            'vidsrc' in stream_url.lower() or 'vidplay' in stream_url.lower() or 'vsembed' in stream_url.lower()
+        ):
             import re
-            # vidsrc.to / vidplay.to style: .../tv/{id}/{s}/{e}
-            if ('vidsrc.to' in stream_url.lower() or 'vidplay.to' in stream_url.lower()) and season and episode:
-                if '/tv/' in stream_url:
+            # vidsrc clones style: .../tv/{id}/{s}/{e}
+            vidsrc_clones = [
+                'vidsrc.to', 'vidsrc.xyz', 'vidsrc.pm', 'vidsrc.cc', 'vidsrc.pro', 'vidsrc.su',
+                'vidsrc.vip', 'vsembed.su', 'vsembed.ru', 'vidplay.to',
+            ]
+            if any(clone in stream_url.lower() for clone in vidsrc_clones) and season and episode:
+                if 'vsembed.su' in stream_url.lower() or 'vsembed.ru' in stream_url.lower():
+                    stream_url = re.sub(
+                        r'(/tv/[^/]+).*',
+                        r'\1/' + f'{season}-{episode}',
+                        stream_url,
+                    )
+                elif '/tv/' in stream_url:
                     stream_url = re.sub(r'(/tv/[^/]+).*', r'\1/' + f"{season}/{episode}", stream_url)
                 elif '/embed/tv/' in stream_url:
                     stream_url = re.sub(r'(/embed/tv/[^/]+).*', r'\1/' + f"{season}/{episode}", stream_url)
+                elif '/v2/embed/tv/' in stream_url:
+                    stream_url = re.sub(r'(/v2/embed/tv/[^/]+).*', r'\1/' + f"{season}/{episode}", stream_url)
             
+            # SmashyStream style
+            elif 'smashystream.com' in stream_url.lower() and season and episode:
+                tmdb_id = None
+                if movie.source_url:
+                    tmdb_match = re.search(r'/(movie|tv)/(\d+)', movie.source_url)
+                    if tmdb_match: tmdb_id = tmdb_match.group(2)
+                
+                if tmdb_id:
+                    stream_url = f"https://embed.smashystream.com/play/series?tmdb={tmdb_id}&season={season}&episode={episode}"
+                else:
+                    stream_url = f"https://embed.smashystream.com/play/series?imdb={movie.imdb_id}&season={season}&episode={episode}"
+
+            # MultiEmbed style
+            elif 'multiembed.mov' in stream_url.lower():
+                separator = '&' if '?' in stream_url else '?'
+                stream_url = f"{stream_url}{separator}video_id={movie.imdb_id}"
+                if season and episode:
+                    stream_url += f"&s={season}&e={episode}"
+
+            # SuperEmbed style
+            elif 'superembed.stream' in stream_url.lower():
+                separator = '&' if '?' in stream_url else '?'
+                stream_url = f"{stream_url}{separator}video_id={movie.imdb_id}"
+                if season and episode:
+                    stream_url += f"&season={season}&episode={episode}"
+
             # vidsrc.me style: .../embed/tv?imdb={id}&s={s}&e={e}
             elif 'vidsrc.me' in stream_url.lower() and season and episode:
                 if 's=' not in stream_url.lower():
@@ -641,6 +1540,14 @@ def player_proxy(request, imdb_id, link_id):
             
             response = requests.get(stream_url, headers=headers, timeout=15)
             embed_html = response.text
+            
+            # CRITICAL FIX for relative paths: Inject <base> tag so scripts/styles load correctly
+            if '<head>' in embed_html.lower():
+                base_tag = f'<base href="{stream_url}">'
+                embed_html = embed_html.replace('<head>', f'<head>\n    {base_tag}', 1)
+            elif '<html>' in embed_html.lower():
+                base_tag = f'<base href="{stream_url}">'
+                embed_html = embed_html.replace('<html>', f'<html>\n<head>\n    {base_tag}\n</head>', 1)
             
             # Detect "Media Unavailable" from provider (e.g. VidSrc)
             # They might return 200 with an error msg, or 404/403
@@ -701,7 +1608,9 @@ def player_proxy(request, imdb_id, link_id):
             ad_domains = [
                 'doubleclick', 'googlesyndication', 'adservice', 'adsense',
                 'topworkredbay', 'popads', 'popcash', 'adnxs', 'advertising',
-                'propellerads', 'exoclick', 'onclickads', 'adsterra'
+                'propellerads', 'exoclick', 'onclickads', 'adsterra',
+                'mobiads', 'adform', 'adbrighthub', 'adtrue', 'admaven',
+                'a-ads', 'adiquity', 'adrecover', 'adskeeper', 'popunder'
             ]
             
             # Find all script tags with src

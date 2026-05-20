@@ -1,10 +1,11 @@
-// MovieCard component - Displays movie poster with hover effects
-
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { Movie } from '../types';
+import { getPosterUrl } from '../types';  // Phase 2: Helper to construct poster URLs
 import { Badge } from './Badge';
 import { useApp } from '../context/AppContext';
+import { ShareButton } from './ShareButton';
+import { apiService } from '../services/api.service';
 
 interface MovieCardProps {
     movie: Movie;
@@ -21,8 +22,28 @@ export const MovieCard: React.FC<MovieCardProps> = ({
 }) => {
     const navigate = useNavigate();
     const { addToList, removeFromList, isInList, toggleFavorite, isFavorite } = useApp();
+    const [imdbRating, setImdbRating] = useState<number | undefined>(movie.imdb_rating);
+
+    useEffect(() => {
+        // If rating is missing (null/undefined/0), try to fetch it lazily with a staggered delay
+        // We skip -1 because it's a "negative cache" indicating no rating exists
+        if (imdbRating === undefined || imdbRating === null || imdbRating === 0) {
+            const delayTimer = setTimeout(() => {
+                apiService.getImdbRating(movie.imdb_id).then(data => {
+                    if (data && data.imdb_rating && data.imdb_rating > 0) {
+                        setImdbRating(data.imdb_rating);
+                    }
+                }).catch(() => {
+                    // Silent fail for background fetch
+                });
+            }, Math.random() * 5000); // Stagger requests up to 5 seconds
+
+            return () => clearTimeout(delayTimer);
+        }
+    }, [movie.imdb_id]);
 
     const handleClick = () => {
+        // Navigate in current tab - ad will open in popup
         navigate(`/watch/${movie.imdb_id}`);
     };
 
@@ -42,16 +63,16 @@ export const MovieCard: React.FC<MovieCardProps> = ({
 
     return (
         <div
-            className="relative group/card cursor-pointer card-hover"
+            className="relative group/card cursor-pointer card-hover movie-card"
+            data-movie-card="true"
             style={{ animationDelay: `${delay}ms` }}
             onClick={handleClick}
         >
             {/* Poster Image */}
             <div className="relative aspect-[2/3] overflow-hidden rounded-card bg-dark-800">
-                {movie.poster_url && movie.poster_url.trim() !== '' ? (
+                {getPosterUrl(movie) ? (
                     <img
-                        src={movie.poster_url}
-
+                        src={getPosterUrl(movie)}
                         alt={movie.title}
                         className="w-full h-full object-cover transition-transform duration-300 group-hover/card:scale-110"
                         loading="lazy"
@@ -75,8 +96,8 @@ export const MovieCard: React.FC<MovieCardProps> = ({
                     )}
                 </div>
 
-                {/* Action Buttons */}
-                <div className="absolute top-3 left-3 z-30 flex flex-col gap-2 opacity-0 sm:opacity-40 group-hover/card:opacity-100 transition-all duration-300 transform -translate-x-2 group-hover/card:translate-x-0">
+                {/* Action Buttons (Shifted down to make room for rating) */}
+                <div className="absolute top-9 left-2 z-30 flex flex-col gap-2 opacity-0 sm:opacity-40 group-hover/card:opacity-100 transition-all duration-300 transform -translate-x-2 group-hover/card:translate-x-0">
                     {/* My List Button */}
                     <button
                         onClick={handleListClick}
@@ -97,6 +118,13 @@ export const MovieCard: React.FC<MovieCardProps> = ({
                         )}
                     </button>
 
+                    {/* Share Button */}
+                    <ShareButton
+                        movie={movie}
+                        className="p-1 text-white/60 hover:text-white transition-all duration-500 ease-[cubic-bezier(0.4,0,0.2,1)] hover:scale-125 hover:-translate-y-1 active:scale-90 drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]"
+                        iconSize={16}
+                    />
+
                     {/* Favorite Button */}
                     <button
                         onClick={handleFavoriteClick}
@@ -116,6 +144,13 @@ export const MovieCard: React.FC<MovieCardProps> = ({
                 <div className="absolute top-2 right-2 z-20">
                     <Badge variant="type" text={movie.content_type === 'series' ? 'TV' : 'Movie'} />
                 </div>
+
+                {/* IMDb Rating Badge (Moved to Top Left) */}
+                {imdbRating && imdbRating > 0 && (
+                    <div className="absolute top-2 left-2 z-20 bg-yellow-500 text-black px-1.5 py-0.5 rounded text-[10px] font-black italic shadow-lg">
+                        ★ {imdbRating.toFixed(1)}
+                    </div>
+                )}
             </div>
 
             {/* Progress Bar */}

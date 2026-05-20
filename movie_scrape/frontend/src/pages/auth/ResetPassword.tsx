@@ -42,7 +42,7 @@ export const ResetPassword: React.FC = () => {
         setError('');
 
         try {
-            await apiService.resetPassword({ email, otp, new_password: newPassword });
+            await apiService.resetPassword({ email, otp_code: otp, new_password: newPassword });
             setSuccess(true);
 
             setTimeout(() => {
@@ -65,7 +65,7 @@ export const ResetPassword: React.FC = () => {
                 <div className="glass-dark border border-white/10 rounded-3xl p-10 shadow-2xl">
                     <div className="text-center mb-10">
                         <Link to="/" className="inline-block mb-6">
-                            <span className="text-primary text-4xl font-black tracking-tighter">StreamFlix</span>
+                            <span className="text-primary text-4xl font-black tracking-tighter">StreamMux</span>
                         </Link>
                         <h1 className="text-3xl font-black text-white tracking-tight mb-2">New Password</h1>
                         <p className="text-dark-400 font-medium">Reset your password for {email}</p>

@@ -8,24 +8,25 @@ import { SkeletonHero, SkeletonCarousel } from '../components/LoadingSpinner';
 import { apiService } from '../services/api.service';
 import { useAuth } from '../context/AuthContext';
 import { useApp } from '../context/AppContext';
-import { AIChatBot } from '../components/AIChatBot';
+import { SEOMeta } from '../components/SEOMeta';
+import { AdBanner } from '../components/AdBanner';
+import { SocialBar } from '../components/SocialBar';
 import type { Movie } from '../types';
 
 export const Home: React.FC = () => {
     const { isAuthenticated } = useAuth();
-    const { watchHistory, favorites, pageCache, setPageCacheData } = useApp();
+    const { watchHistory, favorites, myList, pageCache, setPageCacheData } = useApp();
     const homeData = pageCache['home'] || {};
 
     const [loading, setLoading] = useState(!pageCache['home']);
-    const [stage2Loading, setStage2Loading] = useState(!pageCache['home']);
-    const [stage3Loading, setStage3Loading] = useState(!pageCache['home']);
     const [heroMovies, setHeroMovies] = useState<Movie[]>(homeData.heroMovies || []);
-    const [trendingMovies, setTrendingMovies] = useState<Movie[]>(homeData.trendingMovies || []);
     const [newReleases, setNewReleases] = useState<Movie[]>(homeData.newReleases || []);
-    const [popularMovies, setPopularMovies] = useState<Movie[]>(homeData.popularMovies || []);
-    const [popularSeries, setPopularSeries] = useState<Movie[]>(homeData.popularSeries || []);
-    const [kidsMovies, setKidsMovies] = useState<Movie[]>(homeData.kidsMovies || []);
     const [animationContent, setAnimationContent] = useState<Movie[]>(homeData.animationContent || []);
+    const [trendingContent, setTrendingContent] = useState<Movie[]>(homeData.trendingContent || []);
+    const [hollywoodMovies, setHollywoodMovies] = useState<Movie[]>(homeData.hollywoodMovies || []);
+    const [bollywoodMovies, setBollywoodMovies] = useState<Movie[]>(homeData.bollywoodMovies || []);
+    const [allTimePopular, setAllTimePopular] = useState<Movie[]>(homeData.allTimePopular || []);
+    const [allTimeBestTv, setAllTimeBestTv] = useState<Movie[]>(homeData.allTimeBestTv || []);
     const [recommendedMovies, setRecommendedMovies] = useState<Movie[]>([]);
     const [recsLoading, setRecsLoading] = useState(false);
 
@@ -38,7 +39,7 @@ export const Home: React.FC = () => {
         const fetchRecs = async () => {
             try {
                 setRecsLoading(true);
-                const res = await apiService.getRecommendations();
+                const res = await apiService.getRecommendations(undefined, undefined, isAuthenticated);
                 setRecommendedMovies(res);
             } catch (error) {
                 console.error("Failed to fetch recommendations", error);
@@ -49,75 +50,41 @@ export const Home: React.FC = () => {
         };
 
         fetchRecs();
-    }, [isAuthenticated, watchHistory.length, favorites.length]);
+    }, [isAuthenticated, watchHistory.length, favorites.length, myList.length]);
 
     const loadContent = async () => {
         try {
-            // STAGE 1: Ultra-Fast Content (Hero + Trending) - The core visual experience
-            const [
-                heroData,
-                trendingData
-            ] = await Promise.all([
-                apiService.getMovies({ content_type: 'movie', year_max: 2025, limit: 20, ordering: '-popularity' }),
-                apiService.getDiscover('trending')
-            ]);
+            // OPTIMIZED: Single API call instead of 5 separate calls
+            const homeData = await apiService.getHomeData();
 
-            // Set Stage 1 State
-            const validHeroMovies = [
-                ...heroData.results.filter(m => !!m.poster_url).slice(0, 10)
-            ].sort(() => Math.random() - 0.5);
+            // Set all state at once
+            setHeroMovies(homeData.hero || []);
+            setNewReleases(homeData.new_releases || []);
+            setAnimationContent(homeData.animation || []);
+            setTrendingContent(homeData.trending || []);
+            setHollywoodMovies(homeData.hollywood || []);
+            setBollywoodMovies(homeData.bollywood || []);
+            setAllTimePopular(homeData.all_time_popular || []);
+            setAllTimeBestTv(homeData.all_time_best_tv || []);
 
-            setHeroMovies(validHeroMovies);
-            setTrendingMovies(trendingData);
-
-            // Immediately show Hero and Trending
+            // Immediately show content
             setLoading(false);
-
-            // STAGE 2: Primary Horizontal Carousels
-            const [
-                newReleasesData,
-                seriesData,
-                popularMoviesData
-            ] = await Promise.all([
-                apiService.getDiscover('new', 'movie'),
-                apiService.getDiscover('popular', 'tv'),
-                apiService.getDiscover('popular', 'movie')
-            ]);
-
-            setNewReleases(newReleasesData);
-            setPopularSeries(seriesData);
-            setPopularMovies(popularMoviesData);
-            setStage2Loading(false);
-
-            // STAGE 3: Specialized Content (Kids, Animation)
-            const [
-                kidsData,
-                animationContentData
-            ] = await Promise.all([
-                apiService.getDiscover('popular', 'movie', undefined, 'kids', undefined, undefined, false),
-                apiService.getDiscover('discover', 'movie', undefined, 'kids', undefined, undefined, false)
-            ]);
-
-            setKidsMovies(kidsData);
-            setAnimationContent(animationContentData);
-            setStage3Loading(false);
 
             // Save to Context for persistent state during navigation
             setPageCacheData('home', {
-                heroMovies: validHeroMovies,
-                trendingMovies: trendingData,
-                newReleases: newReleasesData,
-                popularMovies: popularMoviesData,
-                popularSeries: seriesData,
-                kidsMovies: kidsData,
-                animationContent: animationContentData
+                heroMovies: homeData.hero,
+                newReleases: homeData.new_releases,
+                animationContent: homeData.animation,
+                trendingContent: homeData.trending,
+                hollywoodMovies: homeData.hollywood,
+                bollywoodMovies: homeData.bollywood,
+                allTimePopular: homeData.all_time_popular,
+                allTimeBestTv: homeData.all_time_best_tv,
             });
 
         } catch (error) {
             console.error('Error loading home content:', error);
             setLoading(false);
-            setStage2Loading(false);
-            setStage3Loading(false);
         }
     };
 
@@ -143,82 +110,115 @@ export const Home: React.FC = () => {
 
     return (
         <div className="min-h-screen bg-dark-900 pb-20">
+            <SEOMeta
+                title="Watch Free Movies & TV Shows Online HD - USA, UK, CA"
+                description="StreamMux - The best free streaming site to watch movies and TV shows online in HD. Safe for USA, UK, Canada viewers. No signup, no credit card. Updated daily 2026."
+                keywords="watch movies free online USA, free streaming 2026, watch TV shows free HD USA UK Canada, no signup streaming, safe movie site"
+                canonicalUrl="https://streammux.digital"
+            />
             {/* Hero Slider */}
             {heroMovies.length > 0 && <HeroSlider movies={heroMovies} />}
+
+            {/* Engagement Ad Overlay */}
+            <SocialBar />
 
             {/* Content Sections */}
             <div className="relative z-20 -mt-20 px-6 md:px-12">
                 <div className="flex flex-col md:flex-row gap-8">
                     {/* Main Content (Carousels) */}
                     <div className="flex-1 space-y-12 min-w-0 order-2 md:order-1">
-                        {/* Recommended for You */}
-                        {recsLoading ? (
-                            <SkeletonCarousel title={true} />
-                        ) : recommendedMovies.length > 0 ? (
+                        {/* 1. Hollywood Hits */}
+                        {hollywoodMovies.length > 0 && (
                             <MovieCarousel
-                                title={isAuthenticated ? "✨ Recommended for You" : "🔥 Popular Picks"}
-                                movies={recommendedMovies}
+                                title="Hollywood Hits"
+                                movies={hollywoodMovies}
+                                viewAllLink="/movies?genre=Hollywood"
                             />
-                        ) : null}
+                        )}
 
-                        {/* New Releases */}
+                         {/* New Releases */}
                         <MovieCarousel
                             title="New Releases"
                             movies={newReleases}
                             viewAllLink="/movies"
                         />
 
-                        {/* Trending Now */}
-                        <MovieCarousel
-                            title="Trending Now"
-                            movies={trendingMovies}
-                            viewAllLink="/trending"
-                        />
+                        {/* 3. Recommended for You (Hollywood’s previous slot) */}
+                        {recsLoading ? (
+                            <SkeletonCarousel title={true} />
+                        ) : (
+                            <MovieCarousel
+                                title={isAuthenticated ? "Recommended for You" : "Popular Picks"}
+                                movies={
+                                    recommendedMovies.length > 0
+                                        ? recommendedMovies
+                                        : trendingContent.slice(0, 20)
+                                }
+                            />
+                        )}
 
-                        {/* Popular TV Shows */}
-                        <MovieCarousel
-                            title="Popular TV Shows"
-                            movies={popularSeries}
-                            viewAllLink="/tv-shows"
-                        />
+                        {/* Bollywood Cinema */}
+                        {bollywoodMovies.length > 0 && (
+                            <MovieCarousel
+                                title="Bollywood Cinema"
+                                movies={bollywoodMovies}
+                                viewAllLink="/movies?genre=Bollywood"
+                            />
+                        )}
+
+                        {/* Trending Now */}
+                        {trendingContent.length > 0 && (
+                            <MovieCarousel
+                                title="Trending Now"
+                                movies={trendingContent}
+                                viewAllLink="/trending"
+                            />
+                        )}
+
+                        {/* All Time Most Popular (movies) */}
+                        {allTimePopular.length > 0 && (
+                            <MovieCarousel
+                                title="All Time Best Movies"
+                                movies={allTimePopular}
+                                viewAllLink="/movies"
+                            />
+                        )}
+
+                        {/* All Time Best TV Shows */}
+                        {allTimeBestTv.length > 0 && (
+                            <MovieCarousel
+                                title="All Time Best TV Shows"
+                                movies={allTimeBestTv}
+                                viewAllLink="/tv-shows"
+                            />
+                        )}
+
+                        {/* Animation Section */}
+                        {animationContent.length > 0 && (
+                            <MovieCarousel
+                                title="Animation"
+                                movies={animationContent}
+                                viewAllLink="/movies?genre=Animation"
+                            />
+                        )}
+
+
                     </div>
 
                     {/* Sidebar */}
-                    <aside className="md:w-72 lg:w-80 shrink-0 order-1 md:order-2">
+                    <aside className="md:w-72 lg:w-80 shrink-0 order-1 md:order-2 space-y-8">
+                        {/* Sidebar Banner Ad */}
+                        <div className="animate-fade-in flex flex-col items-center p-4 bg-dark-800/20 rounded-2xl border border-white/5">
+                            <div className="text-[10px] text-dark-400 uppercase tracking-widest mb-2 font-bold font-sans">Sponsored</div>
+                            <AdBanner spot="a179ab2096c04f398466853e958bd24" desktopSpot="76dd0e57bb1142a28b4018d6f819315a" width="300" height="250" />
+                        </div>
+
                         <ContinueWatchingSidebar />
                     </aside>
                 </div>
 
-                {/* Full Width Sections - Filling vacant space below sidebar */}
-                <div className="mt-12 space-y-12">
-                    {/* Popular Movies */}
-                    <MovieCarousel
-                        title="Popular Movies"
-                        movies={popularMovies}
-                        viewAllLink="/movies"
-                    />
 
-                    {/* Kids Choice Section */}
-                    {kidsMovies.length > 0 && (
-                        <MovieCarousel
-                            title="🧸 Kids Choice"
-                            movies={kidsMovies}
-                            viewAllLink="/kids"
-                        />
-                    )}
-
-                    {/* Animation Section */}
-                    {animationContent.length > 0 && (
-                        <MovieCarousel
-                            title="🎨 Animation"
-                            movies={animationContent}
-                            viewAllLink="/movies?genre=Animation"
-                        />
-                    )}
-                </div>
             </div>
-            {/* AI ChatBot */}
-            <AIChatBot />
         </div>
     );
 };

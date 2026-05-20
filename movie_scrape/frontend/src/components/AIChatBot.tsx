@@ -32,7 +32,7 @@ export const AIChatBot: React.FC = () => {
     const handleModeSelect = (mode: 'normal' | 'violent') => {
         setChatMode(mode);
         const initialText = mode === 'normal'
-            ? "Hi! I'm **StreamFlix AI**. 🎬 How can I help you find something great to watch today?"
+            ? "Hi! I'm **StreamMux AI**. 🎬 How can I help you find something extra special to watch today?"
             : "Hi! I'm your Daddy. \n The system choking on your incessant whining. \nFuck off and try ask me something fast Im so busy.";
 
         setChatHistory([{ role: 'bot', text: initialText }]);
@@ -49,10 +49,12 @@ export const AIChatBot: React.FC = () => {
         try {
             const response = await apiService.askAI(userMsg, chatMode);
             setChatHistory(prev => [...prev, { role: 'bot', text: response.reply }]);
-        } catch (error) {
+        } catch (error: any) {
+            console.error("ChatBot Frontend Error:", error);
+            const backendError = error.message;
             const errorText = chatMode === 'violent'
-                ? 'The system choking on your incessant whining.\n Fuck off and try again later when I am not so busy.'
-                : 'Sorry, I\'m having some trouble thinking right now. Please try again later! 🛠️';
+                ? `The system choking on your incessant whining. (${backendError})\n Fuck off and try again later when I am not so busy.`
+                : `Sorry, I'm having some trouble thinking right now. (${backendError}) Please try again later! 🛠️`;
             setChatHistory(prev => [...prev, { role: 'bot', text: errorText }]);
         } finally {
             setIsLoading(false);
@@ -120,8 +122,8 @@ export const AIChatBot: React.FC = () => {
                                 <Bot size={20} />
                             </div>
                             <div className="bot-details">
-                                <h3>{chatMode === 'violent' ? 'MurderBot AI' : 'StreamFlix AI'}</h3>
-                                <span>{chatMode === 'violent' ? 'Choose violence' : 'Powered by Gemini'}</span>
+                                <h3>{chatMode === 'violent' ? 'MurderBot AI' : 'StreamMux AI'}</h3>
+                                <span>{chatMode === 'violent' ? 'Choose violence' : 'Powered by OpenAI'}</span>
                             </div>
                         </div>
                         <div className="header-right">

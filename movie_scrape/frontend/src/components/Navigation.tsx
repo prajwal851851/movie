@@ -13,7 +13,6 @@ export const Navigation: React.FC = () => {
     const [searchQuery, setSearchQuery] = useState('');
     const [profileMenuOpen, setProfileMenuOpen] = useState(false);
     const [genreMenuOpen, setGenreMenuOpen] = useState(false);
-    const [creditsOpen, setCreditsOpen] = useState(false);
     const [genres, setGenres] = useState<string[]>([]);
     const [joinCode, setJoinCode] = useState('');
     const [joinOpen, setJoinOpen] = useState(false);
@@ -64,10 +63,11 @@ export const Navigation: React.FC = () => {
         { path: '/', label: 'Home' },
         { path: '/movies', label: 'Movies' },
         { path: '/tv-shows', label: 'TV Shows' },
-        { path: '/kids', label: 'Kids' },
-        { path: '/upcoming', label: 'Upcoming' },
-        { path: '/shuffle', label: 'Shuffle' },
         { path: '/trending', label: 'Trending' },
+        { path: '/animation', label: 'Animation' },
+        { path: '/nepali', label: 'Nepali' },
+        { path: '/recommendations', label: 'Recommendations' },
+        { path: '/shuffle', label: 'Shuffle' },
         { path: '/my-list', label: 'My List' },
         { path: '/favorites', label: 'Favorites' },
     ];
@@ -82,121 +82,159 @@ export const Navigation: React.FC = () => {
         >
             <div className={`max-w-[1440px] mx-auto pl-8 pr-4 transition-all ${isWatchPage ? 'py-2 md:py-4' : 'py-4'}`}>
                 <div className="flex items-center justify-between">
-                    {/* Logo */}
-                    <Link to="/" className="flex items-center gap-2 group">
-                        <span className="text-primary text-2xl md:text-3xl font-black group-hover:scale-105 transition-transform">StreamFlix</span>
-                    </Link>
-
-                    {/* Desktop Navigation */}
-                    <div className="hidden md:flex items-center gap-6">
-                        {navLinks.map((link) => (
-                            <Link
-                                key={link.path}
-                                to={link.path}
-                                className={`text-sm font-semibold transition-all duration-200 hover:scale-105 ${location.pathname === link.path
-                                    ? 'text-white'
-                                    : 'text-dark-300 hover:text-white'
-                                    }`}
-                            >
-                                {link.label}
+                    <div className="flex items-center">
+                        <div className="flex items-center gap-3">
+                            <Link to="/" className="flex items-center gap-2 group shrink-0">
+                                <span className="text-primary text-xl md:text-3xl font-black group-hover:scale-105 transition-transform">StreamMux</span>
                             </Link>
-                        ))}
 
-                        {/* Desktop Genre Dropdown */}
-                        <div className="relative genre-menu-container">
+                            {/* Mobile Search Button - Right after logo */}
                             <button
-                                onClick={() => setGenreMenuOpen(!genreMenuOpen)}
-                                className={`text-sm font-semibold transition-all duration-200 hover:scale-105 flex items-center gap-1 ${genreMenuOpen || location.search.includes('genre')
-                                    ? 'text-white'
-                                    : 'text-dark-300 hover:text-white'
-                                    }`}
+                                onClick={() => setSearchOpen(!searchOpen)}
+                                className="md:hidden p-2 rounded-full bg-white/5 hover:bg-white/10 transition-colors border border-white/10 group"
+                                aria-label="Search"
                             >
-                                Genres
                                 <svg
-                                    className={`w-3 h-3 transition-transform duration-300 ${genreMenuOpen ? 'rotate-180' : ''}`}
+                                    className="h-5 w-5 text-gray-400 group-hover:text-white transition-colors"
                                     fill="none"
                                     stroke="currentColor"
                                     viewBox="0 0 24 24"
                                 >
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 9l-7 7-7-7" />
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                                 </svg>
                             </button>
 
-                            {genreMenuOpen && (
-                                <div className="absolute top-full left-1/2 -translate-x-1/2 mt-4 w-64 bg-dark-900/95 backdrop-blur-2xl border border-white/10 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.5)] z-50 animate-fade-in py-2">
-                                    <div className="max-h-[350px] overflow-y-auto custom-scrollbar px-2">
-                                        {genres.map((genre) => (
-                                            <button
-                                                key={genre}
-                                                onClick={() => {
-                                                    navigate(`/movies?genre=${encodeURIComponent(genre)}`);
-                                                    setGenreMenuOpen(false);
-                                                }}
-                                                className="w-full text-left px-4 py-2.5 text-sm font-semibold text-dark-200 hover:text-white hover:bg-white/5 rounded-xl transition-all"
-                                            >
-                                                {genre}
-                                            </button>
-                                        ))}
-                                    </div>
-                                </div>
+                            {/* Back button */}
+                            {location.pathname !== '/' && (
+                                <button
+                                    onClick={() => navigate(-1)}
+                                    className="p-2 rounded-full bg-white/5 hover:bg-white/10 transition-colors border border-white/10 group"
+                                    aria-label="Go back"
+                                >
+                                    <svg
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        className="h-5 w-5 text-gray-400 group-hover:text-white transition-colors"
+                                        fill="none"
+                                        viewBox="0 0 24 24"
+                                        stroke="currentColor"
+                                    >
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                                    </svg>
+                                </button>
                             )}
                         </div>
 
-                        {/* Join Party Button */}
-                        <div className="relative">
-                            <button
-                                onClick={() => setJoinOpen(!joinOpen)}
-                                className={`text-sm font-semibold transition-all duration-200 hover:scale-105 flex items-center gap-1 ${joinOpen ? 'text-white' : 'text-dark-300 hover:text-white'}`}
-                            >
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-                                </svg>
-                                Join Party
-                            </button>
+                        {/* Desktop Navigation - Shifted to the Left */}
+                        <div className="hidden md:flex items-center gap-6 ml-10">
+                            {navLinks.map((link) => (
+                                <Link
+                                    key={link.path}
+                                    to={link.path}
+                                    className={`text-sm font-semibold transition-all duration-200 hover:scale-105 ${location.pathname === link.path
+                                        ? 'text-white'
+                                        : 'text-dark-300 hover:text-white'
+                                        }`}
+                                >
+                                    {link.label}
+                                </Link>
+                            ))}
 
-                            {joinOpen && (
-                                <div className="absolute top-full left-0 mt-4 w-48 bg-dark-900/95 backdrop-blur-2xl border border-white/10 rounded-2xl shadow-2xl p-4 z-50 animate-fade-in">
-                                    <input
-                                        type="text"
-                                        placeholder="Room Code"
-                                        value={joinCode}
-                                        onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                                        className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:border-primary focus:outline-none mb-3"
-                                        maxLength={8}
-                                    />
-                                    <button
-                                        onClick={() => {
-                                            if (joinCode.length === 8) {
-                                                navigate(`/watch-party/${joinCode}`);
-                                                setJoinOpen(false);
-                                                setJoinCode('');
-                                            } else {
-                                                alert("Room code must be exactly 8 characters long.");
-                                            }
-                                        }}
-                                        className="w-full py-2 bg-primary hover:bg-red-700 text-white font-bold text-xs rounded-xl shadow-lg transition-all"
+                            {/* Desktop Genre Dropdown */}
+                            <div className="relative genre-menu-container">
+                                <button
+                                    onClick={() => setGenreMenuOpen(!genreMenuOpen)}
+                                    className={`text-sm font-semibold transition-all duration-200 hover:scale-105 flex items-center gap-1 ${genreMenuOpen || location.search.includes('genre')
+                                        ? 'text-white'
+                                        : 'text-dark-300 hover:text-white'
+                                        }`}
+                                >
+                                    Genres
+                                    <svg
+                                        className={`w-3 h-3 transition-transform duration-300 ${genreMenuOpen ? 'rotate-180' : ''}`}
+                                        fill="none"
+                                        stroke="currentColor"
+                                        viewBox="0 0 24 24"
                                     >
-                                        Join Now
-                                    </button>
-                                </div>
-                            )}
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 9l-7 7-7-7" />
+                                    </svg>
+                                </button>
+
+                                {genreMenuOpen && (
+                                    <div className="absolute top-full left-1/2 -translate-x-1/2 mt-4 w-64 bg-dark-900/95 backdrop-blur-2xl border border-white/10 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.5)] z-50 animate-fade-in py-2">
+                                        <div className="max-h-[350px] overflow-y-auto custom-scrollbar px-2">
+                                            {genres.map((genre) => (
+                                                <button
+                                                    key={genre}
+                                                    onClick={() => {
+                                                        navigate(`/movies?genre=${encodeURIComponent(genre)}`);
+                                                        setGenreMenuOpen(false);
+                                                    }}
+                                                    className="w-full text-left px-4 py-2.5 text-sm font-semibold text-dark-200 hover:text-white hover:bg-white/5 rounded-xl transition-all"
+                                                >
+                                                    {genre}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Join Party Button */}
+                            <div className="relative">
+                                <button
+                                    onClick={() => setJoinOpen(!joinOpen)}
+                                    className={`text-sm font-semibold transition-all duration-200 hover:scale-105 flex items-center gap-1 ${joinOpen ? 'text-white' : 'text-dark-300 hover:text-white'}`}
+                                >
+                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                                    </svg>
+                                    Join Party
+                                </button>
+
+                                {joinOpen && (
+                                    <div className="absolute top-full left-0 mt-4 w-48 bg-dark-900/95 backdrop-blur-2xl border border-white/10 rounded-2xl shadow-2xl p-4 z-50 animate-fade-in">
+                                        <input
+                                            type="text"
+                                            placeholder="Room Code"
+                                            value={joinCode}
+                                            onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+                                            className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:border-primary focus:outline-none mb-3"
+                                            maxLength={8}
+                                        />
+                                        <button
+                                            onClick={() => {
+                                                if (joinCode.length === 8) {
+                                                    navigate(`/watch-party/${joinCode}`);
+                                                    setJoinOpen(false);
+                                                    setJoinCode('');
+                                                } else {
+                                                    alert("Room code must be exactly 8 characters long.");
+                                                }
+                                            }}
+                                            className="w-full py-2 bg-primary hover:bg-red-700 text-white font-bold text-xs rounded-xl shadow-lg transition-all"
+                                        >
+                                            Join Now
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
                         </div>
                     </div>
 
                     {/* Right Side Actions */}
-                    <div className="flex items-center gap-8 translate-x-1">
-                        {/* Search */}
-                        <div className="relative">
+                    <div className="flex items-center gap-4">
+                        {/* Search on the Right (Desktop) */}
+                        <div className="hidden md:flex items-center relative">
                             {searchOpen ? (
-                                <div className="flex items-center">
-                                    <div className="relative animate-slide-in-right">
+                                <div className="flex items-center animate-slide-in-right">
+                                    <div className="relative">
                                         <InstantSearch
                                             value={searchQuery}
                                             onChange={(val) => {
                                                 setSearchQuery(val);
                                             }}
                                             placeholder="Search titles..."
-                                            className="w-64"
+                                            className="w-48 lg:w-64"
                                             autoFocus
                                         />
                                     </div>
@@ -265,125 +303,115 @@ export const Navigation: React.FC = () => {
                                 </Link>
                             )}
 
-                            {/* Credit Button */}
-                            <button
-                                onClick={() => setCreditsOpen(true)}
-                                className="w-8 h-8 rounded-full border border-white/20 flex items-center justify-center text-white/60 hover:text-primary hover:border-primary transition-all font-black text-xs hover:scale-110"
-                                title="Developer Credits"
-                            >
-                                C
-                            </button>
+
                         </div>
                     </div>
                 </div>
 
-                {/* Credits Modal */}
-                {creditsOpen && (
-                    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 animate-fade-in">
-                        <div
-                            className="absolute inset-0 bg-black/80 backdrop-blur-sm"
-                            onClick={() => setCreditsOpen(false)}
-                        />
-                        <div className="relative bg-dark-900 border border-white/10 rounded-3xl p-8 max-w-md w-full shadow-2xl animate-scale-in text-center overflow-hidden">
-                            {/* Decorative background circle */}
-                            <div className="absolute -top-20 -right-20 w-40 h-40 bg-primary/20 rounded-full blur-3xl" />
-                            <div className="absolute -bottom-20 -left-20 w-40 h-40 bg-blue-500/10 rounded-full blur-3xl" />
-
-                            <div className="relative">
-                                <div className="w-20 h-20 bg-gradient-to-tr from-primary to-red-400 rounded-2xl mx-auto mb-6 flex items-center justify-center text-white text-3xl font-black shadow-xl rotate-3">
-                                    PD
-                                </div>
-                                <h3 className="text-2xl font-black text-white mb-2">Prajwal Dhital</h3>
-                                <p className="text-primary font-bold uppercase tracking-widest text-xs mb-6">Computer Engineering Student</p>
-
-                                <div className="space-y-4 text-left">
-                                    <div className="bg-white/5 rounded-2xl p-4 border border-white/5">
-                                        <h4 className="text-sm font-bold text-gray-400 uppercase tracking-tighter mb-2">Tech Stack</h4>
-                                        <div className="flex flex-wrap gap-2">
-                                            {['Python', 'Django', 'Django Rest Framework', 'React', 'PostgreSQL', 'Tailwind CSS'].map(tech => (
-                                                <span key={tech} className="px-3 py-1 bg-dark-800 rounded-full text-xs font-semibold text-white/80 border border-white/5 whitespace-nowrap">
-                                                    {tech}
-                                                </span>
-                                            ))}
-                                        </div>
-                                    </div>
-
-                                    <p className="text-dark-300 text-sm leading-relaxed px-2 italic">
-                                        "This website was crafted for learning the full potential of backend and frontend development. Focused on high-performance movie scraping and seamless user experiences."
-                                    </p>
-                                </div>
-
-                                <button
-                                    onClick={() => setCreditsOpen(false)}
-                                    className="mt-8 w-full py-3 bg-white/5 hover:bg-white/10 text-white font-bold rounded-2xl transition-all border border-white/5"
-                                >
-                                    Close
-                                </button>
+                {/* Mobile Search Bar - Appears below navbar */}
+                {searchOpen && (
+                    <div className="md:hidden mt-3 animate-slide-down">
+                        <div className="flex items-center gap-2">
+                            <div className="flex-1">
+                                <InstantSearch
+                                    value={searchQuery}
+                                    onChange={(val) => {
+                                        setSearchQuery(val);
+                                    }}
+                                    placeholder="Search movies, shows..."
+                                    className="w-full"
+                                    autoFocus
+                                />
                             </div>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setSearchOpen(false);
+                                    setSearchQuery('');
+                                }}
+                                className="p-2 text-dark-400 hover:text-white transition-all transform hover:rotate-90 shrink-0"
+                            >
+                                ✕
+                            </button>
                         </div>
                     </div>
                 )}
 
-                <div className="md:hidden mt-4 flex items-center gap-4 overflow-x-auto no-scrollbar pb-2 mask-linear-right relative">
-                    {/* Mobile Join Party Toggle */}
-                    <button
-                        onClick={() => setJoinOpen(!joinOpen)}
-                        className={`text-[13px] font-bold whitespace-nowrap transition-all duration-200 px-1 py-1 flex items-center gap-1 ${joinOpen ? 'text-white border-b-2 border-primary' : 'text-dark-300 border-b-2 border-transparent hover:text-white'}`}
-                    >
-                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-                        </svg>
-                        Join Party
-                    </button>
 
-                    {/* First 3 links: Home, Movies, TV Shows */}
-                    {navLinks.slice(0, 3).map((link) => (
-                        <Link
-                            key={link.path}
-                            to={link.path}
-                            className={`text-[13px] font-bold whitespace-nowrap transition-all duration-200 px-1 py-1 ${location.pathname === link.path
-                                ? 'text-white border-b-2 border-primary'
-                                : 'text-dark-300 border-b-2 border-transparent hover:text-white'
-                                }`}
-                        >
-                            {link.label}
-                        </Link>
-                    ))}
-
-                    {/* Mobile Genre Toggle - Now after TV Shows */}
-                    <div className="relative genre-menu-container">
+                <div className="md:hidden mt-4 relative">
+                    <div className="flex items-center gap-4 overflow-x-auto no-scrollbar pb-2 mask-linear-right relative scroll-smooth group/nav">
+                        {/* Mobile Join Party Toggle */}
                         <button
-                            onClick={() => setGenreMenuOpen(!genreMenuOpen)}
-                            className={`text-[13px] font-bold whitespace-nowrap transition-all duration-200 px-1 py-1 flex items-center gap-1 ${genreMenuOpen || location.search.includes('genre')
-                                ? 'text-white border-b-2 border-primary'
-                                : 'text-dark-300 border-b-2 border-transparent hover:text-white'
-                                }`}
+                            onClick={() => setJoinOpen(!joinOpen)}
+                            className={`text-[13px] font-bold whitespace-nowrap transition-all duration-200 px-1 py-1 flex items-center gap-1 ${joinOpen ? 'text-white border-b-2 border-primary' : 'text-dark-300 border-b-2 border-transparent hover:text-white'}`}
                         >
-                            Genres
-                            <svg
-                                className={`w-3 h-3 transition-transform duration-300 ${genreMenuOpen ? 'rotate-180' : ''}`}
-                                fill="none"
-                                stroke="currentColor"
-                                viewBox="0 0 24 24"
-                            >
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 9l-7 7-7-7" />
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
                             </svg>
+                            Join Party
                         </button>
+
+                        {/* First 3 links: Home, Movies, TV Shows */}
+                        {navLinks.slice(0, 3).map((link) => (
+                            <Link
+                                key={link.path}
+                                to={link.path}
+                                className={`text-[13px] font-bold whitespace-nowrap transition-all duration-200 px-1 py-1 ${location.pathname === link.path
+                                    ? 'text-white border-b-2 border-primary'
+                                    : 'text-dark-300 border-b-2 border-transparent hover:text-white'
+                                    }`}
+                            >
+                                {link.label}
+                            </Link>
+                        ))}
+
+                        {/* Mobile Genre Toggle - Now after TV Shows */}
+                        <div className="relative genre-menu-container">
+                            <button
+                                onClick={() => setGenreMenuOpen(!genreMenuOpen)}
+                                className={`text-[13px] font-bold whitespace-nowrap transition-all duration-200 px-1 py-1 flex items-center gap-1 ${genreMenuOpen || location.search.includes('genre')
+                                    ? 'text-white border-b-2 border-primary'
+                                    : 'text-dark-300 border-b-2 border-transparent hover:text-white'
+                                    }`}
+                            >
+                                Genres
+                                <svg
+                                    className={`w-3 h-3 transition-transform duration-300 ${genreMenuOpen ? 'rotate-180' : ''}`}
+                                    fill="none"
+                                    stroke="currentColor"
+                                    viewBox="0 0 24 24"
+                                >
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 9l-7 7-7-7" />
+                                </svg>
+                            </button>
+                        </div>
+
+                        {/* Remaining links */}
+                        {navLinks.slice(3).map((link) => (
+                            <Link
+                                key={link.path}
+                                to={link.path}
+                                className={`text-[13px] font-bold whitespace-nowrap transition-all duration-200 px-1 py-1 ${location.pathname === link.path
+                                    ? 'text-white border-b-2 border-primary'
+                                    : 'text-dark-300 border-b-2 border-transparent hover:text-white'
+                                    }`}
+                            >
+                                {link.label}
+                            </Link>
+                        ))}
                     </div>
 
-                    {/* Remaining links */}
-                    {navLinks.slice(3).map((link) => (
-                        <Link
-                            key={link.path}
-                            to={link.path}
-                            className={`text-[13px] font-bold whitespace-nowrap transition-all duration-200 px-1 py-1 ${location.pathname === link.path
-                                ? 'text-white border-b-2 border-primary'
-                                : 'text-dark-300 border-b-2 border-transparent hover:text-white'
-                                }`}
-                        >
-                            {link.label}
-                        </Link>
-                    ))}
+                    {/* Mobile Scroll Hint -> Swipe for more (Lowered to avoid overlap) */}
+                    <div className="absolute right-0 -bottom-1 w-24 pointer-events-none z-10 flex items-center justify-end pr-1">
+                        <div className="bg-gradient-to-l from-dark-900 via-dark-900/60 to-transparent pl-4 pr-1 py-0.5 transition-opacity duration-1000 opacity-100 group-hover/nav:opacity-0">
+                            <div className="flex items-center gap-1 animate-pulse-gentle opacity-60">
+                                <span className="text-[9px] font-black uppercase tracking-widest text-white/50">Swipe</span>
+                                <svg className="w-3 h-3 text-primary/60 animate-bounce-horizontal" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={4} d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                                </svg>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 {/* Mobile Genre Menu */}
@@ -482,6 +510,13 @@ export const Navigation: React.FC = () => {
                 }
                 .animate-slide-up {
                     animation: slide-up 0.3s ease-out forwards;
+                }
+                @keyframes slide-down {
+                    from { transform: translateY(-10px); opacity: 0; }
+                    to { transform: translateY(0); opacity: 1; }
+                }
+                .animate-slide-down {
+                    animation: slide-down 0.3s ease-out forwards;
                 }
             `}} />
         </nav>

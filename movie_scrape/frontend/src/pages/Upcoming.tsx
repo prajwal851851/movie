@@ -103,7 +103,7 @@ export const Upcoming: React.FC = () => {
                 <div className="flex flex-wrap items-center justify-between gap-6 pb-6 border-b border-white/10">
                     <div className="space-y-1">
                         <h2 className="text-3xl md:text-4xl font-black text-white">Upcoming</h2>
-                        <p className="text-dark-400 font-medium">Coming soon to StreamFlix</p>
+                        <p className="text-dark-400 font-medium">Coming soon to StreamMux</p>
                     </div>
 
                     <div className="flex items-center gap-6">

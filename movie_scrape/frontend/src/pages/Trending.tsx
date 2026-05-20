@@ -1,20 +1,20 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { MovieCard } from '../components/MovieCard';
-import { SkeletonGrid, SkeletonHero, SkeletonCarousel } from '../components/LoadingSpinner';
+import { AdBanner } from '../components/AdBanner';
+import { SkeletonGrid } from '../components/LoadingSpinner';
 import { InstantSearch } from '../components/InstantSearch';
-import { MovieCarousel } from '../components/MovieCarousel';
 import { FilterDropdown } from '../components/FilterDropdown';
 import { apiService } from '../services/api.service';
-import { useAuth } from '../context/AuthContext';
 import { useApp } from '../context/AppContext';
+import { SEOMeta } from '../components/SEOMeta';
 import type { Movie } from '../types';
+import { getPosterUrl } from '../types';  // Poster optimization helper
 
 const ITEMS_PER_PAGE = 54;
 
 export const Trending: React.FC = () => {
-    const { isAuthenticated } = useAuth();
-    const { watchHistory, favorites, pageCache, setPageCacheData } = useApp();
+    const { pageCache, setPageCacheData } = useApp();
 
     const [movies, setMovies] = useState<Movie[]>(pageCache['trending']?.movies || []);
     const [loading, setLoading] = useState(!pageCache['trending']);
@@ -24,8 +24,6 @@ export const Trending: React.FC = () => {
     const [searchQuery, setSearchQuery] = useState('');
     const [localSearchQuery, setLocalSearchQuery] = useState('');
     const [searchOpen, setSearchOpen] = useState(false);
-    const [recommendedMovies, setRecommendedMovies] = useState<Movie[]>([]);
-    const [recsLoading, setRecsLoading] = useState(false);
     const [genreFilter, setGenreFilter] = useState('');
     const [yearFilter, setYearFilter] = useState('');
     const [genres, setGenres] = useState<string[]>([]);
@@ -47,6 +45,7 @@ export const Trending: React.FC = () => {
             const cached = pageCache['trending'];
             setMovies(cached.movies);
             setLoading(false);
+            return; // Skip loadTrending if using cached data
         }
 
         setSearchQuery(urlSearch);
@@ -57,33 +56,39 @@ export const Trending: React.FC = () => {
         setMovies(prev => (!urlSearch && !urlGenre && !urlYear && pageCache['trending']) ? prev : []);
         setCurrentPage(1);
         setHasMore(true);
-        loadTrending(1, true, { search: urlSearch, genre: urlGenre, year: urlYear });
+
+        // Only call loadTrending if filters are applied OR no initial data
+        if (urlSearch || urlGenre || urlYear || movies.length === 0) {
+            loadTrending(1, true, { search: urlSearch, genre: urlGenre, year: urlYear });
+        }
     }, [searchParams]);
 
+    // Initial Load - OPTIMIZED: Single API call instead of 3 separate calls
     useEffect(() => {
         const init = async () => {
-            await Promise.all([loadYears(), loadGenres()]);
+            try {
+                // Single consolidated API call for years + genres + initial trending content
+                const pageData = await apiService.getTrendingPageData();
+                setYears(pageData.years);
+                setGenres(pageData.genres);
+
+                // Use initial trending content from consolidated call if no filters
+                const urlSearch = searchParams.get('search') || searchParams.get('q') || '';
+                const urlGenre = searchParams.get('genre') || '';
+                const urlYear = searchParams.get('year') || '';
+
+                if (!urlSearch && !urlGenre && !urlYear && !pageCache['trending']) {
+                    setMovies(pageData.trending);
+                    setLoading(false);
+                    setPageCacheData('trending', { movies: pageData.trending });
+                }
+            } catch (error) {
+                console.error('Error loading trending page data:', error);
+            }
         };
         init();
     }, []);
 
-    const loadYears = async () => {
-        try {
-            const yearsData = await apiService.getYears();
-            setYears(yearsData);
-        } catch (error) {
-            console.error('Error loading years:', error);
-        }
-    };
-
-    const loadGenres = async () => {
-        try {
-            const genresData = await apiService.getGenres();
-            setGenres(genresData);
-        } catch (error) {
-            console.error('Error loading genres:', error);
-        }
-    };
 
     // Handle filter changes (Debounced)
     useEffect(() => {
@@ -106,24 +111,6 @@ export const Trending: React.FC = () => {
         }, 500);
         return () => clearTimeout(timeout);
     }, [searchQuery, genreFilter, yearFilter, setSearchParams]);
-
-    // Fetch Recommendations
-    useEffect(() => {
-        const fetchRecs = async () => {
-            if (!isAuthenticated) return;
-            try {
-                setRecsLoading(true);
-                const data = await apiService.getRecommendations();
-                setRecommendedMovies(data.slice(0, 20));
-            } catch (error) {
-                console.error("Failed to fetch trending recommendations", error);
-            } finally {
-                setRecsLoading(false);
-            }
-        };
-
-        fetchRecs();
-    }, [isAuthenticated, watchHistory.length, favorites.length]);
 
     const loadTrending = async (page: number, isReset: boolean = false, overrides?: { search?: string, genre?: string, year?: string }) => {
         const currentSearch = overrides?.search !== undefined ? overrides.search : searchQuery;
@@ -211,13 +198,19 @@ export const Trending: React.FC = () => {
 
     return (
         <div className="min-h-screen bg-dark-900 pb-20">
+            <SEOMeta
+                title="Trending Movies & TV Shows - StreamMux"
+                description="Stay updated with the most popular movies and TV series globally. Stream trending content in HD on StreamMux.digital for free."
+                keywords="trending movies, popular tv shows, top 10 movies, what to watch, streammux trending, free movies online"
+                canonicalUrl="https://streammux.digital/trending"
+            />
             {/* Hero Section for Rank #1 - Only on start and no search */}
             {!searchQuery && movies.length > 0 && (
                 <div className="relative group overflow-hidden">
                     <div className="absolute inset-0 bg-gradient-to-t from-dark-900 via-transparent to-transparent z-10" />
                     <div className="h-[60vh] md:h-[70vh] lg:h-[80vh] relative">
                         <img
-                            src={movies[0].poster_url}
+                            src={getPosterUrl(movies[0])}
                             alt={movies[0].title}
                             className="w-full h-full object-cover object-top blur-[2px] opacity-40 scale-105"
                         />
@@ -236,7 +229,7 @@ export const Trending: React.FC = () => {
                                 {movies[0].title}
                             </h1>
                             <p className="text-white/70 text-lg md:text-xl max-w-2xl line-clamp-3">
-                                {movies[0].synopsis}
+                                {movies[0].synopsis || `Watch ${movies[0].title} online free in HD on StreamMux.`}
                             </p>
                             <div className="flex gap-4 pt-6">
                                 <button
@@ -275,62 +268,52 @@ export const Trending: React.FC = () => {
                             />
                         </div>
                     </div>
-                    <div className="relative flex items-center">
-                        {searchOpen ? (
-                            <div className="flex items-center gap-3 animate-fade-in bg-dark-800/80 backdrop-blur-md rounded-full px-2 py-1 ring-1 ring-white/10 shadow-2xl">
-                                <InstantSearch
-                                    value={localSearchQuery}
-                                    onChange={setLocalSearchQuery}
-                                    onSearch={(val) => {
-                                        setSearchQuery(val);
-                                    }}
-                                    placeholder="Search trending titles..."
-                                    className="w-64 sm:w-80"
-                                    autoFocus
-                                />
+
+                    {/* Ads Section */}
+                    <div className="mt-10 flex justify-center">
+                        <AdBanner spot="a179ab2096c04f398466853e958bd24" desktopSpot="76dd0e57bb1142a28b4018d6f819315a" width="300" height="250" />
+                    </div>
+
+                    <div className="px-6 md:px-12 space-y-8 pt-10">
+                        <div className="relative flex items-center">
+                            {searchOpen ? (
+                                <div className="flex items-center gap-3 animate-fade-in bg-dark-800/80 backdrop-blur-md rounded-full px-2 py-1 ring-1 ring-white/10 shadow-2xl">
+                                    <InstantSearch
+                                        value={localSearchQuery}
+                                        onChange={setLocalSearchQuery}
+                                        onSearch={(val) => {
+                                            setSearchQuery(val);
+                                        }}
+                                        placeholder="Search trending titles..."
+                                        className="w-64 sm:w-80"
+                                        autoFocus
+                                    />
+                                    <button
+                                        onClick={() => {
+                                            setSearchOpen(false);
+                                            setLocalSearchQuery('');
+                                            setSearchQuery('');
+                                        }}
+                                        className="text-gray-400 hover:text-white transition-colors p-2"
+                                    >
+                                        ✕
+                                    </button>
+                                </div>
+                            ) : (
                                 <button
-                                    onClick={() => {
-                                        setSearchOpen(false);
-                                        setLocalSearchQuery('');
-                                        setSearchQuery('');
-                                    }}
-                                    className="text-gray-400 hover:text-white transition-colors p-2"
+                                    onClick={() => setSearchOpen(true)}
+                                    className="p-4 bg-white/5 hover:bg-white/10 text-white rounded-full transition-all hover:scale-110 shadow-xl ring-1 ring-white/10 group"
+                                    aria-label="Open Search"
                                 >
-                                    ✕
+                                    <svg className="w-6 h-6 text-gray-400 group-hover:text-primary transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                                    </svg>
                                 </button>
-                            </div>
-                        ) : (
-                            <button
-                                onClick={() => setSearchOpen(true)}
-                                className="p-4 bg-white/5 hover:bg-white/10 text-white rounded-full transition-all hover:scale-110 shadow-xl ring-1 ring-white/10 group"
-                                aria-label="Open Search"
-                            >
-                                <svg className="w-6 h-6 text-gray-400 group-hover:text-primary transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                                </svg>
-                            </button>
-                        )}
+                            )}
+                        </div>
                     </div>
                 </div>
             </div>
-
-            {/* Recommended Section */}
-            {!searchQuery && (
-                <div className="mt-8 max-w-7xl mx-auto">
-                    {recsLoading ? (
-                        <div className="px-6">
-                            <SkeletonCarousel />
-                        </div>
-                    ) : (
-                        recommendedMovies.length > 0 && (
-                            <MovieCarousel
-                                title="Recommended for You"
-                                movies={recommendedMovies}
-                            />
-                        )
-                    )}
-                </div>
-            )}
 
             <div className="max-w-7xl mx-auto px-6 relative z-10">
                 {/* Advanced Top 10 Ranking - Only on start */}
@@ -354,7 +337,7 @@ export const Trending: React.FC = () => {
 
                                     <div className="ml-10 md:ml-20 w-36 md:w-56 aspect-[2/3] rounded-2xl overflow-hidden shadow-2xl shadow-black/50 ring-1 ring-white/10 group-hover:ring-primary/50 group-hover:scale-105 transition-all duration-500">
                                         <img
-                                            src={movie.poster_url}
+                                            src={getPosterUrl(movie)}
                                             alt={movie.title}
                                             className="w-full h-full object-cover"
                                         />

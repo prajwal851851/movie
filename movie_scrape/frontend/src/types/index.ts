@@ -5,7 +5,8 @@ export interface Movie {
     title: string;
     year?: number;
     synopsis?: string;
-    poster_url?: string;
+    poster_url?: string;  // DEPRECATED: Used by detail views, will be phased out
+    poster?: string;  // OPTIMIZED: Filename only (e.g., "abc123.jpg"), construct full URL with getPosterUrl()
     content_type: 'movie' | 'series';
     source_site: string;
     source_url?: string;
@@ -14,12 +15,31 @@ export interface Movie {
     average_rating?: number;
     likes_count?: number;
     dislikes_count?: number;
+    imdb_rating?: number;
     user_interaction?: 'like' | 'dislike' | null;
     created_at?: string;
     updated_at?: string;
     metadata?: SeriesMetadata;
     is_kids?: boolean;
 }
+
+/**
+ * Helper function to construct full poster URL from filename
+ * Backend sends only filename to reduce egress (Phase 2 optimization)
+ */
+export const getPosterUrl = (movie: Movie): string => {
+    // If movie has optimized 'poster' field
+    if (movie.poster) {
+        // Check if it's already a full URL (custom/Nepali movies)
+        if (movie.poster.startsWith('http://') || movie.poster.startsWith('https://')) {
+            return movie.poster;  // Already a full URL, use as-is
+        }
+        // Otherwise, construct TMDB URL from filename
+        return `https://image.tmdb.org/t/p/w500/${movie.poster}`;
+    }
+    // Fallback to poster_url for backwards compatibility
+    return movie.poster_url || '';
+};
 
 export interface SeriesMetadata {
     seasons: Season[];
@@ -109,48 +129,16 @@ export interface ApiResponse<T> {
     previous: string | null;
 }
 
-export interface Stats {
-    total_movies: number;
-    total_series: number;
-    total_items: number;
-    site_distribution: Record<string, {
-        movie: number;
-        series: number;
-        total: number;
-    }>;
-    items_with_links: number;
-    total_streaming_links: number;
-    broken_links: number;
-    engagement: {
-        total_reviews: number;
-        total_likes: number;
-        total_dislikes: number;
-    };
-    genres: {
-        overall: Record<string, number>;
-        movie: Record<string, number>;
-        series: Record<string, number>;
-    };
-    growth: {
-        last_24h: number;
-        last_7d: number;
-        last_30d: number;
-    };
-    distribution: {
-        quality: Record<string, number>;
-        years: Record<string, number>;
-    };
-    servers: Record<string, number>;
-    last_sync: string;
-}
-
 export interface MovieFilters {
     content_type?: 'movie' | 'series';
     search?: string;
     year?: number;
+    year_from?: number;
+    year_to?: number;
     source_site?: string;
     limit?: number;
     offset?: number;
+    cursor?: string;
     ordering?: string;
     genre?: string;
     imdb_ids?: string;
@@ -158,6 +146,9 @@ export interface MovieFilters {
     is_upcoming?: boolean;
     year_min?: number;
     year_max?: number;
+    simple?: boolean;
+    exclude_ids?: string;
+    exclude_titles?: string;
 }
 
 export interface ChatMessage {

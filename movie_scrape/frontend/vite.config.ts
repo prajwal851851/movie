@@ -27,5 +27,33 @@ export default defineConfig({
         outDir: 'dist',
         assetsDir: 'assets',
         emptyOutDir: true,
+
+        // PERFORMANCE: Code splitting and optimization
+        rollupOptions: {
+            output: {
+                manualChunks: {
+                    // Separate vendor code for better caching
+                    'react-vendor': ['react', 'react-dom', 'react-router-dom'],
+                    'ui-vendor': ['lucide-react', 'react-helmet-async'],
+                    'video-vendor': ['hls.js'],
+                },
+            },
+        },
+
+        // Aggressive minification for smaller bundles
+        minify: 'terser',
+        terserOptions: {
+            compress: {
+                drop_console: true, // Remove console.logs in production
+                drop_debugger: true,
+                pure_funcs: ['console.log', 'console.info'], // Remove these functions
+            },
+        },
+
+        // Warn if chunks exceed size limits
+        chunkSizeWarningLimit: 500, // 500KB warning threshold
+
+        // Enable source maps only for errors (smaller bundles)
+        sourcemap: false,
     },
 })

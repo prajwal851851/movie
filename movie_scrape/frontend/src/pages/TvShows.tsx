@@ -1,42 +1,35 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { MovieCard } from '../components/MovieCard';
-import { SkeletonGrid, SkeletonCarousel } from '../components/LoadingSpinner';
+import { AdBanner } from '../components/AdBanner';
+import { SkeletonGrid } from '../components/LoadingSpinner';
 import { apiService } from '../services/api.service';
-import { MovieCarousel } from '../components/MovieCarousel';
-import { FeaturedMovieHero } from '../components/FeaturedMovieHero';
 import { FilterDropdown } from '../components/FilterDropdown';
 import { InstantSearch } from '../components/InstantSearch';
-import { useAuth } from '../context/AuthContext';
 import { useApp } from '../context/AppContext';
+import { SEOMeta } from '../components/SEOMeta';
 import type { Movie } from '../types';
 
 const ITEMS_PER_PAGE = 54;
 
 export const TvShows: React.FC = () => {
-    const { isAuthenticated } = useAuth();
-    const { watchHistory, favorites, pageCache, setPageCacheData } = useApp();
+    const { pageCache, setPageCacheData } = useApp();
 
     const [series, setSeries] = useState<Movie[]>(pageCache['series']?.series || []);
-    const [featuredSeries, setFeaturedSeries] = useState<Movie | null>(pageCache['series']?.featuredSeries || null);
     const [loading, setLoading] = useState(!pageCache['series']);
     const [loadingMore, setLoadingMore] = useState(false);
-    const [currentPage, setCurrentPage] = useState(1);
+    const [nextCursor, setNextCursor] = useState<string | null>(null);
     const [hasMore, setHasMore] = useState(true);
     const [searchOpen, setSearchOpen] = useState(false);
 
     const [searchQuery, setSearchQuery] = useState('');
-    const [recommendedSeries, setRecommendedSeries] = useState<Movie[]>([]);
     const [genreFilter, setGenreFilter] = useState('');
     const [genres, setGenres] = useState<string[]>([]);
     const [yearFilter, setYearFilter] = useState('');
     const [years, setYears] = useState<number[]>([]);
     const [localSearchQuery, setLocalSearchQuery] = useState('');
-    const [recsLoading, setRecsLoading] = useState(false);
 
     const [searchParams, setSearchParams] = useSearchParams();
-
-    const MAX_ITEMS = 150;
 
     // Initial Sync from URL + Cache Restoration
     useEffect(() => {
@@ -48,8 +41,8 @@ export const TvShows: React.FC = () => {
         if (!urlGenre && !urlSearch && !urlYear && pageCache['series']) {
             const cached = pageCache['series'];
             setSeries(cached.series);
-            setFeaturedSeries(cached.featuredSeries);
             setLoading(false);
+            return; // Skip loadSeries if using cached data
         }
 
         setGenreFilter(urlGenre);
@@ -58,35 +51,43 @@ export const TvShows: React.FC = () => {
         setYearFilter(urlYear);
 
         setSeries(prev => (!urlGenre && !urlSearch && !urlYear && pageCache['series']) ? prev : []);
-        setCurrentPage(1);
+        setNextCursor(null);
         setHasMore(true);
-        loadSeries(1, true, { genre: urlGenre, search: urlSearch, year: urlYear });
+
+        // Only call loadSeries if filters are applied OR no initial data
+        if (urlGenre || urlSearch || urlYear || series.length === 0) {
+            loadSeries(true, { genre: urlGenre, search: urlSearch, year: urlYear });
+        }
     }, [searchParams]);
 
-    // Initial Load & Genres
+    // Initial Load & Genres - OPTIMIZED: Single API call instead of 3 separate calls
     useEffect(() => {
         const init = async () => {
-            await Promise.all([loadGenres(), loadYears()]);
+            try {
+                // Single consolidated API call for years + genres + initial series
+                const pageData = await apiService.getSeriesPageData();
+                setYears(pageData.years);
+                const filteredGenres = pageData.genres.filter(g =>
+                    !["Thriller", "TV Movie"].includes(g)
+                );
+                setGenres(filteredGenres);
+
+                // Use initial series from consolidated call if no filters
+                const urlGenre = searchParams.get('genre') || '';
+                const urlSearch = searchParams.get('search') || searchParams.get('q') || '';
+                const urlYear = searchParams.get('year') || '';
+
+                if (!urlGenre && !urlSearch && !urlYear && !pageCache['series']) {
+                    setSeries(pageData.series);
+                    setLoading(false);
+                    setPageCacheData('series', { series: pageData.series });
+                }
+            } catch (error) {
+                console.error('Error loading series page data:', error);
+            }
         };
         init();
     }, []);
-
-    // Reactive Recommendations
-    useEffect(() => {
-        loadRecommendations();
-    }, [isAuthenticated, watchHistory.length, favorites.length]);
-
-    const loadRecommendations = async () => {
-        try {
-            setRecsLoading(true);
-            const data = await apiService.getRecommendations('series');
-            setRecommendedSeries(data);
-        } catch (error) {
-            console.error('Error loading series recommendations:', error);
-        } finally {
-            setRecsLoading(false);
-        }
-    };
 
     // Filter Changes (Debounced)
     useEffect(() => {
@@ -111,28 +112,7 @@ export const TvShows: React.FC = () => {
         return () => clearTimeout(timeout);
     }, [searchQuery, genreFilter, yearFilter, setSearchParams]);
 
-    const loadGenres = async () => {
-        try {
-            const genresData = await apiService.getGenres();
-            const filteredGenres = genresData.filter(g =>
-                !["Thriller", "TV Movie", "Science Fiction", "Horror"].includes(g)
-            );
-            setGenres(filteredGenres);
-        } catch (error) {
-            console.error('Error loading genres:', error);
-        }
-    };
-
-    const loadYears = async () => {
-        try {
-            const yearsData = await apiService.getYears();
-            setYears(yearsData);
-        } catch (error) {
-            console.error('Error loading years:', error);
-        }
-    };
-
-    const loadSeries = async (page: number, isReset: boolean = false, overrides?: { search?: string, genre?: string, year?: string }) => {
+    const loadSeries = async (isReset: boolean = false, overrides?: { search?: string, genre?: string, year?: string }) => {
         const currentSearch = overrides?.search !== undefined ? overrides.search : searchQuery;
         const currentGenre = overrides?.genre !== undefined ? overrides.genre : genreFilter;
         const currentYear = overrides?.year !== undefined ? overrides.year : yearFilter;
@@ -148,15 +128,8 @@ export const TvShows: React.FC = () => {
         }
 
         try {
-            const offset = (page - 1) * ITEMS_PER_PAGE;
-
-            if (offset >= MAX_ITEMS) {
-                setHasMore(false);
-                return;
-            }
-
             let data;
-            if (page === 1 && !currentSearch) {
+            if (isReset && !currentSearch) {
                 // Initial Smart Discovery Grid (Prioritizes History/Favorites + TMDB Hits)
                 const discovery = await apiService.getDiscover(
                     'trending',
@@ -166,12 +139,11 @@ export const TvShows: React.FC = () => {
                     currentYear || undefined,
                     currentGenre || undefined
                 );
-                data = { results: discovery, count: discovery.length };
+                data = { results: discovery, count: discovery.length, next: null };
             } else {
                 data = await apiService.getMovies({
                     content_type: 'series',
-                    limit: ITEMS_PER_PAGE,
-                    offset: offset,
+                    cursor: isReset ? undefined : nextCursor || undefined,
                     search: currentSearch || undefined,
                     genre: currentGenre || undefined,
                     year: currentYear ? parseInt(currentYear) : undefined,
@@ -180,28 +152,28 @@ export const TvShows: React.FC = () => {
                 });
             }
 
-            let newFeaturedSeries = featuredSeries;
             if (isReset) {
                 setSeries(data.results);
-                if (data.results.length > 0) {
-                    newFeaturedSeries = data.results[Math.floor(Math.random() * Math.min(data.results.length, 10))];
-                    setFeaturedSeries(newFeaturedSeries);
-                }
             } else {
                 setSeries(prev => [...prev, ...data.results]);
             }
 
             // Cache discovery results
-            if (page === 1 && !currentSearch && !currentGenre && !currentYear) {
+            if (isReset && !currentSearch && !currentGenre && !currentYear) {
                 setPageCacheData('series', {
-                    series: data.results,
-                    featuredSeries: newFeaturedSeries
+                    series: data.results
                 });
             }
 
-            const nextOffset = offset + data.results.length;
-            setHasMore(data.results.length === ITEMS_PER_PAGE && nextOffset < MAX_ITEMS);
-            setCurrentPage(page);
+            // Extract the cursor from the "next" URL
+            if (data.next) {
+                const url = new URL(data.next, window.location.origin);
+                setNextCursor(url.searchParams.get('cursor'));
+                setHasMore(true);
+            } else {
+                setNextCursor(null);
+                setHasMore(false);
+            }
         } catch (err) {
             console.error('Error loading series:', err);
         } finally {
@@ -211,8 +183,8 @@ export const TvShows: React.FC = () => {
     };
 
     const loadMore = () => {
-        if (loadingMore || !hasMore) return;
-        loadSeries(currentPage + 1);
+        if (loadingMore || !hasMore || !nextCursor) return;
+        loadSeries();
     };
 
     useEffect(() => {
@@ -223,13 +195,16 @@ export const TvShows: React.FC = () => {
 
         window.addEventListener('scroll', handleScroll);
         return () => window.removeEventListener('scroll', handleScroll);
-    }, [loadingMore, hasMore, currentPage]);
+    }, [loadingMore, hasMore, nextCursor]);
 
     return (
         <div className="min-h-screen bg-dark-900 pb-20">
-            {/* Hero Section */}
-            {!searchQuery && !genreFilter && !yearFilter && featuredSeries && <FeaturedMovieHero movie={featuredSeries} />}
-
+            <SEOMeta
+                title={searchQuery ? `Search: ${searchQuery} TV Series` : (genreFilter ? `${genreFilter} TV Shows - StreamMux` : "Browse TV Shows - StreamMux")}
+                description={`Explore the best ${genreFilter || 'free'} TV series on StreamMux.digital. Stream your favorite shows in HD without a subscription.`}
+                keywords={`watch tv shows online, ${genreFilter ? genreFilter + ' series,' : ''} free tv streaming, streammux series, watch episodes online`}
+                canonicalUrl="https://streammux.digital/series"
+            />
             {/* Filter Bar */}
             <div className="sticky top-[104px] md:top-[72px] z-40 px-6 py-4 flex flex-wrap items-center justify-between gap-4 bg-dark-900/95 backdrop-blur-md border-b border-white/5 shadow-lg transition-all duration-300">
                 <div className="flex items-baseline gap-4">
@@ -297,23 +272,14 @@ export const TvShows: React.FC = () => {
             </div>
 
             {/* Content Grid */}
-            <div className={`px-6 md:px-12 space-y-8 ${!searchQuery && !genreFilter && !yearFilter ? 'mt-4' : 'pt-10'}`}>
-                {/* Recommended Carousel */}
-                {!searchQuery && !genreFilter && !yearFilter && (
-                    <div className="-mx-6 md:-mx-12">
-                        {recsLoading ? (
-                            <SkeletonCarousel title={true} />
-                        ) : recommendedSeries.length > 0 ? (
-                            <MovieCarousel
-                                title={isAuthenticated ? "✨ Recommended for You" : "🔥 Popular Picks"}
-                                movies={recommendedSeries}
-                            />
-                        ) : null}
-                    </div>
-                )}
+            <div className="px-6 md:px-12 space-y-8 pt-10">
+                {/* Ads Section */}
+                <div className="mb-10 flex justify-center">
+                    <AdBanner spot="a179ab2096c04f398466853e958bd24" desktopSpot="76dd0e57bb1142a28b4018d6f819315a" width="300" height="250" />
+                </div>
 
-                {/* Main Grid Header */}
-                <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                {/* Filters Row */}
+                <div className="flex flex-wrap items-center gap-4 mb-10 p-6 bg-dark-800/30 rounded-3xl border border-white/5 backdrop-blur-xl sticky top-20 z-40 transition-all hover:bg-dark-800/50 shadow-2xl">
                     <h3 className="text-xl font-semibold text-gray-200 uppercase tracking-wider">
                         {searchQuery || genreFilter || yearFilter ? 'Search Results' : 'Explore All TV Shows'}
                     </h3>

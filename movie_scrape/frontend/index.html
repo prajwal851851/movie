@@ -3,9 +3,147 @@
 
 <head>
   <meta charset="UTF-8" />
-  <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+  <link rel="icon" type="image/png" href="/logo.png" />
+  <link rel="apple-touch-icon" href="/logo.png" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>StreamFlix - Movie Streaming</title>
+  <meta name="google-site-verification" content="h3iPki2eAtl7PfmZE7n1ldWgrKFgs9fJ5wUOg7K2aJI" />
+  <title>StreamMux - Watch Free Movies & TV Shows Online | USA, UK, CA</title>
+  <meta name="description"
+    content="StreamMux - Watch movies and TV shows online free in HD. Safe streaming for USA, UK, Canada. No signup, no credit card required. 200k+ titles updated 2026." />
+  <meta name="keywords"
+    content="StreamMux, watch movies free online USA, free streaming site 2026, watch TV shows free HD, no signup streaming, safe movie streaming USA UK Canada" />
+  <meta name="Trafficstars" content="81316" />
+  <link rel="canonical" href="https://streammux.digital" />
+
+  <!-- PERFORMANCE: Resource hints for faster connections -->
+  <!-- Backend API -->
+  <link rel="dns-prefetch" href="https://movie-backend-g3sn.onrender.com">
+  <link rel="preconnect" href="https://movie-backend-g3sn.onrender.com" crossorigin>
+
+  <!-- Ad Networks -->
+  <link rel="dns-prefetch" href="https://cdn.runative-syndicate.com">
+  <link rel="dns-prefetch" href="https://a.realsrv.com">
+
+  <!-- CDN & External Resources -->
+  <link rel="dns-prefetch" href="https://cloud.umami.is">
+  <link rel="preconnect" href="https://cloud.umami.is" crossorigin>
+
+  <!-- Open Graph / Facebook -->
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://streammux.digital/" />
+  <meta property="og:title" content="StreamMux - Watch Free Movies & TV Shows Online HD | USA, UK, CA" />
+  <meta property="og:description"
+    content="Watch movies and TV shows online free in HD. Safe streaming for USA, UK, Canada. No signup required. 200k+ titles updated 2026." />
+  <meta property="og:image" content="https://streammux.digital/logo.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+
+  <!-- Twitter -->
+  <meta property="twitter:card" content="summary_large_image" />
+  <meta property="twitter:url" content="https://streammux.digital/" />
+  <meta property="twitter:title" content="StreamMux - Watch Free Movies & TV Shows Online HD | USA, UK, CA" />
+  <meta property="twitter:description"
+    content="Watch movies and TV shows online free in HD. Safe streaming for USA, UK, Canada. No signup required. 200k+ titles updated 2026." />
+  <meta property="twitter:image" content="https://streammux.digital/logo.png" />
+
+  <!-- Schema.org Structured Data for Google -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    "name": "StreamMux",
+    "alternateName": "StreamMux Digital",
+    "url": "https://streammux.digital",
+    "logo": "https://streammux.digital/logo.png",
+    "description": "The best place to watch movies and TV series online for free",
+    "sameAs": [
+      "https://streammux.digital"
+    ]
+  }
+  </script>
+
+  <!-- WebSite Schema -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "name": "StreamMux",
+    "url": "https://streammux.digital",
+    "potentialAction": {
+      "@type": "SearchAction",
+      "target": "https://streammux.digital/search?q={search_term_string}",
+      "query-input": "required name=search_term_string"
+    }
+  }
+  </script>
+  <!-- Analytics -->
+  <script defer src="https://cloud.umami.is/script.js" data-website-id="9e88f21a-4de3-4d1a-b8bc-a457019886b5"></script>
+
+  <!-- Smart Popunder Ad with 20-minute cooldown -->
+  <script type="text/javascript">
+    (function () {
+      // Configuration
+      var spotId = "6975b6c19581496ab3c77a7e52c2a381";
+      var cooldownMinutes = 10; // Only trigger once per 20 minutes
+      var storageKey = "streammux_popunder_last";
+
+      // Check if we should show the popunder
+      function shouldShowPopunder() {
+        // Never on watch page
+        if (window.location.pathname.startsWith('/watch')) {
+          return false;
+        }
+
+        // Check last popup time
+        var lastPopupTime = localStorage.getItem(storageKey);
+        if (!lastPopupTime) return true;
+
+        var timeSinceLastPopup = Date.now() - parseInt(lastPopupTime);
+        var cooldownMs = cooldownMinutes * 60 * 1000;
+
+        return timeSinceLastPopup > cooldownMs;
+      }
+
+      // Initialize popunder
+      function initPopunder() {
+        if (!shouldShowPopunder()) {
+          console.log("🚫 Popunder: Cooldown active or on watch page");
+          return;
+        }
+
+        var s = document.createElement("script");
+        s.type = "text/javascript";
+        s.src = "https://cdn.runative-syndicate.com/sdk/v1/p.js";
+        s.setAttribute("data-ts-spot", spotId);
+        s.setAttribute("data-ts-devices", "mobile,tablet,desktop");
+        s.setAttribute("data-ts-count", "1"); // Only 1 popup per trigger
+        s.setAttribute("data-ts-session-duration", "1440");
+        s.setAttribute("data-ts-first-delay", "0"); // Immediate on click
+        s.setAttribute("data-ts-delay", "999999"); // Effectively disable subsequent popups
+        s.async = true;
+        s.defer = true;
+        document.head.appendChild(s);
+
+        // Save popup time
+        localStorage.setItem(storageKey, Date.now().toString());
+        console.log("✅ Popunder: Initialized. Next available in 20 minutes.");
+      }
+
+      // Trigger on first user click only
+      var hasTriggered = false;
+      document.addEventListener('click', function (e) {
+        if (hasTriggered) return;
+
+        // Don't trigger on watch page
+        if (window.location.pathname.startsWith('/watch')) return;
+
+        hasTriggered = true;
+        initPopunder();
+      }, true);
+    })();
+  </script>
+
+  <!-- Removed popunder ad script (lines 76-92) - was causing navigation/redirect issues -->
 </head>
 
 <body>

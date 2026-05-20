@@ -256,10 +256,13 @@ export const WatchParty: React.FC = () => {
             }
         }
 
-        const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
+        // Get backend URL from environment or use current host for local dev
+        const backendUrl = import.meta.env.VITE_API_BASE_URL || window.location.origin;
+        const wsProtocol = backendUrl.startsWith('https') ? 'wss' : 'ws';
+        const wsHost = backendUrl.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+
         const token = localStorage.getItem('access_token');
-        // Use proxy (/ws) if possible, but add token for auth
-        const wsUrl = `${protocol}://${window.location.host}/ws/watch-party/${code}/${token ? `?token=${token}` : ''}`;
+        const wsUrl = `${wsProtocol}://${wsHost}/ws/watch-party/${code}/${token ? `?token=${token}` : ''}`;
 
         console.log("🔌 Connecting to WebSocket:", wsUrl.split('?')[0] + "...(token hidden)");
 
