@@ -42,7 +42,8 @@ const ResetPassword = lazy(() => import('./pages/auth/ResetPassword').then(m => 
 
 // Keep Footer and StickyFooterAd as regular imports (needed on every page)
 import { Footer } from './components/Footer';
-import { StickyFooterAd } from './components/StickyFooterAd';
+// TEMP: ads disabled — import StickyFooterAd when re-enabling (see src/config/ads.ts)
+// import { StickyFooterAd } from './components/StickyFooterAd';
 
 // Loading fallback component for Suspense
 const PageLoader = () => (
@@ -138,7 +139,8 @@ function App() {
                         </ErrorBoundary>
                         <Footer />
                     </main>
-                    <StickyFooterAd />
+                    {/* TEMP: ads disabled — StickyFooterAd (see src/config/ads.ts) */}
+                    {/* <StickyFooterAd /> */}
                     {/* Removed InPagePush and InterstitialAd - they were causing navigation/redirect issues */}
                 </div>
             </AppProvider>

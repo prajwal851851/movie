@@ -10,9 +10,9 @@ import { ReviewSection } from '../components/ReviewSection';
 import { CastSection } from '../components/CastSection';
 import { ShareButton } from '../components/ShareButton';
 import { SEOMeta } from '../components/SEOMeta';
-import { AdBanner } from '../components/AdBanner';
-import { SocialBar } from '../components/SocialBar';
-import TrafficStarsVideoAd from '../components/TrafficStarsVideoAd';
+// import { AdBanner } from '../components/AdBanner';
+// import { SocialBar } from '../components/SocialBar';
+// import TrafficStarsVideoAd from '../components/TrafficStarsVideoAd';
 import type { Movie, StreamingLink } from '../types';
 
 /** VidSrc VIP / CC use vsembed.su (vidsrc.vip & vidsrc.cc no longer resolve). */
@@ -83,19 +83,12 @@ export const Watch: React.FC = () => {
     // Player Interaction State
     const [hasStartedPlaying, setHasStartedPlaying] = useState(false);
 
-    // Video Ad State - Show on every movie play
-    const [showVideoAd, setShowVideoAd] = useState(true);
-
-    const handleVideoAdComplete = () => {
-        setShowVideoAd(false);
-    };
-
-    // Reset ad when movie, season, or episode changes
-    useEffect(() => {
-        if (movie?.imdb_id) {
-            setShowVideoAd(true);
-        }
-    }, [movie?.imdb_id, selectedSeason, selectedEpisode]);
+    // TEMP: video preroll ads removed from watch page
+    // const [showVideoAd, setShowVideoAd] = useState(true);
+    // const handleVideoAdComplete = () => { setShowVideoAd(false); };
+    // useEffect(() => {
+    //     if (movie?.imdb_id) setShowVideoAd(true);
+    // }, [movie?.imdb_id, selectedSeason, selectedEpisode]);
 
     // MOVE HOOKS TO TOP TO AVOID ORDER VIOLATIONS
     const movieMetadata = useMemo(() => movie?.metadata as any, [movie?.metadata]);
@@ -891,11 +884,12 @@ export const Watch: React.FC = () => {
             {/* Container for Centered Player */}
             <div className="flex-1 flex flex-col items-center justify-center pt-48 md:pt-20 pb-8 px-4 bg-gradient-to-b from-dark-900 to-black">
 
-                {/* Standard Banner Ad */}
+                {/* TEMP: banner ad removed from watch page
                 <div className="mb-8 w-full max-w-4xl animate-fade-in">
                     <div className="text-[10px] text-dark-400 uppercase tracking-widest mb-1 text-center font-bold font-sans">Sponsored</div>
                     <AdBanner spot="a179ab2096c04f398466853e958bd24" desktopSpot="76dd0e57bb1142a28b4018d6f819315a" width="300" height="250" />
                 </div>
+                */}
 
                 {/* Player Section - Flex container for side-by-side layout on desktop */}
                 <div className="flex flex-col xl:flex-row xl:items-stretch justify-center gap-6 w-full max-w-[95%] xl:max-w-7xl relative mx-auto xl:h-[600px]">
@@ -921,7 +915,7 @@ export const Watch: React.FC = () => {
                                     </div>
                                 )}
 
-                                {/* Video Ad - Shows inside player container */}
+                                {/* TEMP: video preroll removed
                                 {showVideoAd && (
                                     <TrafficStarsVideoAd
                                         spotId="241297d78f4f47698862df4079adc24c"
@@ -929,6 +923,7 @@ export const Watch: React.FC = () => {
                                         skipAfterSeconds={5}
                                     />
                                 )}
+                                */}
 
                                 {error ? (
                                     <div className="absolute inset-0 flex items-center justify-center z-10 p-6 bg-black/90">
@@ -1427,7 +1422,7 @@ export const Watch: React.FC = () => {
                                 </div>
                             </div>
 
-                            {/* Aggressive Ad Banner 2 */}
+                            {/* TEMP: banner ad removed from watch page
                             <div className="py-8 w-full flex justify-center border-y border-white/5 animate-fade-in">
                                 <div className="text-center">
                                     <div className="text-[10px] text-dark-400 uppercase tracking-widest mb-2 font-bold">Recommended for you</div>
@@ -1435,7 +1430,7 @@ export const Watch: React.FC = () => {
                                     <AdBanner spot="76dd0e57bb1142a28b4018d6f819315a" width="300" height="250" className="flex md:hidden" />
                                 </div>
                             </div>
-
+                            */}
 
                             {/* Extended Details */}
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-8 pt-8 border-t border-gray-800">
@@ -1540,7 +1535,7 @@ export const Watch: React.FC = () => {
                     </div>
                 </div>
             </div>
-            <SocialBar />
+            {/* TEMP: <SocialBar /> */}
         </div >
     );
 };

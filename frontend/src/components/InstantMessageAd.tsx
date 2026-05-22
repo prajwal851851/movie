@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { ADS_TEMPORARILY_DISABLED } from '../config/ads';
 
 interface InstantMessageAdProps {
     spot: string; // The hash for Instant Message / Slider
@@ -7,6 +8,9 @@ interface InstantMessageAdProps {
 
 export const InstantMessageAd: React.FC<InstantMessageAdProps> = ({ spot, className = '' }) => {
     useEffect(() => {
+        // TEMP: ads disabled (see src/config/ads.ts)
+        if (ADS_TEMPORARILY_DISABLED) return;
+
         // Load the In-Page Push SDK
         const sdkScript = document.createElement('script');
         sdkScript.src = 'https://cdn.runative-syndicate.com/sdk/v1/inpage.push.js';

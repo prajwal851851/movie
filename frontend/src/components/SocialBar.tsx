@@ -1,10 +1,14 @@
 import React, { useEffect, useRef } from 'react';
+import { ADS_TEMPORARILY_DISABLED } from '../config/ads';
 
 /**
  * SocialBar Component
  * Notification-style high-engagement ad format
  */
 export const SocialBar: React.FC = () => {
+    // TEMP: ads disabled — remove when re-enabling (see src/config/ads.ts)
+    if (ADS_TEMPORARILY_DISABLED) return null;
+
     const bannerRef = useRef<HTMLDivElement>(null);
     const isLocal = window.location.hostname === 'localhost';
 

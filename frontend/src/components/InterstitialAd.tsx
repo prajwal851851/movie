@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
+import { ADS_TEMPORARILY_DISABLED } from '../config/ads';
 
 /**
  * InterstitialAd Component
@@ -18,6 +19,9 @@ export const InterstitialAd: React.FC = () => {
     const adShownCount = useRef(0);
 
     useEffect(() => {
+        // TEMP: ads disabled (see src/config/ads.ts)
+        if (ADS_TEMPORARILY_DISABLED) return;
+
         const isLocal = window.location.hostname === 'localhost';
         const isTestMode = new URLSearchParams(window.location.search).get('test_ad') === 'true';
 

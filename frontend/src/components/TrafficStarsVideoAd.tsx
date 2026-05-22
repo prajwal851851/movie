@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import styles from './TrafficStarsVideoAd.module.css';
+import { ADS_TEMPORARILY_DISABLED } from '../config/ads';
 
 interface TrafficStarsVideoAdProps {
     spotId: string; // Your TrafficStars video spot ID
@@ -20,6 +21,12 @@ const TrafficStarsVideoAd: React.FC<TrafficStarsVideoAdProps> = ({
     const scriptLoadedRef = useRef(false);
 
     useEffect(() => {
+        // TEMP: ads disabled — skip preroll (see src/config/ads.ts)
+        if (ADS_TEMPORARILY_DISABLED) {
+            onAdComplete();
+            return;
+        }
+
         // Prevent double loading
         if (scriptLoadedRef.current) return;
         scriptLoadedRef.current = true;
@@ -65,10 +72,11 @@ const TrafficStarsVideoAd: React.FC<TrafficStarsVideoAdProps> = ({
             clearTimeout(loadingFallback);
             clearTimeout(safetyTimer);
         };
-    }, [spotId]);
+    }, [spotId, onAdComplete]);
 
     // Separate useEffect for the countdown to ensure it's reliable
     useEffect(() => {
+        if (ADS_TEMPORARILY_DISABLED) return;
         // Only start countdown when the ad has actually loaded
         if (adLoaded && countdown > 0) {
             const timer = setTimeout(() => {
@@ -85,7 +93,7 @@ const TrafficStarsVideoAd: React.FC<TrafficStarsVideoAdProps> = ({
         onAdComplete();
     };
 
-    if (!adPlaying) return null;
+    if (ADS_TEMPORARILY_DISABLED || !adPlaying) return null;
 
     return (
         <div className={styles.videoAdOverlay}>

@@ -1,8 +1,12 @@
 import React, { useState } from 'react';
 import { AdBanner } from './AdBanner';
 import { X } from 'lucide-react';
+import { ADS_TEMPORARILY_DISABLED } from '../config/ads';
 
 export const StickyFooterAd: React.FC = () => {
+    // TEMP: ads disabled — remove when re-enabling (see src/config/ads.ts)
+    if (ADS_TEMPORARILY_DISABLED) return null;
+
     const [isVisible, setIsVisible] = useState(true);
 
     if (!isVisible) return null;

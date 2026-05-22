@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { ADS_TEMPORARILY_DISABLED } from '../config/ads';
 
 interface AdBannerProps {
     spot: string; // Mobile spot (default)
@@ -11,6 +12,9 @@ interface AdBannerProps {
 }
 
 export const AdBanner: React.FC<AdBannerProps> = ({ spot: _spot, desktopSpot: _desktopSpot, width = '300', height = '250', type = 'banner', className = '', noStyle = false }) => {
+    // TEMP: ads disabled — remove this block when re-enabling (see src/config/ads.ts)
+    if (ADS_TEMPORARILY_DISABLED) return null;
+
     const bannerRef = useRef<HTMLDivElement>(null);
 
     // Use the spot ID that we know is currently active and working
