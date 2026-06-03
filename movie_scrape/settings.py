@@ -250,10 +250,20 @@ SIMPLE_JWT = {
 EMAIL_BACKEND = 'movie_scrape.email_backend.ResendEmailBackend'
 RESEND_API_KEY = os.getenv('RESEND_API_KEY', 're_F2zSJTUW_taCGPdy69XduFYF65aSZhnvq')
 DEFAULT_FROM_EMAIL = 'noreply@streammux.digital'
+FEEDBACK_RECIPIENT_EMAIL = os.getenv('FEEDBACK_RECIPIENT_EMAIL', 'prajwaldhital851@gmail.com')
 
 CORS_ALLOW_ALL_ORIGINS = os.getenv('CORS_ALLOW_ALL_ORIGINS', 'False') == 'True'
 if not CORS_ALLOW_ALL_ORIGINS:
     CORS_ALLOWED_ORIGINS = os.getenv('CORS_ALLOWED_ORIGINS', 'https://streammux.netlify.app,https://streammux.digital,https://www.streammux.digital').split(',')
+    if DEBUG:
+        CORS_ALLOWED_ORIGINS += [
+            'http://localhost:5173',
+            'http://127.0.0.1:5173',
+            'http://localhost:8001',
+            'http://127.0.0.1:8001',
+            'http://192.168.1.3:5173',
+            'http://192.168.1.4:5173',
+        ]
 else:
     CORS_ALLOWED_ORIGINS = []
 

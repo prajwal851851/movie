@@ -1,7 +1,22 @@
 # Generated manually for production search optimization
 
-from django.contrib.postgres.operations import TrigramExtension
-from django.db import migrations, models
+from django.db import migrations
+
+
+def create_trigram_index(apps, schema_editor):
+    if schema_editor.connection.vendor != 'postgresql':
+        return
+    schema_editor.execute('CREATE EXTENSION IF NOT EXISTS pg_trgm;')
+    schema_editor.execute(
+        'CREATE INDEX IF NOT EXISTS movie_title_trgm_idx '
+        'ON streaming_movie USING gin (title gin_trgm_ops);'
+    )
+
+
+def drop_trigram_index(apps, schema_editor):
+    if schema_editor.connection.vendor != 'postgresql':
+        return
+    schema_editor.execute('DROP INDEX IF EXISTS movie_title_trgm_idx;')
 
 
 class Migration(migrations.Migration):
@@ -11,12 +26,5 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        # Enable pg_trgm extension for fast text search
-        TrigramExtension(),
-        
-        # Add GIN index for fast case-insensitive LIKE queries
-        migrations.RunSQL(
-            sql='CREATE INDEX IF NOT EXISTS movie_title_trgm_idx ON streaming_movie USING gin (title gin_trgm_ops);',
-            reverse_sql='DROP INDEX IF EXISTS movie_title_trgm_idx;'
-        ),
+        migrations.RunPython(create_trigram_index, drop_trigram_index),
     ]

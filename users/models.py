@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
 from django.utils import timezone
@@ -52,3 +53,34 @@ class CustomUser(AbstractUser):
             self.save()
             return True
         return False
+
+
+class SiteFeedback(models.Model):
+    CATEGORY_CHOICES = [
+        ('general', 'General'),
+        ('bug', 'Bug report'),
+        ('feature', 'Feature request'),
+        ('content', 'Content / playback'),
+        ('other', 'Other'),
+    ]
+
+    message = models.TextField()
+    category = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default='general')
+    rating = models.PositiveSmallIntegerField(null=True, blank=True)
+    email = models.EmailField(blank=True, default='')
+    page_url = models.CharField(max_length=500, blank=True, default='')
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='feedback_submissions',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        preview = (self.message[:50] + '…') if len(self.message) > 50 else self.message
+        return f'{self.get_category_display()} — {preview}'

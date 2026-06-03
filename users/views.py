@@ -8,26 +8,90 @@ from django.template.loader import render_to_string
 from django.utils.html import strip_tags
 from django.conf import settings
 from .serializers import (
-    RegisterSerializer, OTPSerializer, UserSerializer, 
-    ResendOTPSerializer, ForgotPasswordSerializer, ResetPasswordSerializer
+    RegisterSerializer, OTPSerializer, UserSerializer,
+    ResendOTPSerializer, ForgotPasswordSerializer, ResetPasswordSerializer,
+    SiteFeedbackSerializer,
 )
-from .models import CustomUser
+from .models import CustomUser, SiteFeedback
 import threading
 
 def send_async_mail(*args, **kwargs):
     def send_with_logging():
         try:
-            print(f"📧 Starting async email sending to: {args[3] if len(args) > 3 else 'unknown'}", flush=True)
-            # Ensure fail_silently is False in the background thread so we catch errors
+            recipients = args[3] if len(args) > 3 else kwargs.get('recipient_list', 'unknown')
+            print(f"[mail] Sending to: {recipients}", flush=True)
             kwargs['fail_silently'] = False
             result = send_mail(*args, **kwargs)
-            print(f"✅ Async email sent successfully! Result: {result}", flush=True)
+            print(f"[mail] Sent successfully: {result}", flush=True)
         except Exception as e:
-            print(f"❌ CRITICAL ERROR in async email sending: {str(e)}", flush=True)
+            print(f"[mail] ERROR: {e}", flush=True)
             import traceback
             traceback.print_exc()
 
     threading.Thread(target=send_with_logging).start()
+
+
+def _feedback_reply_email(feedback):
+    if feedback.user and feedback.user.email:
+        return feedback.user.email.strip()
+    if feedback.email:
+        return feedback.email.strip()
+    return None
+
+
+def _send_feedback_admin_email(feedback):
+    recipient = getattr(settings, 'FEEDBACK_RECIPIENT_EMAIL', 'prajwaldhital851@gmail.com')
+    reply_to = _feedback_reply_email(feedback)
+    sender = feedback.user.email if feedback.user else (feedback.email or 'Anonymous guest')
+
+    context = {
+        'title': 'Someone shared feedback',
+        'message': 'A new note was submitted on StreamMux. Details are below.',
+        'feedback_message': feedback.message,
+        'category': feedback.get_category_display(),
+        'rating': feedback.rating,
+        'sender': sender,
+        'reply_email': reply_to,
+        'page_url': feedback.page_url or '',
+    }
+    html_message = render_to_string('emails/feedback_admin_email.html', context)
+    plain_message = strip_tags(html_message)
+
+    send_async_mail(
+        f'StreamMux feedback — {feedback.get_category_display()}',
+        plain_message,
+        settings.DEFAULT_FROM_EMAIL if hasattr(settings, 'DEFAULT_FROM_EMAIL') else 'noreply@streammux.digital',
+        [recipient],
+        html_message=html_message,
+    )
+
+
+def _send_feedback_thankyou_email(feedback):
+    to_email = _feedback_reply_email(feedback)
+    if not to_email:
+        return
+
+    name = ''
+    if feedback.user and feedback.user.email:
+        name = feedback.user.email.split('@')[0].replace('.', ' ').title()
+
+    context = {
+        'title': f'Thanks{" " + name if name else ""}!',
+        'message': 'We received your feedback and really appreciate you taking the time.',
+        'note': (
+            'Our team reads every message and we appreciate your feedback. grab the popcorn and enjoy your next watch on StreamMux!'
+        ),
+    }
+    html_message = render_to_string('emails/feedback_thankyou_email.html', context)
+    plain_message = strip_tags(html_message)
+
+    send_async_mail(
+        'Thanks for your feedback — StreamMux',
+        plain_message,
+        settings.DEFAULT_FROM_EMAIL if hasattr(settings, 'DEFAULT_FROM_EMAIL') else 'noreply@streammux.digital',
+        [to_email],
+        html_message=html_message,
+    )
 
 class RegisterView(APIView):
     permission_classes = [AllowAny]
@@ -197,6 +261,28 @@ class UserProfileView(APIView):
     def get(self, request):
         serializer = UserSerializer(request.user)
         return Response(serializer.data)
+
+
+class SiteFeedbackView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = SiteFeedbackSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        feedback = serializer.save(
+            user=request.user if request.user.is_authenticated else None,
+        )
+
+        _send_feedback_admin_email(feedback)
+        _send_feedback_thankyou_email(feedback)
+
+        return Response(
+            {'message': 'Thank you so much! Your feedback was submitted successfully. We truly appreciate you taking the time to share your thoughts—it helps us improve and serve you better.'},
+            status=status.HTTP_201_CREATED,
+        )
+
 
 from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie

@@ -34,6 +34,7 @@ const FAQ = lazy(() => import('./pages/FAQ').then(m => ({ default: m.FAQ })));
 const Terms = lazy(() => import('./pages/Terms').then(m => ({ default: m.Terms })));
 const Privacy = lazy(() => import('./pages/Privacy').then(m => ({ default: m.Privacy })));
 const Contact = lazy(() => import('./pages/Contact').then(m => ({ default: m.Contact })));
+const Feedback = lazy(() => import('./pages/Feedback').then(m => ({ default: m.Feedback })));
 const Login = lazy(() => import('./pages/auth/Login').then(m => ({ default: m.Login })));
 const Signup = lazy(() => import('./pages/auth/Signup').then(m => ({ default: m.Signup })));
 const VerifyOTP = lazy(() => import('./pages/auth/VerifyOTP').then(m => ({ default: m.VerifyOTP })));
@@ -127,6 +128,7 @@ function App() {
                                     <Route path="/terms" element={<Terms />} />
                                     <Route path="/privacy" element={<Privacy />} />
                                     <Route path="/contact" element={<Contact />} />
+                                    <Route path="/feedback" element={<Feedback />} />
 
                                     {/* Auth Routes */}
                                     <Route path="/login" element={<Login />} />

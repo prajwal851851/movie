@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>New StreamMux Feedback</title>
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background-color: #0d0d12;
+            margin: 0;
+            padding: 0;
+            -webkit-font-smoothing: antialiased;
+        }
+        .container {
+            max-width: 600px;
+            margin: 40px auto;
+            background-color: #16161e;
+            border-radius: 24px;
+            overflow: hidden;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+        .header {
+            padding: 36px 0;
+            text-align: center;
+            background: linear-gradient(135deg, #e50914 0%, #b20710 100%);
+        }
+        .logo {
+            font-size: 32px;
+            font-weight: 900;
+            color: #ffffff;
+            letter-spacing: -2px;
+            text-transform: uppercase;
+        }
+        .content {
+            padding: 36px 40px 40px;
+            color: #ffffff;
+        }
+        h1 {
+            font-size: 22px;
+            font-weight: 800;
+            margin: 0 0 8px;
+            color: #ffffff;
+            letter-spacing: -0.5px;
+        }
+        .subtitle {
+            font-size: 15px;
+            color: #a0a0ab;
+            line-height: 1.6;
+            margin: 0 0 28px;
+        }
+        .badge {
+            display: inline-block;
+            padding: 6px 14px;
+            background-color: rgba(229, 9, 20, 0.15);
+            color: #e50914;
+            border-radius: 100px;
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 20px;
+        }
+        .message-box {
+            background-color: rgba(255,255,255,0.05);
+            border: 1px dashed rgba(229, 9, 20, 0.25);
+            border-radius: 16px;
+            padding: 24px;
+            margin-bottom: 24px;
+            text-align: left;
+        }
+        .message-box p {
+            font-size: 15px;
+            color: #e8e8ed;
+            line-height: 1.7;
+            margin: 0;
+            white-space: pre-wrap;
+        }
+        .meta-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 14px;
+        }
+        .meta-table td {
+            padding: 10px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.06);
+            vertical-align: top;
+        }
+        .meta-table tr:last-child td {
+            border-bottom: none;
+        }
+        .meta-label {
+            color: #60606a;
+            font-weight: 600;
+            width: 120px;
+            padding-right: 16px;
+        }
+        .meta-value {
+            color: #c8c8d0;
+        }
+        .meta-value a {
+            color: #e50914;
+            text-decoration: none;
+        }
+        .footer {
+            padding: 28px;
+            text-align: center;
+            font-size: 12px;
+            color: #60606a;
+            border-top: 1px solid rgba(255,255,255,0.05);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="logo">StreamMux</div>
+        </div>
+        <div class="content">
+            <span class="badge">New feedback</span>
+            <h1>{{ title }}</h1>
+            <p class="subtitle">{{ message }}</p>
+
+            <div class="message-box">
+                <p>{{ feedback_message }}</p>
+            </div>
+
+            <table class="meta-table">
+                {% if category %}
+                <tr>
+                    <td class="meta-label">Type</td>
+                    <td class="meta-value">{{ category }}</td>
+                </tr>
+                {% endif %}
+                {% if rating %}
+                <tr>
+                    <td class="meta-label">Rating</td>
+                    <td class="meta-value">{{ rating }} / 5</td>
+                </tr>
+                {% endif %}
+                <tr>
+                    <td class="meta-label">From</td>
+                    <td class="meta-value">{{ sender }}</td>
+                </tr>
+                {% if reply_email %}
+                <tr>
+                    <td class="meta-label">Reply-to</td>
+                    <td class="meta-value"><a href="mailto:{{ reply_email }}">{{ reply_email }}</a></td>
+                </tr>
+                {% endif %}
+                {% if page_url %}
+                <tr>
+                    <td class="meta-label">Page</td>
+                    <td class="meta-value"><a href="{{ page_url }}">{{ page_url }}</a></td>
+                </tr>
+                {% endif %}
+            </table>
+        </div>
+        <div class="footer">
+            &copy; 2026 StreamMux. All rights reserved.<br>
+            Feedback notification — admin only
+        </div>
+    </div>
+</body>
+</html>

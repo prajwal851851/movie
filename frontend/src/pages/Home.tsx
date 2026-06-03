@@ -108,6 +108,37 @@ export const Home: React.FC = () => {
         );
     }
 
+    const hasAnyContent =
+        heroMovies.length > 0 ||
+        newReleases.length > 0 ||
+        hollywoodMovies.length > 0 ||
+        bollywoodMovies.length > 0 ||
+        trendingContent.length > 0 ||
+        recommendedMovies.length > 0;
+
+    if (!hasAnyContent) {
+        return (
+            <div className="min-h-screen bg-dark-900 pb-20 flex flex-col items-center justify-center px-6 text-center">
+                <SEOMeta
+                    title="StreamMux"
+                    description="Watch free movies and TV shows online in HD."
+                />
+                <h1 className="text-2xl md:text-3xl font-bold text-white mb-3">No content loaded yet</h1>
+                <p className="text-dark-300 max-w-md mb-6">
+                    The app could not load movies from the API. Make sure the Django server is running on port 8001,
+                    then refresh. If you are setting up locally, connect your database or run the content scraper.
+                </p>
+                <button
+                    type="button"
+                    onClick={() => loadContent()}
+                    className="btn-primary"
+                >
+                    Retry
+                </button>
+            </div>
+        );
+    }
+
     return (
         <div className="min-h-screen bg-dark-900 pb-20">
             <SEOMeta

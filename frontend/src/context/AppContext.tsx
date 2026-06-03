@@ -34,6 +34,7 @@ interface AppContextType extends AppState {
     // Page Caching for fast navigation
     pageCache: Record<string, any>;
     setPageCacheData: (key: string, data: any) => void;
+
 }
 
 const defaultPreferences: UserPreferences = {
@@ -61,6 +62,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     const navigate = useNavigate();
     const [state, setState] = useState<AppState>(defaultState);
     const [isInitialized, setIsInitialized] = useState(false);
+    const [feedbackMovie, setFeedbackMovie] = useState<Movie | null>(null);
 
     // Initial load logic
     useEffect(() => {

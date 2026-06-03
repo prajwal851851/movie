@@ -1,6 +1,6 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
-from .models import CustomUser
+from .models import CustomUser, SiteFeedback
 
 class CustomUserAdmin(UserAdmin):
     model = CustomUser
@@ -25,3 +25,12 @@ class CustomUserAdmin(UserAdmin):
     )
 
 admin.site.register(CustomUser, CustomUserAdmin)
+
+
+@admin.register(SiteFeedback)
+class SiteFeedbackAdmin(admin.ModelAdmin):
+    list_display = ('category', 'rating', 'email', 'user', 'created_at')
+    list_filter = ('category', 'rating', 'created_at')
+    search_fields = ('message', 'email', 'page_url')
+    readonly_fields = ('created_at',)
+    ordering = ('-created_at',)

@@ -10,6 +10,7 @@ import { ReviewSection } from '../components/ReviewSection';
 import { CastSection } from '../components/CastSection';
 import { ShareButton } from '../components/ShareButton';
 import { SEOMeta } from '../components/SEOMeta';
+import { WatchFeedbackPanel } from '../components/WatchFeedbackPanel';
 // import { AdBanner } from '../components/AdBanner';
 // import { SocialBar } from '../components/SocialBar';
 // import TrafficStarsVideoAd from '../components/TrafficStarsVideoAd';
@@ -829,7 +830,14 @@ export const Watch: React.FC = () => {
     };
 
     // Conditional returns MUST come after all Hooks
-    if (loading) return <div className="min-h-screen bg-black flex items-center justify-center"><LoadingSpinner size="lg" /></div>;
+    if (loading) {
+        return (
+            <div className="min-h-screen bg-black flex items-center justify-center relative">
+                <LoadingSpinner size="lg" />
+                <WatchFeedbackPanel key={imdbId} />
+            </div>
+        );
+    }
     if (!movie) return <div className="min-h-screen bg-black flex items-center justify-center text-white">Oops!! We don't have this movie yet, Please try again later</div>;
 
     const activeLinks = (movie?.links || []).filter(link => {
@@ -859,6 +867,7 @@ export const Watch: React.FC = () => {
     // Split links for desktop sidebar (5 in first column, 5 in second as requested)
     return (
         <div className="min-h-screen bg-dark-900 text-white font-sans flex flex-col">
+            <WatchFeedbackPanel key={imdbId} />
             <SEOMeta
                 title={`Watch ${movie.title} (${movie.year}) Online Free`}
                 description={`Stream ${movie.title} (${movie.year}) in HD. No sign up required. Watch free movies and TV shows online on StreamMux.`}
@@ -1535,7 +1544,6 @@ export const Watch: React.FC = () => {
                     </div>
                 </div>
             </div>
-            {/* TEMP: <SocialBar /> */}
         </div >
     );
 };

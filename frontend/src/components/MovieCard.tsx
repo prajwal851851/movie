@@ -43,7 +43,6 @@ export const MovieCard: React.FC<MovieCardProps> = ({
     }, [movie.imdb_id]);
 
     const handleClick = () => {
-        // Navigate in current tab - ad will open in popup
         navigate(`/watch/${movie.imdb_id}`);
     };
 

@@ -610,6 +610,21 @@ class ApiService {
     }
 
     /**
+     * Submit optional site feedback (guests and logged-in users).
+     */
+    async submitFeedback(data: {
+        message: string;
+        category?: string;
+        rating?: number;
+        email?: string;
+        page_url?: string;
+    }): Promise<{ message: string }> {
+        await this.initCSRF();
+        const sendAuth = !!localStorage.getItem('access_token');
+        return this.request('/auth/feedback/', 'POST', data, sendAuth);
+    }
+
+    /**
      * Get CSRF token from cookies
      */
     private getCsrfToken(): string {
