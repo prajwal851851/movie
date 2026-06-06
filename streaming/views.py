@@ -24,9 +24,11 @@ from .serializers import (
 )
 from movie_scrape.authentication import SafeJWTAuthentication
 
-# VidSrc VIP / CC moved to vsembed.su (vidsrc.vip & vidsrc.cc DNS dead)
+# vidsrc.me DNS is dead - primary servers are now vsembed.su and vsembed.ru
+# vsembed.ru / vsembed.su are the new official replacement domains
 VSEMbed_EMBED_BASE = 'https://vsembed.su/embed/'
-VSEMbed_LEGACY_HOSTS = ('vidsrc.vip', 'vidsrc.cc', 'vsembed.ru', 'vsembed.su')
+VSEMbed_EMBED_BASE_RU = 'https://vsembed.ru/embed/'
+VSEMbed_LEGACY_HOSTS = ('vidsrc.vip', 'vidsrc.cc', 'vsembed.ru', 'vsembed.su', 'vidsrc.me')
 
 
 def is_vidsrc_vip_or_cc(server_name: str, stream_url: str) -> bool:
@@ -1279,18 +1281,24 @@ class MovieWatchView(APIView):
         is_nepali = 'Nepali' in (movie.genre_list or "") or (movie.metadata or {}).get('original_language') == 'ne'
 
         # Priority mapping for servers (higher = better)
+        # vidsrc.me DNS is dead — vsembed.su/ru are the primary replacements
         SERVER_PRIORITY = {
-            'vidsrc me': 1000,
-            'vidsrc vip': 950,
-            'multiembed hd': 900,
-            'vidsrc cc': 850,
+            'vsembed su': 1000,    # Primary - vsembed.su (replaces vidsrc.me)
+            'vsembed ru': 980,     # Secondary - vsembed.ru (mirror)
+            'vidsrc vip': 960,     # Alias for vsembed.su
+            'vidsrc cc': 940,      # Alias for vsembed.su
+            'multiembed hd': 900,  # Verified working
+            '2embed': 880,         # Verified working
             'vidsrc to': 800,
             'vidsrc su': 750,
             'vidsrc xyz': 700,
             'vidsrc pm': 650,
+            'superembed hd': 620,
+            'smashystream': 520,
+            'autoembed': 510,
+            'vidsrc pro': 500,
             'vidcloud': 80,
             'doodstream': 10,
-            'vidsrc pro': 5,
         }
         
         # If Nepali, YouTube is the ONLY priority server
@@ -1310,16 +1318,21 @@ class MovieWatchView(APIView):
         backup_servers = []
         if not is_nepali:
             backup_servers = [
-                {'name': 'VidSrc ME', 'base': 'https://vidsrc.me/embed/', 'type': 'vidsrc_v2', 'priority': 1000},
-                {'name': 'VidSrc VIP', 'base': VSEMbed_EMBED_BASE, 'type': 'vsembed', 'priority': 950},
+                # === PRIMARY (vsembed.su / vsembed.ru replace dead vidsrc.me) ===
+                {'name': 'VSEmbed SU', 'base': VSEMbed_EMBED_BASE, 'type': 'vsembed', 'priority': 1000},
+                {'name': 'VSEmbed RU', 'base': VSEMbed_EMBED_BASE_RU, 'type': 'vsembed', 'priority': 980},
+                # === VidSrc alias names (both point to vsembed.su) ===
+                {'name': 'VidSrc VIP', 'base': VSEMbed_EMBED_BASE, 'type': 'vsembed', 'priority': 960},
+                {'name': 'VidSrc CC', 'base': VSEMbed_EMBED_BASE, 'type': 'vsembed', 'priority': 940},
+                # === Verified working alternatives ===
                 {'name': 'MultiEmbed HD', 'base': 'https://multiembed.mov/?video_id=', 'type': 'multiembed', 'priority': 900},
-                {'name': 'VidSrc CC', 'base': VSEMbed_EMBED_BASE, 'type': 'vsembed', 'priority': 850},
+                {'name': '2Embed', 'base': 'https://www.2embed.cc/embed/', 'type': '2embed', 'priority': 880},
+                # === Other VidSrc clones (may or may not work) ===
                 {'name': 'VidSrc TO', 'base': 'https://vidsrc.to/embed/', 'type': 'vidsrc_v2', 'priority': 800},
                 {'name': 'VidSrc SU', 'base': 'https://vidsrc.su/embed/', 'type': 'vidsrc_v2', 'priority': 750},
                 {'name': 'VidSrc XYZ', 'base': 'https://vidsrc.xyz/embed/', 'type': 'vidsrc_v2', 'priority': 700},
                 {'name': 'VidSrc PM', 'base': 'https://vidsrc.pm/v2/embed/', 'type': 'vidsrc_v2', 'priority': 650},
-                {'name': 'SuperEmbed HD', 'base': 'https://superembed.stream/embed.php?video_id=', 'type': 'superembed', 'priority': 600},
-                {'name': '2Embed', 'base': 'https://www.2embed.cc/embed/', 'type': '2embed', 'priority': 550},
+                {'name': 'SuperEmbed HD', 'base': 'https://superembed.stream/embed.php?video_id=', 'type': 'superembed', 'priority': 620},
                 {'name': 'SmashyStream', 'base': 'https://embed.smashystream.com/play/', 'type': 'smashystream', 'priority': 520},
                 {'name': 'AutoEmbed', 'base': 'https://player.autoembed.cc/embed/', 'type': 'autoembed', 'priority': 510},
                 {'name': 'VidSrc PRO', 'base': 'https://vidsrc.pro/v2/embed/', 'type': 'vidsrc_v2', 'priority': 500},

@@ -16,7 +16,7 @@ import { WatchFeedbackPanel } from '../components/WatchFeedbackPanel';
 // import TrafficStarsVideoAd from '../components/TrafficStarsVideoAd';
 import type { Movie, StreamingLink } from '../types';
 
-/** VidSrc VIP / CC use vsembed.su (vidsrc.vip & vidsrc.cc no longer resolve). */
+/** VSEmbed SU/RU are the new primary servers (vidsrc.me DNS dead, vidsrc.vip/cc redirect here). */
 function resolveVsembedEmbedUrl(
     link: StreamingLink,
     imdbId: string,
@@ -27,14 +27,20 @@ function resolveVsembedEmbedUrl(
     const name = (link.server_name || '').toLowerCase();
     const lower = link.stream_url.toLowerCase();
     const useVsembed =
+        name.includes('vsembed su') ||
+        name.includes('vsembed ru') ||
         name.includes('vidsrc vip') ||
         name.includes('vidsrc cc') ||
         lower.includes('vidsrc.vip') ||
         lower.includes('vidsrc.cc') ||
         lower.includes('vsembed.su') ||
-        lower.includes('vsembed.ru');
+        lower.includes('vsembed.ru') ||
+        lower.includes('vidsrc.me'); // legacy - redirect to vsembed
     if (!useVsembed) return null;
-    const base = 'https://vsembed.su/embed/';
+    // Use .ru mirror if server name says RU, otherwise use .su as default
+    const base = name.includes('vsembed ru') || lower.includes('vsembed.ru')
+        ? 'https://vsembed.ru/embed/'
+        : 'https://vsembed.su/embed/';
     if (contentType === 'series') {
         return `${base}tv/${imdbId}/${season}-${episode}`;
     }
@@ -499,11 +505,12 @@ export const Watch: React.FC = () => {
                     const mId = movie?.imdb_id || imdbId;
                     finalUrl = `https://superembed.stream/embed.php?video_id=${mId}&season=${selectedSeason}&episode=${selectedEpisode}`;
                 }
-                // legacy VidSrc and 2Embed styles (vidsrc.me, 2embed.cc, etc.)
-                // These typically use query parameters ?imdb=ID&s=S&e=E
+                // legacy vidsrc.me - now redirected to vsembed (handled by resolveVsembedEmbedUrl above)
+                // This branch should never be reached but kept as safety fallback
                 else if (lowerUrl.includes('vidsrc.me')) {
                     const mId = movie?.imdb_id || imdbId;
-                    finalUrl = `https://vidsrc.me/embed/tv?imdb=${mId}&s=${selectedSeason}&e=${selectedEpisode}`;
+                    // vidsrc.me is dead, redirect to vsembed.su
+                    finalUrl = `https://vsembed.su/embed/tv?imdb=${mId}&s=${selectedSeason}&e=${selectedEpisode}`;
                 }
                 else if (lowerUrl.includes('2embed.cc')) {
                     const mId = movie?.imdb_id || imdbId;
