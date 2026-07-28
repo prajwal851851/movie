@@ -12,7 +12,7 @@ import type { Movie } from '../types';
 
 const ITEMS_PER_PAGE = 54; // Better for grids (divisible by 2, 3, 6, 9)
 const MAX_ITEMS = 540; // 500+ titles via lazy scroll
-const POPULARITY_ORDER = '-popularity,-imdb_rating';
+const POPULARITY_ORDER = '-popularity,-cached_likes_count';
 
 export const Movies: React.FC = () => {
     const { pageCache, setPageCacheData } = useApp();
@@ -22,8 +22,8 @@ export const Movies: React.FC = () => {
     // Track if initial data from consolidated endpoint has been loaded
     const hasLoadedInitialData = useRef(false);
 
-    const [movies, setMovies] = useState<Movie[]>(pageCache['movies_v3']?.movies || []);
-    const [loading, setLoading] = useState(!pageCache['movies_v3']);
+    const [movies, setMovies] = useState<Movie[]>(pageCache['movies_v4']?.movies || []);
+    const [loading, setLoading] = useState(!pageCache['movies_v4']);
     const [loadingMore, setLoadingMore] = useState(false);
     const [hasMore, setHasMore] = useState(true);
     const [searchOpen, setSearchOpen] = useState(false);
@@ -57,8 +57,8 @@ export const Movies: React.FC = () => {
         }
 
         // Restore from cache if returning to page with no filters
-        if (!urlGenre && !urlSearch && !urlYear && pageCache['movies_v3']) {
-            const cached = pageCache['movies_v3'];
+        if (!urlGenre && !urlSearch && !urlYear && pageCache['movies_v4']) {
+            const cached = pageCache['movies_v4'];
             setMovies(cached.movies);
             setLoading(false);
             return;
@@ -93,11 +93,11 @@ export const Movies: React.FC = () => {
                 const urlSearch = searchParams.get('search') || searchParams.get('q') || '';
                 const urlYear = searchParams.get('year') || '';
 
-                if (!urlGenre && !urlSearch && !urlYear && !pageCache['movies_v3']) {
+                if (!urlGenre && !urlSearch && !urlYear && !pageCache['movies_v4']) {
                     setMovies(pageData.movies);
                     setLoading(false);
                     setHasMore(true);
-                    setPageCacheData('movies_v3', { movies: pageData.movies });
+                    setPageCacheData('movies_v4', { movies: pageData.movies });
                     hasLoadedInitialData.current = true; // Mark as loaded
                 }
             } catch (error) {
@@ -136,7 +136,7 @@ export const Movies: React.FC = () => {
         const currentYear = overrides?.year !== undefined ? overrides.year : yearFilter;
 
         if (isReset) {
-            if (!currentSearch && !currentGenre && !currentYear && pageCache['movies_v3']) {
+            if (!currentSearch && !currentGenre && !currentYear && pageCache['movies_v4']) {
                 // Already restored from cache or will be invisible fetch
             } else {
                 setLoading(true);
@@ -172,7 +172,7 @@ export const Movies: React.FC = () => {
 
             // Cache discovery results
             if (isReset && !currentSearch && !currentGenre && !currentYear) {
-                setPageCacheData('movies_v3', {
+                setPageCacheData('movies_v4', {
                     movies: data.results
                 });
             }

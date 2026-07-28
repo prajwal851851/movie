@@ -196,7 +196,7 @@ class MoviesPageView(APIView):
         # Time-based cache key - rotates content every 12 hours
         time_slot = datetime.now().hour // 12
         date_str = datetime.now().strftime('%Y-%m-%d')
-        cache_key = f'movies_page_data_v3_{date_str}_{time_slot}'
+        cache_key = f'movies_page_data_v4_{date_str}_{time_slot}'
         cached_data = cache.get(cache_key)
         
         if cached_data:
@@ -216,8 +216,7 @@ class MoviesPageView(APIView):
                         unique_genres.add(genre)
         genres = sorted(list(unique_genres))
         
-        # Initial movies — first page only (lazy-load the rest on scroll)
-        # Use the same logic as other pages for consistency
+        # Initial movies — TMDB popularity + trending only (no year bias)
         base_qs = Movie.objects.filter(
             has_active_links=True, 
             content_type='movie'
@@ -225,7 +224,7 @@ class MoviesPageView(APIView):
             genre_list__icontains='Nepali'  # Exclude Nepali movies for diverse initial content
         )
         initial_movies = MovieListSerializer(
-            base_qs.order_by('-popularity', '-imdb_rating')[:60],
+            base_qs.order_by('-popularity', '-cached_likes_count', '-imdb_rating')[:60],
             many=True
         ).data
         
@@ -255,7 +254,7 @@ class SeriesPageView(APIView):
         # Time-based cache key - rotates content every 12 hours
         time_slot = datetime.now().hour // 12
         date_str = datetime.now().strftime('%Y-%m-%d')
-        cache_key = f'series_page_data_v3_{date_str}_{time_slot}'
+        cache_key = f'series_page_data_v4_{date_str}_{time_slot}'
         cached_data = cache.get(cache_key)
         
         if cached_data:
@@ -278,7 +277,7 @@ class SeriesPageView(APIView):
         # Initial series — first page only (lazy-load the rest on scroll)
         base_qs = Movie.objects.filter(has_active_links=True, content_type='series')
         initial_series = MovieListSerializer(
-            base_qs.order_by('-popularity', '-imdb_rating')[:60],
+            base_qs.order_by('-popularity', '-cached_likes_count', '-imdb_rating')[:60],
             many=True
         ).data
         
@@ -1114,8 +1113,8 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
                 fields = [f.replace('id', 'imdb_id') if f == 'id' or f == '-id' else f for f in fields]
                 queryset = queryset.order_by(*fields)
         else:
-            # Default ordering — popular / highly rated / trending first (no year bias)
-            queryset = queryset.order_by('-popularity', '-imdb_rating', '-cached_likes_count', '-imdb_id')
+            # Default ordering — TMDB popularity + trending (no year bias)
+            queryset = queryset.order_by('-popularity', '-cached_likes_count', '-imdb_rating', '-imdb_id')
 
         return queryset
 

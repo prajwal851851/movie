@@ -506,9 +506,10 @@ class RecommendationViewSet(viewsets.ViewSet):
         db_query &= Q(year__lte=current_year)
         
         if mode in ['kids', 'animation']:
-            db_query &= Q(genre_list__icontains='Animation', year__gte=2012)
+            db_query &= Q(genre_list__icontains='Animation')
         elif mode == 'trending':
-            db_query &= Q(year__gte=2020) # Strictly modern trending
+            # TMDB trending/popularity only — do not restrict by year
+            pass
         elif genre_name:
             db_query &= Q(genre_list__icontains=genre_name)
         

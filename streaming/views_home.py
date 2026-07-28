@@ -78,7 +78,7 @@ ALL_TIME_ICONIC_TV_IMDB_IDS = (
 )
 
 TV_BEST_ROTATION_SECONDS = 12 * 3600
-TV_BEST_PER_WINDOW = 50
+TV_BEST_PER_WINDOW = 100
 
 
 def _build_rotating_all_time_best_tv(base_qs, tv_rot_slot: int):
@@ -128,7 +128,7 @@ def home_data(request):
     # Cache + shuffle rotation: one bucket every 112 hours (epoch-based)
     HOME_ROTATION_SECONDS = 112 * 3600
     rot_slot = int(timezone.now().timestamp() // HOME_ROTATION_SECONDS)
-    cache_key = f'home_page_data_v11_{rot_slot}'
+    cache_key = f'home_page_data_v12_{rot_slot}'
     
     tv_rot_slot = int(timezone.now().timestamp() // TV_BEST_ROTATION_SECONDS)
 
@@ -162,11 +162,11 @@ def home_data(request):
         random.seed(cache_key)
 
         # Helper to get a stable sorted list (popularity / IMDb only — no year bias)
-        def get_sorted_list(queryset, limit=50, min_year=None):
+        def get_sorted_list(queryset, limit=100, min_year=None):
             return queryset.order_by('-popularity', '-imdb_rating', '-cached_likes_count', '-imdb_id')[:limit]
 
         # Helper to get a mixed pool of years (still popularity-first within each year)
-        def get_mixed_year_pool(queryset, limit=50, years=None):
+        def get_mixed_year_pool(queryset, limit=100, years=None):
             if years is None:
                 years = [current_year, current_year-1, current_year-2, current_year-3]
             mix = []
@@ -192,8 +192,8 @@ def home_data(request):
                     break
             return ordered
 
-        # 1. Hero Movies - Best Movies (top by IMDb, show more in carousel)
-        hero_pool = list(base_qs.filter(content_type='movie', metadata__revenue__gt=100000000, imdb_rating__isnull=False).order_by('-imdb_rating', '-popularity')[:80])
+        # 1. Hero Movies - Best Movies (top by IMDb; keep hero slider smaller)
+        hero_pool = list(base_qs.filter(content_type='movie', metadata__revenue__gt=100000000, imdb_rating__isnull=False).order_by('-imdb_rating', '-popularity')[:100])
         
         hero_data = []
         for m in hero_pool[:20]:
@@ -203,35 +203,35 @@ def home_data(request):
             hero_data.append(m_data)
         
         # 2. New Releases - current year, popularity + IMDb first
-        new_releases_pool = list(base_qs.filter(year=current_year).order_by('-popularity', '-imdb_rating', '-imdb_id')[:50])
+        new_releases_pool = list(base_qs.filter(year=current_year).order_by('-popularity', '-imdb_rating', '-imdb_id')[:100])
         new_releases_data = MovieListSerializer(new_releases_pool, many=True).data
         
         # 3. Popular TV Series — popularity / IMDb only (any year)
-        series_pool = list(get_sorted_list(base_qs.filter(content_type='series'), limit=50))
+        series_pool = list(get_sorted_list(base_qs.filter(content_type='series'), limit=100))
         popular_series_data = MovieListSerializer(series_pool, many=True).data
         
         # 4. Animation Content - popularity + IMDb first
         animation_base = base_qs.filter(genre_list__icontains='Animation')
-        animation_pool = list(animation_base.order_by('-popularity', '-imdb_rating', '-cached_likes_count')[:50])
+        animation_pool = list(animation_base.order_by('-popularity', '-imdb_rating', '-cached_likes_count')[:100])
         animation_data = MovieListSerializer(animation_pool, many=True).data
         
         # 5. Trending Content - likes, then popularity / IMDb
-        trending_pool = list(base_qs.order_by('-cached_likes_count', '-popularity', '-imdb_rating', '-imdb_id')[:50])
+        trending_pool = list(base_qs.order_by('-cached_likes_count', '-popularity', '-imdb_rating', '-imdb_id')[:100])
         trending_data = MovieListSerializer(trending_pool, many=True).data
 
         # 6. Hollywood Movies - English blockbusters
-        hollywood_pool = list(base_qs.filter(content_type='movie', metadata__original_language='en', metadata__revenue__gt=50000000, imdb_rating__isnull=False).order_by('-imdb_rating', '-popularity')[:50])
+        hollywood_pool = list(base_qs.filter(content_type='movie', metadata__original_language='en', metadata__revenue__gt=50000000, imdb_rating__isnull=False).order_by('-imdb_rating', '-popularity')[:100])
         hollywood_data = MovieListSerializer(hollywood_pool, many=True).data
 
         # 7. Bollywood Movies - Hindi movies
-        bollywood_pool = list(base_qs.filter(content_type='movie', metadata__original_language='hi', imdb_rating__gte=6.0, imdb_rating__lte=9.0).order_by('-imdb_rating', '-popularity')[:50])
+        bollywood_pool = list(base_qs.filter(content_type='movie', metadata__original_language='hi', imdb_rating__gte=6.0, imdb_rating__lte=9.0).order_by('-imdb_rating', '-popularity')[:100])
         bollywood_data = MovieListSerializer(bollywood_pool, many=True).data
 
         # 8. All Time Most Popular (movies) - Top rated blockbusters
-        all_time_popular_pool = list(base_qs.filter(content_type='movie', metadata__revenue__gt=100000000, imdb_rating__isnull=False).order_by('-imdb_rating', '-popularity')[:50])
+        all_time_popular_pool = list(base_qs.filter(content_type='movie', metadata__revenue__gt=100000000, imdb_rating__isnull=False).order_by('-imdb_rating', '-popularity')[:100])
         all_time_popular_data = MovieListSerializer(all_time_popular_pool, many=True).data
 
-        # 9. All Time Best TV — curated pool, 50 titles per 12h window (separate cache)
+        # 9. All Time Best TV — curated pool (up to 100 per window)
         all_time_best_tv_data = _get_all_time_best_tv_cached(base_qs, tv_rot_slot)
 
         # Combine all data

@@ -130,7 +130,7 @@ class ApiService {
         all_time_popular: Movie[];
         all_time_best_tv: Movie[];
     }> {
-        return this.request(`/home/?v=11`, 'GET', null, false);
+        return this.request(`/home/?v=12`, 'GET', null, false);
     }
 
     /**
@@ -141,7 +141,7 @@ class ApiService {
         genres: string[];
         movies: Movie[];
     }> {
-        return this.request(`/movies-page-data/?v=3`, 'GET', null, false);
+        return this.request(`/movies-page-data/?v=4`, 'GET', null, false);
     }
 
     /**
@@ -152,7 +152,7 @@ class ApiService {
         genres: string[];
         series: Movie[];
     }> {
-        return this.request(`/series-page-data/?v=3`, 'GET', null, false);
+        return this.request(`/series-page-data/?v=4`, 'GET', null, false);
     }
 
     /**

@@ -12,13 +12,13 @@ import type { Movie } from '../types';
 
 const ITEMS_PER_PAGE = 54;
 const MAX_ITEMS = 540;
-const POPULARITY_ORDER = '-popularity,-imdb_rating';
+const POPULARITY_ORDER = '-popularity,-cached_likes_count';
 
 export const TvShows: React.FC = () => {
     const { pageCache, setPageCacheData } = useApp();
 
-    const [series, setSeries] = useState<Movie[]>(pageCache['series_v3']?.series || []);
-    const [loading, setLoading] = useState(!pageCache['series_v3']);
+    const [series, setSeries] = useState<Movie[]>(pageCache['series_v4']?.series || []);
+    const [loading, setLoading] = useState(!pageCache['series_v4']);
     const [loadingMore, setLoadingMore] = useState(false);
     const [hasMore, setHasMore] = useState(true);
     const [searchOpen, setSearchOpen] = useState(false);
@@ -39,8 +39,8 @@ export const TvShows: React.FC = () => {
         const urlYear = searchParams.get('year') || '';
 
         // Restore from cache if it's the initial empty state
-        if (!urlGenre && !urlSearch && !urlYear && pageCache['series_v3']) {
-            const cached = pageCache['series_v3'];
+        if (!urlGenre && !urlSearch && !urlYear && pageCache['series_v4']) {
+            const cached = pageCache['series_v4'];
             setSeries(cached.series);
             setLoading(false);
             return; // Skip loadSeries if using cached data
@@ -51,7 +51,7 @@ export const TvShows: React.FC = () => {
         setLocalSearchQuery(urlSearch);
         setYearFilter(urlYear);
 
-        setSeries(prev => (!urlGenre && !urlSearch && !urlYear && pageCache['series_v3']) ? prev : []);
+        setSeries(prev => (!urlGenre && !urlSearch && !urlYear && pageCache['series_v4']) ? prev : []);
         setHasMore(true);
 
         // Only call loadSeries if filters are applied OR no initial data
@@ -77,11 +77,11 @@ export const TvShows: React.FC = () => {
                 const urlSearch = searchParams.get('search') || searchParams.get('q') || '';
                 const urlYear = searchParams.get('year') || '';
 
-                if (!urlGenre && !urlSearch && !urlYear && !pageCache['series_v3']) {
+                if (!urlGenre && !urlSearch && !urlYear && !pageCache['series_v4']) {
                     setSeries(pageData.series);
                     setLoading(false);
                     setHasMore(true);
-                    setPageCacheData('series_v3', { series: pageData.series });
+                    setPageCacheData('series_v4', { series: pageData.series });
                 }
             } catch (error) {
                 console.error('Error loading series page data:', error);
@@ -119,7 +119,7 @@ export const TvShows: React.FC = () => {
         const currentYear = overrides?.year !== undefined ? overrides.year : yearFilter;
 
         if (isReset) {
-            if (!currentSearch && !currentGenre && !currentYear && pageCache['series_v3']) {
+            if (!currentSearch && !currentGenre && !currentYear && pageCache['series_v4']) {
                 // Skip loading flash if cached
             } else {
                 setLoading(true);
@@ -155,7 +155,7 @@ export const TvShows: React.FC = () => {
 
             // Cache discovery results
             if (isReset && !currentSearch && !currentGenre && !currentYear) {
-                setPageCacheData('series_v3', {
+                setPageCacheData('series_v4', {
                     series: data.results
                 });
             }
