@@ -59,6 +59,8 @@ function App() {
     // Initialize CSRF token on app mount
     useEffect(() => {
         apiService.initCSRF();
+        // Bust in-memory API cache so ranking/limit changes show immediately
+        apiService.clearCache();
     }, []);
 
     // Scroll to top on route change
@@ -72,6 +74,7 @@ function App() {
         const prefetchAllPages = async () => {
             // Use requestIdleCallback to prefetch during browser idle time
             const prefetch = () => {
+                apiService.clearCache();
                 // Prefetch all page data (will be cached by apiService)
                 // These calls happen in parallel and don't block the UI
                 apiService.getMoviesPageData().catch(() => { });

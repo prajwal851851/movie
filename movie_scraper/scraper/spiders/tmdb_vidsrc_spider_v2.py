@@ -111,6 +111,11 @@ class TmdbVidsrcSpiderV2(scrapy.Spider):
         except Exception as e:
             self.logger.warning(f'⚠️  Could not load existing movies: {e}')
     
+    async def start(self):
+        """Scrapy 2.13+ uses start() instead of start_requests()."""
+        for request in self.start_requests():
+            yield request
+
     def start_requests(self):
         """Lean Start: Yield only page 1 for each period/sort, subsequent pages handled by callback"""
         if self.movie_id:
@@ -159,7 +164,7 @@ class TmdbVidsrcSpiderV2(scrapy.Spider):
         
         # 1. Movies: Monthly crawl from 2026 back to 2000
         for year in range(2026, 1999, -1):
-            for month in range(5, 0, -1):
+            for month in range(12, 0, -1):
                 startDate = f"{year}-{month:02d}-01"
                 import calendar
                 try:

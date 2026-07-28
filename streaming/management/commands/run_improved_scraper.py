@@ -31,6 +31,7 @@ from scrapy.utils.project import get_project_settings
 
 class Command(BaseCommand):
     help = 'Run improved movie scrapers'
+    requires_system_checks = []
 
     def add_arguments(self, parser):
         parser.add_argument(

@@ -11,14 +11,15 @@ import { SEOMeta } from '../components/SEOMeta';
 import type { Movie } from '../types';
 
 const ITEMS_PER_PAGE = 54;
+const MAX_ITEMS = 540;
+const POPULARITY_ORDER = '-popularity,-imdb_rating';
 
 export const TvShows: React.FC = () => {
     const { pageCache, setPageCacheData } = useApp();
 
-    const [series, setSeries] = useState<Movie[]>(pageCache['series']?.series || []);
-    const [loading, setLoading] = useState(!pageCache['series']);
+    const [series, setSeries] = useState<Movie[]>(pageCache['series_v3']?.series || []);
+    const [loading, setLoading] = useState(!pageCache['series_v3']);
     const [loadingMore, setLoadingMore] = useState(false);
-    const [nextCursor, setNextCursor] = useState<string | null>(null);
     const [hasMore, setHasMore] = useState(true);
     const [searchOpen, setSearchOpen] = useState(false);
 
@@ -38,8 +39,8 @@ export const TvShows: React.FC = () => {
         const urlYear = searchParams.get('year') || '';
 
         // Restore from cache if it's the initial empty state
-        if (!urlGenre && !urlSearch && !urlYear && pageCache['series']) {
-            const cached = pageCache['series'];
+        if (!urlGenre && !urlSearch && !urlYear && pageCache['series_v3']) {
+            const cached = pageCache['series_v3'];
             setSeries(cached.series);
             setLoading(false);
             return; // Skip loadSeries if using cached data
@@ -50,8 +51,7 @@ export const TvShows: React.FC = () => {
         setLocalSearchQuery(urlSearch);
         setYearFilter(urlYear);
 
-        setSeries(prev => (!urlGenre && !urlSearch && !urlYear && pageCache['series']) ? prev : []);
-        setNextCursor(null);
+        setSeries(prev => (!urlGenre && !urlSearch && !urlYear && pageCache['series_v3']) ? prev : []);
         setHasMore(true);
 
         // Only call loadSeries if filters are applied OR no initial data
@@ -77,10 +77,11 @@ export const TvShows: React.FC = () => {
                 const urlSearch = searchParams.get('search') || searchParams.get('q') || '';
                 const urlYear = searchParams.get('year') || '';
 
-                if (!urlGenre && !urlSearch && !urlYear && !pageCache['series']) {
+                if (!urlGenre && !urlSearch && !urlYear && !pageCache['series_v3']) {
                     setSeries(pageData.series);
                     setLoading(false);
-                    setPageCacheData('series', { series: pageData.series });
+                    setHasMore(true);
+                    setPageCacheData('series_v3', { series: pageData.series });
                 }
             } catch (error) {
                 console.error('Error loading series page data:', error);
@@ -118,7 +119,7 @@ export const TvShows: React.FC = () => {
         const currentYear = overrides?.year !== undefined ? overrides.year : yearFilter;
 
         if (isReset) {
-            if (!currentSearch && !currentGenre && !currentYear && pageCache['series']) {
+            if (!currentSearch && !currentGenre && !currentYear && pageCache['series_v3']) {
                 // Skip loading flash if cached
             } else {
                 setLoading(true);
@@ -128,52 +129,39 @@ export const TvShows: React.FC = () => {
         }
 
         try {
-            let data;
-            if (isReset && !currentSearch) {
-                // Initial Smart Discovery Grid (Prioritizes History/Favorites + TMDB Hits)
-                const discovery = await apiService.getDiscover(
-                    'trending',
-                    'series',
-                    undefined,
-                    undefined,
-                    currentYear || undefined,
-                    currentGenre || undefined
-                );
-                data = { results: discovery, count: discovery.length, next: null };
-            } else {
-                data = await apiService.getMovies({
-                    content_type: 'series',
-                    cursor: isReset ? undefined : nextCursor || undefined,
-                    search: currentSearch || undefined,
-                    genre: currentGenre || undefined,
-                    year: currentYear ? parseInt(currentYear) : undefined,
-                    year_min: (currentSearch || currentGenre || currentYear) ? undefined : 2011,
-                    ordering: (currentSearch || currentGenre || currentYear) ? '-year,-imdb_id' : '-popularity'
-                });
+            const offset = isReset ? 0 : series.length;
+            if (!isReset && offset >= MAX_ITEMS) {
+                setHasMore(false);
+                return;
             }
+
+            const data = await apiService.getMovies({
+                content_type: 'series',
+                limit: ITEMS_PER_PAGE,
+                offset: offset,
+                search: currentSearch || undefined,
+                genre: currentGenre || undefined,
+                year: currentYear ? parseInt(currentYear) : undefined,
+                ordering: POPULARITY_ORDER,
+            });
 
             if (isReset) {
                 setSeries(data.results);
             } else {
-                setSeries(prev => [...prev, ...data.results]);
+                const seen = new Set(series.map(m => m.imdb_id));
+                const fresh = data.results.filter(m => !seen.has(m.imdb_id));
+                setSeries(prev => [...prev, ...fresh]);
             }
 
             // Cache discovery results
             if (isReset && !currentSearch && !currentGenre && !currentYear) {
-                setPageCacheData('series', {
+                setPageCacheData('series_v3', {
                     series: data.results
                 });
             }
 
-            // Extract the cursor from the "next" URL
-            if (data.next) {
-                const url = new URL(data.next, window.location.origin);
-                setNextCursor(url.searchParams.get('cursor'));
-                setHasMore(true);
-            } else {
-                setNextCursor(null);
-                setHasMore(false);
-            }
+            const nextOffset = offset + data.results.length;
+            setHasMore(data.results.length >= ITEMS_PER_PAGE && nextOffset < MAX_ITEMS);
         } catch (err) {
             console.error('Error loading series:', err);
         } finally {
@@ -183,8 +171,8 @@ export const TvShows: React.FC = () => {
     };
 
     const loadMore = () => {
-        if (loadingMore || !hasMore || !nextCursor) return;
-        loadSeries();
+        if (loadingMore || !hasMore) return;
+        loadSeries(false);
     };
 
     useEffect(() => {
@@ -195,7 +183,7 @@ export const TvShows: React.FC = () => {
 
         window.addEventListener('scroll', handleScroll);
         return () => window.removeEventListener('scroll', handleScroll);
-    }, [loadingMore, hasMore, nextCursor]);
+    }, [loadingMore, hasMore, series.length]);
 
     return (
         <div className="min-h-screen bg-dark-900 pb-20">

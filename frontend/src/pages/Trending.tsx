@@ -12,12 +12,14 @@ import type { Movie } from '../types';
 import { getPosterUrl } from '../types';  // Poster optimization helper
 
 const ITEMS_PER_PAGE = 54;
+const MAX_ITEMS = 540;
+const POPULARITY_ORDER = '-cached_likes_count,-popularity,-imdb_rating';
 
 export const Trending: React.FC = () => {
     const { pageCache, setPageCacheData } = useApp();
 
-    const [movies, setMovies] = useState<Movie[]>(pageCache['trending']?.movies || []);
-    const [loading, setLoading] = useState(!pageCache['trending']);
+    const [movies, setMovies] = useState<Movie[]>(pageCache['trending_v3']?.movies || []);
+    const [loading, setLoading] = useState(!pageCache['trending_v3']);
     const [loadingMore, setLoadingMore] = useState(false);
     const [currentPage, setCurrentPage] = useState(1);
     const [hasMore, setHasMore] = useState(true);
@@ -32,8 +34,6 @@ export const Trending: React.FC = () => {
 
     const navigate = useNavigate();
 
-    const MAX_ITEMS = 150;
-
     // Initial Load + Cache Restoration
     useEffect(() => {
         const urlSearch = searchParams.get('search') || searchParams.get('q') || '';
@@ -41,8 +41,8 @@ export const Trending: React.FC = () => {
         const urlYear = searchParams.get('year') || '';
 
         // Restore from cache if it's the initial empty state
-        if (!urlSearch && !urlGenre && !urlYear && pageCache['trending']) {
-            const cached = pageCache['trending'];
+        if (!urlSearch && !urlGenre && !urlYear && pageCache['trending_v3']) {
+            const cached = pageCache['trending_v3'];
             setMovies(cached.movies);
             setLoading(false);
             return; // Skip loadTrending if using cached data
@@ -53,7 +53,7 @@ export const Trending: React.FC = () => {
         setGenreFilter(urlGenre);
         setYearFilter(urlYear);
 
-        setMovies(prev => (!urlSearch && !urlGenre && !urlYear && pageCache['trending']) ? prev : []);
+        setMovies(prev => (!urlSearch && !urlGenre && !urlYear && pageCache['trending_v3']) ? prev : []);
         setCurrentPage(1);
         setHasMore(true);
 
@@ -77,10 +77,11 @@ export const Trending: React.FC = () => {
                 const urlGenre = searchParams.get('genre') || '';
                 const urlYear = searchParams.get('year') || '';
 
-                if (!urlSearch && !urlGenre && !urlYear && !pageCache['trending']) {
+                if (!urlSearch && !urlGenre && !urlYear && !pageCache['trending_v3']) {
                     setMovies(pageData.trending);
                     setLoading(false);
-                    setPageCacheData('trending', { movies: pageData.trending });
+                    setHasMore(true);
+                    setPageCacheData('trending_v3', { movies: pageData.trending });
                 }
             } catch (error) {
                 console.error('Error loading trending page data:', error);
@@ -118,7 +119,7 @@ export const Trending: React.FC = () => {
         const currentYear = overrides?.year !== undefined ? overrides.year : yearFilter;
 
         if (isReset) {
-            if (!currentSearch && !currentGenre && !currentYear && pageCache['trending']) {
+            if (!currentSearch && !currentGenre && !currentYear && pageCache['trending_v3']) {
                 // Skip flash
             } else {
                 setLoading(true);
@@ -128,50 +129,37 @@ export const Trending: React.FC = () => {
         }
 
         try {
-            const offset = (page - 1) * ITEMS_PER_PAGE;
+            const offset = isReset ? 0 : movies.length;
 
             if (offset >= MAX_ITEMS) {
                 setHasMore(false);
                 return;
             }
 
-            let data;
-            if (page === 1 && !currentSearch) {
-                // Initial load: Use aggregated discovery mode (now supports year/genre)
-                const discoveryResults = await apiService.getDiscover(
-                    'trending',
-                    'movie',
-                    undefined,
-                    'trending',
-                    currentYear || undefined,
-                    currentGenre || undefined
-                );
-                data = { results: discoveryResults, count: discoveryResults.length };
-            } else {
-                data = await apiService.getMovies({
-                    limit: ITEMS_PER_PAGE,
-                    offset: offset,
-                    search: currentSearch || undefined,
-                    genre: currentGenre || undefined,
-                    year: currentYear ? parseInt(currentYear) : undefined,
-                    year_min: (currentSearch || currentGenre || currentYear) ? undefined : 2011,
-                    ordering: (currentSearch || currentGenre || currentYear) ? '-year' : 'random'
-                });
-            }
+            const data = await apiService.getMovies({
+                limit: ITEMS_PER_PAGE,
+                offset: offset,
+                search: currentSearch || undefined,
+                genre: currentGenre || undefined,
+                year: currentYear ? parseInt(currentYear) : undefined,
+                ordering: POPULARITY_ORDER,
+            });
 
             if (isReset) {
                 setMovies(data.results);
             } else {
-                setMovies(prev => [...prev, ...data.results]);
+                const seen = new Set(movies.map(m => m.imdb_id));
+                const fresh = data.results.filter(m => !seen.has(m.imdb_id));
+                setMovies(prev => [...prev, ...fresh]);
             }
 
             // Cache
-            if (page === 1 && !currentSearch && !currentGenre && !currentYear) {
-                setPageCacheData('trending', { movies: data.results });
+            if (isReset && !currentSearch && !currentGenre && !currentYear) {
+                setPageCacheData('trending_v3', { movies: data.results });
             }
 
             const nextOffset = offset + data.results.length;
-            setHasMore(data.results.length === ITEMS_PER_PAGE && nextOffset < MAX_ITEMS);
+            setHasMore(data.results.length >= ITEMS_PER_PAGE && nextOffset < MAX_ITEMS);
             setCurrentPage(page);
         } catch (error) {
             console.error('Error loading trending:', error);
@@ -194,7 +182,7 @@ export const Trending: React.FC = () => {
 
         window.addEventListener('scroll', handleScroll);
         return () => window.removeEventListener('scroll', handleScroll);
-    }, [loadingMore, hasMore, currentPage]);
+    }, [loadingMore, hasMore, movies.length]);
 
     return (
         <div className="min-h-screen bg-dark-900 pb-20">

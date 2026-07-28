@@ -16,9 +16,9 @@ import type { Movie } from '../types';
 export const Home: React.FC = () => {
     const { isAuthenticated } = useAuth();
     const { watchHistory, favorites, myList, pageCache, setPageCacheData } = useApp();
-    const homeData = pageCache['home'] || {};
+    const homeData = pageCache['home_v11'] || {};
 
-    const [loading, setLoading] = useState(!pageCache['home']);
+    const [loading, setLoading] = useState(!pageCache['home_v11']);
     const [heroMovies, setHeroMovies] = useState<Movie[]>(homeData.heroMovies || []);
     const [newReleases, setNewReleases] = useState<Movie[]>(homeData.newReleases || []);
     const [animationContent, setAnimationContent] = useState<Movie[]>(homeData.animationContent || []);
@@ -71,7 +71,7 @@ export const Home: React.FC = () => {
             setLoading(false);
 
             // Save to Context for persistent state during navigation
-            setPageCacheData('home', {
+            setPageCacheData('home_v11', {
                 heroMovies: homeData.hero,
                 newReleases: homeData.new_releases,
                 animationContent: homeData.animation,
@@ -183,7 +183,7 @@ export const Home: React.FC = () => {
                                 movies={
                                     recommendedMovies.length > 0
                                         ? recommendedMovies
-                                        : trendingContent.slice(0, 20)
+                                        : trendingContent
                                 }
                             />
                         )}

@@ -71,6 +71,8 @@ class ApiService {
         }
 
         if (filters.cursor) params.append('cursor', filters.cursor);
+        if (filters.limit) params.append('limit', filters.limit.toString());
+        if (filters.offset !== undefined) params.append('offset', filters.offset.toString());
         if (filters.content_type) params.append('content_type', filters.content_type);
         if (filters.search) params.append('search', filters.search);
         if (filters.year) params.append('year', filters.year.toString());
@@ -128,7 +130,7 @@ class ApiService {
         all_time_popular: Movie[];
         all_time_best_tv: Movie[];
     }> {
-        return this.request(`/home/`, 'GET', null, false);
+        return this.request(`/home/?v=11`, 'GET', null, false);
     }
 
     /**
@@ -139,7 +141,7 @@ class ApiService {
         genres: string[];
         movies: Movie[];
     }> {
-        return this.request(`/movies-page-data/`, 'GET', null, false);
+        return this.request(`/movies-page-data/?v=3`, 'GET', null, false);
     }
 
     /**
@@ -150,7 +152,7 @@ class ApiService {
         genres: string[];
         series: Movie[];
     }> {
-        return this.request(`/series-page-data/`, 'GET', null, false);
+        return this.request(`/series-page-data/?v=3`, 'GET', null, false);
     }
 
     /**
@@ -161,7 +163,7 @@ class ApiService {
         genres: string[];
         animation: Movie[];
     }> {
-        return this.request(`/kids-page-data/`, 'GET', null, false);
+        return this.request(`/kids-page-data/?v=4`, 'GET', null, false);
     }
 
     /**
@@ -172,7 +174,7 @@ class ApiService {
         genres: string[];
         trending: Movie[];
     }> {
-        return this.request(`/trending-page-data/`, 'GET', null, false);
+        return this.request(`/trending-page-data/?v=3`, 'GET', null, false);
     }
 
     /**

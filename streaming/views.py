@@ -196,7 +196,7 @@ class MoviesPageView(APIView):
         # Time-based cache key - rotates content every 12 hours
         time_slot = datetime.now().hour // 12
         date_str = datetime.now().strftime('%Y-%m-%d')
-        cache_key = f'movies_page_data_v2_{date_str}_{time_slot}'
+        cache_key = f'movies_page_data_v3_{date_str}_{time_slot}'
         cached_data = cache.get(cache_key)
         
         if cached_data:
@@ -216,7 +216,7 @@ class MoviesPageView(APIView):
                         unique_genres.add(genre)
         genres = sorted(list(unique_genres))
         
-        # Initial movies data - EXCLUDE Nepali to show diverse content
+        # Initial movies — first page only (lazy-load the rest on scroll)
         # Use the same logic as other pages for consistency
         base_qs = Movie.objects.filter(
             has_active_links=True, 
@@ -225,7 +225,7 @@ class MoviesPageView(APIView):
             genre_list__icontains='Nepali'  # Exclude Nepali movies for diverse initial content
         )
         initial_movies = MovieListSerializer(
-            base_qs.order_by('-popularity', '-year')[:150],
+            base_qs.order_by('-popularity', '-imdb_rating')[:60],
             many=True
         ).data
         
@@ -255,7 +255,7 @@ class SeriesPageView(APIView):
         # Time-based cache key - rotates content every 12 hours
         time_slot = datetime.now().hour // 12
         date_str = datetime.now().strftime('%Y-%m-%d')
-        cache_key = f'series_page_data_v1_{date_str}_{time_slot}'
+        cache_key = f'series_page_data_v3_{date_str}_{time_slot}'
         cached_data = cache.get(cache_key)
         
         if cached_data:
@@ -275,10 +275,10 @@ class SeriesPageView(APIView):
                         unique_genres.add(genre)
         genres = sorted(list(unique_genres))
         
-        # Initial series data
+        # Initial series — first page only (lazy-load the rest on scroll)
         base_qs = Movie.objects.filter(has_active_links=True, content_type='series')
         initial_series = MovieListSerializer(
-            base_qs.order_by('-popularity', '-year')[:150],
+            base_qs.order_by('-popularity', '-imdb_rating')[:60],
             many=True
         ).data
         
@@ -308,7 +308,7 @@ class KidsPageView(APIView):
         # Time-based cache key - rotates content every 12 hours
         time_slot = datetime.now().hour // 12
         date_str = datetime.now().strftime('%Y-%m-%d')
-        cache_key = f'animation_page_data_v2_{date_str}_{time_slot}'
+        cache_key = f'animation_page_data_v4_{date_str}_{time_slot}'
         cached_data = cache.get(cache_key)
         
         if cached_data:
@@ -328,10 +328,10 @@ class KidsPageView(APIView):
                         unique_genres.add(genre)
         genres = sorted(list(unique_genres))
         
-        # Initial kids content (Animation genre)
+        # Initial kids content (Animation genre) — first page only
         base_qs = Movie.objects.filter(has_active_links=True, genre_list__icontains='Animation')
         initial_kids = MovieListSerializer(
-            base_qs.order_by('-popularity', '-year')[:150],
+            base_qs.order_by('-popularity', '-imdb_rating')[:60],
             many=True
         ).data
         
@@ -361,7 +361,7 @@ class TrendingPageView(APIView):
         # Time-based cache key - rotates content every 12 hours
         time_slot = datetime.now().hour // 12
         date_str = datetime.now().strftime('%Y-%m-%d')
-        cache_key = f'trending_page_data_v1_{date_str}_{time_slot}'
+        cache_key = f'trending_page_data_v3_{date_str}_{time_slot}'
         cached_data = cache.get(cache_key)
         
         if cached_data:
@@ -381,10 +381,10 @@ class TrendingPageView(APIView):
                         unique_genres.add(genre)
         genres = sorted(list(unique_genres))
         
-        # Initial trending content (by cached likes count)
+        # Initial trending — likes, then popularity / IMDb (first page only)
         base_qs = Movie.objects.filter(has_active_links=True)
         initial_trending = MovieListSerializer(
-            base_qs.order_by('-cached_likes_count', '-popularity', '-year')[:150],
+            base_qs.order_by('-cached_likes_count', '-popularity', '-imdb_rating')[:60],
             many=True
         ).data
         
@@ -845,8 +845,7 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
             })
 
             
-        # Return only up to 100 movies/TV shows as requested for performance
-        # We handle this by limiting the queryset if no cursor is present (initial load)
+        # Offset/limit pagination for infinite scroll (movies/series/trending/animation)
         if not cursor:
             queryset = self.filter_queryset(self.get_queryset())
             
@@ -865,12 +864,38 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
                     'results': serializer.data
                 })
 
-            # For standard listing pages, limit to 100 total
-            # Cursor pagination will naturally handle the rest if users keep scrolling,
-            # but we want to encourage search for deeper results.
-            # However, the user specifically asked for "return only 100 movies and tv-shows"
-            # so we will limit the base queryset.
-            self.queryset = queryset[:100]
+            offset_param = request.query_params.get('offset')
+            limit_param = request.query_params.get('limit') or request.query_params.get('page_size')
+            if offset_param is not None or limit_param is not None:
+                offset = max(0, int(offset_param or 0))
+                limit = min(max(1, int(limit_param or 54)), 100)
+                max_total = 600  # soft cap for listing pages
+                if offset >= max_total:
+                    return Response({
+                        'count': max_total,
+                        'next': None,
+                        'previous': None,
+                        'results': []
+                    })
+                slice_end = min(offset + limit, max_total)
+                page_qs = list(queryset[offset:slice_end])
+                serializer = self.get_serializer(page_qs, many=True)
+                has_next = len(page_qs) == limit and slice_end < max_total
+                next_url = None
+                if has_next:
+                    params = request.query_params.copy()
+                    params['offset'] = str(slice_end)
+                    params['limit'] = str(limit)
+                    next_url = f"{request.path}?{params.urlencode()}"
+                return Response({
+                    'count': None,
+                    'next': next_url,
+                    'previous': None,
+                    'results': serializer.data
+                })
+
+            # Cursor path: do not hard-cap the queryset so scrolling can continue
+            self.queryset = queryset
         
         # Call parent list method
         response = super().list(request, *args, **kwargs)
@@ -969,6 +994,10 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
 
         if content_type:
             queryset = queryset.filter(content_type=content_type)
+
+        # Keep movies listing consistent with movies-page-data (Nepali browsed via genre filter)
+        if content_type == 'movie' and (not genre or genre.lower() != 'nepali'):
+            queryset = queryset.exclude(genre_list__icontains='Nepali')
 
         if search:
             from django.db.models import Case, When, Value, IntegerField
@@ -1085,8 +1114,8 @@ class MovieViewSet(viewsets.ReadOnlyModelViewSet):
                 fields = [f.replace('id', 'imdb_id') if f == 'id' or f == '-id' else f for f in fields]
                 queryset = queryset.order_by(*fields)
         else:
-            # Default ordering
-            queryset = queryset.order_by('-year', '-imdb_id')
+            # Default ordering — popular / highly rated / trending first (no year bias)
+            queryset = queryset.order_by('-popularity', '-imdb_rating', '-cached_likes_count', '-imdb_id')
 
         return queryset
 

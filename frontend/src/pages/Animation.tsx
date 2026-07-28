@@ -10,12 +10,14 @@ import { useApp } from '../context/AppContext';
 import type { Movie } from '../types';
 
 const ITEMS_PER_PAGE = 54;
+const MAX_ITEMS = 540;
+const POPULARITY_ORDER = '-popularity,-imdb_rating';
 
 export const Animation: React.FC = () => {
     const { pageCache, setPageCacheData } = useApp();
 
-    const [movies, setMovies] = useState<Movie[]>(pageCache['animation']?.movies || []);
-    const [loading, setLoading] = useState(!pageCache['animation']);
+    const [movies, setMovies] = useState<Movie[]>(pageCache['animation_v4']?.movies || []);
+    const [loading, setLoading] = useState(!pageCache['animation_v4']);
     const [loadingMore, setLoadingMore] = useState(false);
     const [currentPage, setCurrentPage] = useState(1);
     const [hasMore, setHasMore] = useState(true);
@@ -28,8 +30,6 @@ export const Animation: React.FC = () => {
     const [searchOpen, setSearchOpen] = useState(false);
     const [searchParams, setSearchParams] = useSearchParams();
 
-    const MAX_ITEMS = 150;
-
     // Initial Sync from URL + Cache Restoration
     useEffect(() => {
         const urlGenre = searchParams.get('genre') || '';
@@ -37,8 +37,8 @@ export const Animation: React.FC = () => {
         const urlYear = searchParams.get('year') || '';
 
         // Restore from cache if possible
-        if (!urlGenre && !urlSearch && !urlYear && pageCache['animation']) {
-            const cached = pageCache['animation'];
+        if (!urlGenre && !urlSearch && !urlYear && pageCache['animation_v4']) {
+            const cached = pageCache['animation_v4'];
             setMovies(cached.movies);
             setLoading(false);
             return; // Skip loadKidsContent if using cached data
@@ -49,7 +49,7 @@ export const Animation: React.FC = () => {
         setLocalSearchQuery(urlSearch);
         setYearFilter(urlYear);
 
-        setMovies(prev => (!urlGenre && !urlSearch && !urlYear && pageCache['animation']) ? prev : []);
+        setMovies(prev => (!urlGenre && !urlSearch && !urlYear && pageCache['animation_v4']) ? prev : []);
         setCurrentPage(1);
         setHasMore(true);
 
@@ -73,11 +73,12 @@ export const Animation: React.FC = () => {
                 const urlSearch = searchParams.get('search') || searchParams.get('q') || '';
                 const urlYear = searchParams.get('year') || '';
 
-                if (!urlGenre && !urlSearch && !urlYear && !pageCache['animation']) {
+                if (!urlGenre && !urlSearch && !urlYear && !pageCache['animation_v4']) {
                     const animationMovies = pageData.animation || [];
                     setMovies(animationMovies);
                     setLoading(false);
-                    setPageCacheData('animation', { movies: animationMovies });
+                    setHasMore(true);
+                    setPageCacheData('animation_v4', { movies: animationMovies });
                 }
             } catch (error) {
                 console.error('Error loading kids page data:', error);
@@ -116,7 +117,7 @@ export const Animation: React.FC = () => {
         const currentYear = overrides?.year !== undefined ? overrides.year : yearFilter;
 
         if (isReset) {
-            if (!currentSearch && !currentGenre && !currentYear && pageCache['animation']) {
+            if (!currentSearch && !currentGenre && !currentYear && pageCache['animation_v4']) {
                 // Already restored
             } else {
                 setLoading(true);
@@ -126,53 +127,40 @@ export const Animation: React.FC = () => {
         }
 
         try {
-            const offset = (page - 1) * ITEMS_PER_PAGE;
+            const offset = isReset ? 0 : movies.length;
 
             if (offset >= MAX_ITEMS) {
                 setHasMore(false);
                 return;
             }
 
-            let data;
-            if (page === 1 && !currentSearch) {
-                // Initial load: Use aggregated discovery mode (now supports year/genre)
-                const discoveryResults = await apiService.getDiscover(
-                    'popular',
-                    'movie',
-                    undefined,
-                    'animation',
-                    currentYear || undefined,
-                    currentGenre || undefined
-                );
-                data = { results: discoveryResults, count: discoveryResults.length };
-            } else {
-                data = await apiService.getMovies({
-                    limit: ITEMS_PER_PAGE,
-                    offset: offset,
-                    is_kids: true,
-                    search: currentSearch || undefined,
-                    genre: currentGenre || undefined,
-                    year: currentYear ? parseInt(currentYear) : undefined,
-                    year_min: (currentSearch || currentGenre || currentYear) ? undefined : 2011,
-                    ordering: (currentSearch || currentGenre || currentYear) ? '-year' : '-popularity'
-                });
-            }
+            const data = await apiService.getMovies({
+                limit: ITEMS_PER_PAGE,
+                offset: offset,
+                is_kids: true,
+                search: currentSearch || undefined,
+                genre: currentGenre || undefined,
+                year: currentYear ? parseInt(currentYear) : undefined,
+                ordering: POPULARITY_ORDER,
+            });
 
             if (isReset) {
                 setMovies(data.results);
             } else {
-                setMovies(prev => [...prev, ...data.results]);
+                const seen = new Set(movies.map(m => m.imdb_id));
+                const fresh = data.results.filter(m => !seen.has(m.imdb_id));
+                setMovies(prev => [...prev, ...fresh]);
             }
 
             // Cache discovery results
-            if (page === 1 && !currentSearch && !currentGenre && !currentYear) {
-                setPageCacheData('animation', {
+            if (isReset && !currentSearch && !currentGenre && !currentYear) {
+                setPageCacheData('animation_v4', {
                     movies: data.results
                 });
             }
 
             const nextOffset = offset + data.results.length;
-            setHasMore(data.results.length === ITEMS_PER_PAGE && nextOffset < MAX_ITEMS);
+            setHasMore(data.results.length >= ITEMS_PER_PAGE && nextOffset < MAX_ITEMS);
             setCurrentPage(page);
         } catch (err) {
             console.error('Error loading kids content:', err);
@@ -195,7 +183,7 @@ export const Animation: React.FC = () => {
 
         window.addEventListener('scroll', handleScroll);
         return () => window.removeEventListener('scroll', handleScroll);
-    }, [loadingMore, hasMore, currentPage]);
+    }, [loadingMore, hasMore, movies.length]);
 
     return (
         <div className="min-h-screen bg-dark-900 pb-20">

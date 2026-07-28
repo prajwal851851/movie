@@ -6,6 +6,13 @@ import sys
 
 def main():
     """Run administrative tasks."""
+    if hasattr(sys.stdout, 'reconfigure'):
+        try:
+            sys.stdout.reconfigure(encoding='utf-8')
+            sys.stderr.reconfigure(encoding='utf-8')
+        except Exception:
+            pass
+
     os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'movie_scrape.settings')
     try:
         from django.core.management import execute_from_command_line

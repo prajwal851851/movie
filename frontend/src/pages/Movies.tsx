@@ -11,6 +11,8 @@ import { SEOMeta } from '../components/SEOMeta';
 import type { Movie } from '../types';
 
 const ITEMS_PER_PAGE = 54; // Better for grids (divisible by 2, 3, 6, 9)
+const MAX_ITEMS = 540; // 500+ titles via lazy scroll
+const POPULARITY_ORDER = '-popularity,-imdb_rating';
 
 export const Movies: React.FC = () => {
     const { pageCache, setPageCacheData } = useApp();
@@ -20,10 +22,9 @@ export const Movies: React.FC = () => {
     // Track if initial data from consolidated endpoint has been loaded
     const hasLoadedInitialData = useRef(false);
 
-    const [movies, setMovies] = useState<Movie[]>(pageCache['movies']?.movies || []);
-    const [loading, setLoading] = useState(!pageCache['movies']);
+    const [movies, setMovies] = useState<Movie[]>(pageCache['movies_v3']?.movies || []);
+    const [loading, setLoading] = useState(!pageCache['movies_v3']);
     const [loadingMore, setLoadingMore] = useState(false);
-    const [nextCursor, setNextCursor] = useState<string | null>(null);
     const [hasMore, setHasMore] = useState(true);
     const [searchOpen, setSearchOpen] = useState(false);
 
@@ -56,8 +57,8 @@ export const Movies: React.FC = () => {
         }
 
         // Restore from cache if returning to page with no filters
-        if (!urlGenre && !urlSearch && !urlYear && pageCache['movies']) {
-            const cached = pageCache['movies'];
+        if (!urlGenre && !urlSearch && !urlYear && pageCache['movies_v3']) {
+            const cached = pageCache['movies_v3'];
             setMovies(cached.movies);
             setLoading(false);
             return;
@@ -69,7 +70,6 @@ export const Movies: React.FC = () => {
         setYearFilter(urlYear);
 
         setMovies([]);
-        setNextCursor(null);
         setHasMore(true);
 
         // Safe to call loadMovies now since initial mount is complete
@@ -93,10 +93,11 @@ export const Movies: React.FC = () => {
                 const urlSearch = searchParams.get('search') || searchParams.get('q') || '';
                 const urlYear = searchParams.get('year') || '';
 
-                if (!urlGenre && !urlSearch && !urlYear && !pageCache['movies']) {
+                if (!urlGenre && !urlSearch && !urlYear && !pageCache['movies_v3']) {
                     setMovies(pageData.movies);
                     setLoading(false);
-                    setPageCacheData('movies', { movies: pageData.movies });
+                    setHasMore(true);
+                    setPageCacheData('movies_v3', { movies: pageData.movies });
                     hasLoadedInitialData.current = true; // Mark as loaded
                 }
             } catch (error) {
@@ -135,7 +136,7 @@ export const Movies: React.FC = () => {
         const currentYear = overrides?.year !== undefined ? overrides.year : yearFilter;
 
         if (isReset) {
-            if (!currentSearch && !currentGenre && !currentYear && pageCache['movies']) {
+            if (!currentSearch && !currentGenre && !currentYear && pageCache['movies_v3']) {
                 // Already restored from cache or will be invisible fetch
             } else {
                 setLoading(true);
@@ -145,52 +146,39 @@ export const Movies: React.FC = () => {
         }
 
         try {
-            let data;
-            if (isReset && !currentSearch) {
-                // Initial Smart Discovery Grid (Prioritizes History/Favorites + TMDB Hits)
-                const discovery = await apiService.getDiscover(
-                    'trending',
-                    'movie',
-                    undefined,
-                    undefined,
-                    currentYear || undefined,
-                    currentGenre || undefined
-                );
-                data = { results: discovery, count: discovery.length, next: null };
-            } else {
-                data = await apiService.getMovies({
-                    content_type: 'movie',
-                    cursor: isReset ? undefined : nextCursor || undefined,
-                    search: currentSearch || undefined,
-                    year: currentYear ? parseInt(currentYear) : undefined,
-                    year_min: (currentSearch || currentYear || currentGenre) ? undefined : 2011,
-                    genre: currentGenre || undefined,
-                    ordering: (currentSearch || currentGenre || currentYear) ? '-year,-imdb_id' : '-popularity'
-                });
+            const offset = isReset ? 0 : movies.length;
+            if (!isReset && offset >= MAX_ITEMS) {
+                setHasMore(false);
+                return;
             }
+
+            const data = await apiService.getMovies({
+                content_type: 'movie',
+                limit: ITEMS_PER_PAGE,
+                offset: offset,
+                search: currentSearch || undefined,
+                year: currentYear ? parseInt(currentYear) : undefined,
+                genre: currentGenre || undefined,
+                ordering: POPULARITY_ORDER,
+            });
 
             if (isReset) {
                 setMovies(data.results);
             } else {
-                setMovies(prev => [...prev, ...data.results]);
+                const seen = new Set(movies.map(m => m.imdb_id));
+                const fresh = data.results.filter(m => !seen.has(m.imdb_id));
+                setMovies(prev => [...prev, ...fresh]);
             }
 
             // Cache discovery results
             if (isReset && !currentSearch && !currentGenre && !currentYear) {
-                setPageCacheData('movies', {
+                setPageCacheData('movies_v3', {
                     movies: data.results
                 });
             }
 
-            // Extract the cursor from the "next" URL
-            if (data.next) {
-                const url = new URL(data.next, window.location.origin);
-                setNextCursor(url.searchParams.get('cursor'));
-                setHasMore(true);
-            } else {
-                setNextCursor(null);
-                setHasMore(false);
-            }
+            const nextOffset = offset + data.results.length;
+            setHasMore(data.results.length >= ITEMS_PER_PAGE && nextOffset < MAX_ITEMS);
         } catch (err) {
             console.error('Error loading movies:', err);
         } finally {
@@ -200,8 +188,8 @@ export const Movies: React.FC = () => {
     };
 
     const loadMore = () => {
-        if (loadingMore || !hasMore || !nextCursor) return;
-        loadMovies();
+        if (loadingMore || !hasMore) return;
+        loadMovies(false);
     };
 
     // Infinite Scroll detection
@@ -213,7 +201,7 @@ export const Movies: React.FC = () => {
 
         window.addEventListener('scroll', handleScroll);
         return () => window.removeEventListener('scroll', handleScroll);
-    }, [loadingMore, hasMore, nextCursor]);
+    }, [loadingMore, hasMore, movies.length]);
 
     return (
         <div className="min-h-screen bg-dark-900 pb-20">

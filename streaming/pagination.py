@@ -2,8 +2,8 @@ from rest_framework.pagination import CursorPagination, PageNumberPagination
 
 
 class StandardCursorPagination(CursorPagination):
-    page_size = 100
+    page_size = 54
     page_size_query_param = 'page_size'
     max_page_size = 100
-    ordering = '-year'
+    ordering = '-popularity'
 
