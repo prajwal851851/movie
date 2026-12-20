@@ -128,9 +128,10 @@ class ApiService {
         hollywood: Movie[];
         bollywood: Movie[];
         all_time_popular: Movie[];
+        popular_picks: Movie[];
         all_time_best_tv: Movie[];
     }> {
-        return this.request(`/home/?v=12`, 'GET', null, false);
+        return this.request(`/home/?v=13`, 'GET', null, false);
     }
 
     /**

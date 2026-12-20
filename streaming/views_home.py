@@ -4,12 +4,11 @@ from rest_framework.response import Response
 from django.core.cache import cache
 from .models import Movie
 from .serializers import MovieListSerializer
-import random
 from django.utils import timezone
 
 from movie_scrape.authentication import SafeJWTAuthentication
 
-# Curated all-time TV pool (not ranked by IMDb). Rotated in 20-title windows every 12 hours.
+# Curated all-time TV pool (not ranked by IMDb). Rotated in 30-title windows every 24 hours.
 ALL_TIME_ICONIC_TV_IMDB_IDS = (
     'tt0903747',  # Breaking Bad
     'tt0944947',  # Game of Thrones
@@ -77,41 +76,46 @@ ALL_TIME_ICONIC_TV_IMDB_IDS = (
     'tt9286908',  # Wednesday
 )
 
-TV_BEST_ROTATION_SECONDS = 12 * 3600
-TV_BEST_PER_WINDOW = 100
+# Home carousels each show a fixed window drawn from a deeper ranked pool. The window
+# advances once per 24h, so the same section surfaces different titles day to day, while the
+# pool itself is rebuilt often enough that freshly scraped titles join within minutes.
+ROTATION_SECONDS = 24 * 3600
+POOL_REFRESH_SECONDS = 15 * 60
+CARDS_PER_SECTION = 60
+POOL_DEPTH = 240
+TV_BEST_CARDS = 30
 
 
-def _build_rotating_all_time_best_tv(base_qs, tv_rot_slot: int):
-    """Pick the next window of iconic series from the curated pool (12h rotation)."""
+def _rotation_slot():
+    return int(timezone.now().timestamp() // ROTATION_SECONDS)
+
+
+def _rotating_window(pool, slot, size):
+    pool = list(pool)
+    n = len(pool)
+    if n <= size:
+        return pool
+    start = (slot * size) % n
+    end = start + size
+    if end <= n:
+        return pool[start:end]
+    return pool[start:] + pool[:end - n]
+
+
+def _get_all_time_best_tv_cached(base_qs, rot_slot: int):
+    tv_cache_key = f'home_all_time_best_tv_v3_{rot_slot}'
+    cached_tv = cache.get(tv_cache_key)
+    if cached_tv is not None:
+        return cached_tv
     iconic_qs = base_qs.filter(
         content_type='series',
         imdb_id__in=ALL_TIME_ICONIC_TV_IMDB_IDS,
     )
     by_id = {m.imdb_id: m for m in iconic_qs}
-    # Stable priority order, only titles available in DB
+    # Curated priority order, only titles available in DB
     pool = [by_id[i] for i in ALL_TIME_ICONIC_TV_IMDB_IDS if i in by_id]
-    if not pool:
-        return []
-
-    n = len(pool)
-    take = min(TV_BEST_PER_WINDOW, n)
-    if n <= take:
-        selected = pool
-    else:
-        # Advance window by 20 each 12h slot; wrap around the full iconic pool
-        start = (tv_rot_slot * take) % n
-        selected = [pool[(start + i) % n] for i in range(take)]
-
-    return MovieListSerializer(selected, many=True).data
-
-
-def _get_all_time_best_tv_cached(base_qs, tv_rot_slot: int):
-    tv_cache_key = f'home_all_time_best_tv_v2_{tv_rot_slot}'
-    cached_tv = cache.get(tv_cache_key)
-    if cached_tv is not None:
-        return cached_tv
-    data = _build_rotating_all_time_best_tv(base_qs, tv_rot_slot)
-    cache.set(tv_cache_key, data, TV_BEST_ROTATION_SECONDS)
+    data = MovieListSerializer(_rotating_window(pool, rot_slot, TV_BEST_CARDS), many=True).data
+    cache.set(tv_cache_key, data, POOL_REFRESH_SECONDS)
     return data
 
 
@@ -122,34 +126,19 @@ def home_data(request):
     """
     Combined endpoint for all home page data.
     Returns hero movies, new releases, popular series, animation, and carousels.
-    Cached with a 112-hour rotation window so shuffled picks (hero, blockbusters, etc.)
-    stay stable until the next window, then refresh together.
+    Each carousel is a 24h window over a deeper ranked pool, so the sections advance to
+    different titles daily while staying stable within the day.
     """
-    # Cache + shuffle rotation: one bucket every 112 hours (epoch-based)
-    HOME_ROTATION_SECONDS = 112 * 3600
-    rot_slot = int(timezone.now().timestamp() // HOME_ROTATION_SECONDS)
-    cache_key = f'home_page_data_v12_{rot_slot}'
-    
-    tv_rot_slot = int(timezone.now().timestamp() // TV_BEST_ROTATION_SECONDS)
+    rot_slot = _rotation_slot()
+    cache_key = f'home_page_data_v13_{rot_slot}'
 
     cached_data = cache.get(cache_key)
-
     if cached_data:
-        # TV carousel rotates every 12h even when the rest of home is still on the 112h cache
-        base_qs_quick = Movie.objects.filter(
-            poster_url__isnull=False,
-            has_active_links=True,
-            year__lte=timezone.now().year,
-        ).exclude(poster_url='')
-        cached_data = dict(cached_data)
-        cached_data['all_time_best_tv'] = _get_all_time_best_tv_cached(base_qs_quick, tv_rot_slot)
         return Response(cached_data)
-    
-    # Fetch all data in parallel using optimized filters
+
     try:
-        # Use current year dynamically
         current_year = timezone.now().year
-        
+
         # BASE QUERYSET: Items with active links and posters, strictly capped at current year
         # PERFORMANCE: Use denormalized has_active_links to avoid expensive JOIN+DISTINCT
         base_qs = Movie.objects.filter(
@@ -157,82 +146,78 @@ def home_data(request):
             has_active_links=True,
             year__lte=current_year
         ).exclude(poster_url='')
-        
-        # Set random seed based on cache key for consistent randomization per rotation window
-        random.seed(cache_key)
 
-        # Helper to get a stable sorted list (popularity / IMDb only — no year bias)
-        def get_sorted_list(queryset, limit=100, min_year=None):
-            return queryset.order_by('-popularity', '-imdb_rating', '-cached_likes_count', '-imdb_id')[:limit]
+        RANK_POPULAR = ('-popularity', '-imdb_rating', '-cached_likes_count', '-imdb_id')
+        RANK_QUALITY = ('-imdb_rating', '-popularity', '-imdb_id')
+        # Pool rows only need what MovieListSerializer reads; skipping synopsis/metadata JSON
+        # keeps a 400-row pool fetch cheap.
+        LIST_FIELDS = (
+            'imdb_id', 'title', 'year', 'poster_url', 'content_type', 'genre_list',
+            'popularity', 'imdb_rating', 'cached_likes_count', 'cached_dislikes_count',
+            'cached_average_rating',
+        )
 
-        # Helper to get a mixed pool of years (still popularity-first within each year)
-        def get_mixed_year_pool(queryset, limit=100, years=None):
-            if years is None:
-                years = [current_year, current_year-1, current_year-2, current_year-3]
-            mix = []
-            per_year_limit = max(1, (limit // len(years)) + 1)
-            for y in years:
-                year_items = list(get_sorted_list(queryset.filter(year=y), limit=per_year_limit))
-                mix.extend(year_items)
-            
-            # If still short, pull more by popularity only (any year)
-            if len(mix) < limit:
-                needed = limit - len(mix)
-                exclude_ids = [m.imdb_id for m in mix]
-                mix.extend(list(get_sorted_list(queryset.exclude(imdb_id__in=exclude_ids), limit=needed)))
-                
-            # Keep popularity / IMDb order — do not shuffle the final carousel list
-            seen = set()
-            ordered = []
-            for m in sorted(mix, key=lambda x: (x.popularity or 0, x.imdb_rating or 0, x.cached_likes_count or 0), reverse=True):
-                if m.imdb_id not in seen:
-                    seen.add(m.imdb_id)
-                    ordered.append(m)
-                if len(ordered) >= limit:
-                    break
-            return ordered
+        def rotating(queryset, size=CARDS_PER_SECTION, depth=POOL_DEPTH):
+            pool = list(queryset.only(*LIST_FIELDS)[:depth])
+            return MovieListSerializer(_rotating_window(pool, rot_slot, size), many=True).data
 
         # 1. Hero Movies - Best Movies (top by IMDb; keep hero slider smaller)
-        hero_pool = list(base_qs.filter(content_type='movie', metadata__revenue__gt=100000000, imdb_rating__isnull=False).order_by('-imdb_rating', '-popularity')[:100])
-        
+        hero_pool = list(base_qs.filter(content_type='movie', metadata__revenue__gt=100000000, imdb_rating__isnull=False).order_by(*RANK_QUALITY)[:100])
+
         hero_data = []
         for m in hero_pool[:20]:
             m_data = MovieListSerializer(m).data
             m_data['synopsis'] = m.synopsis
             m_data['poster_url'] = m.poster_url  # Add back full poster url for Hero
             hero_data.append(m_data)
-        
-        # 2. New Releases - current year, popularity + IMDb first
-        new_releases_pool = list(base_qs.filter(year=current_year).order_by('-popularity', '-imdb_rating', '-imdb_id')[:100])
-        new_releases_data = MovieListSerializer(new_releases_pool, many=True).data
-        
-        # 3. Popular TV Series — popularity / IMDb only (any year)
-        series_pool = list(get_sorted_list(base_qs.filter(content_type='series'), limit=100))
-        popular_series_data = MovieListSerializer(series_pool, many=True).data
-        
-        # 4. Animation Content - popularity + IMDb first
-        animation_base = base_qs.filter(genre_list__icontains='Animation')
-        animation_pool = list(animation_base.order_by('-popularity', '-imdb_rating', '-cached_likes_count')[:100])
-        animation_data = MovieListSerializer(animation_pool, many=True).data
-        
-        # 5. Trending Content - likes, then popularity / IMDb
-        trending_pool = list(base_qs.order_by('-cached_likes_count', '-popularity', '-imdb_rating', '-imdb_id')[:100])
-        trending_data = MovieListSerializer(trending_pool, many=True).data
 
-        # 6. Hollywood Movies - English blockbusters
-        hollywood_pool = list(base_qs.filter(content_type='movie', metadata__original_language='en', metadata__revenue__gt=50000000, imdb_rating__isnull=False).order_by('-imdb_rating', '-popularity')[:100])
-        hollywood_data = MovieListSerializer(hollywood_pool, many=True).data
+        # 2. New Releases - Hollywood movies released this year only.
+        # Freshly scraped titles carry popularity 0, so the IMDb rating is what separates real
+        # releases from unrated noise; Postgres would otherwise sort the NULLs to the top.
+        new_releases_data = rotating(base_qs.filter(
+            content_type='movie',
+            year=current_year,
+            metadata__original_language='en',
+            imdb_rating__isnull=False,
+        ).order_by(*RANK_POPULAR))
+
+        # 3. Popular TV Series — popularity / IMDb only (any year)
+        popular_series_data = rotating(base_qs.filter(content_type='series').order_by(*RANK_POPULAR))
+
+        # 4. Animation Content - popularity + IMDb first
+        animation_data = rotating(base_qs.filter(genre_list__icontains='Animation').order_by(*RANK_POPULAR))
+
+        # 5. Trending Content - likes, then popularity / IMDb
+        trending_data = rotating(base_qs.order_by('-cached_likes_count', '-popularity', '-imdb_rating', '-imdb_id'))
+
+        # 6. Hollywood Hits - all time best English movies
+        hollywood_data = rotating(base_qs.filter(
+            content_type='movie',
+            metadata__original_language='en',
+            metadata__revenue__gt=50000000,
+            imdb_rating__isnull=False,
+        ).order_by(*RANK_QUALITY))
 
         # 7. Bollywood Movies - Hindi movies
-        bollywood_pool = list(base_qs.filter(content_type='movie', metadata__original_language='hi', imdb_rating__gte=6.0, imdb_rating__lte=9.0).order_by('-imdb_rating', '-popularity')[:100])
-        bollywood_data = MovieListSerializer(bollywood_pool, many=True).data
+        bollywood_data = rotating(base_qs.filter(
+            content_type='movie',
+            metadata__original_language='hi',
+            imdb_rating__gte=6.0,
+            imdb_rating__lte=9.0,
+        ).order_by(*RANK_QUALITY))
 
-        # 8. All Time Most Popular (movies) - Top rated blockbusters
-        all_time_popular_pool = list(base_qs.filter(content_type='movie', metadata__revenue__gt=100000000, imdb_rating__isnull=False).order_by('-imdb_rating', '-popularity')[:100])
-        all_time_popular_data = MovieListSerializer(all_time_popular_pool, many=True).data
+        # 8. All Time Best Movies - Top rated blockbusters
+        all_time_popular_data = rotating(base_qs.filter(
+            content_type='movie',
+            metadata__revenue__gt=100000000,
+            imdb_rating__isnull=False,
+        ).order_by(*RANK_QUALITY))
 
-        # 9. All Time Best TV — curated pool (up to 100 per window)
-        all_time_best_tv_data = _get_all_time_best_tv_cached(base_qs, tv_rot_slot)
+        # 9. Popular Picks - all-time popular movies across every industry
+        popular_picks_data = rotating(base_qs.filter(content_type='movie').order_by(*RANK_POPULAR))
+
+        # 10. All Time Best TV — curated pool (30 per window)
+        all_time_best_tv_data = _get_all_time_best_tv_cached(base_qs, rot_slot)
 
         # Combine all data
         response_data = {
@@ -244,14 +229,16 @@ def home_data(request):
             'hollywood': hollywood_data,
             'bollywood': bollywood_data,
             'all_time_popular': all_time_popular_data,
+            'popular_picks': popular_picks_data,
             'all_time_best_tv': all_time_best_tv_data,
         }
 
-        # Align TTL with rotation window so entries expire with the slot
-        cache.set(cache_key, response_data, HOME_ROTATION_SECONDS)
-        
+        # Short TTL: the day slot drives which window is shown, the TTL drives how soon a
+        # newly scraped title can enter that window.
+        cache.set(cache_key, response_data, POOL_REFRESH_SECONDS)
+
         return Response(response_data)
-        
+
     except Exception as e:
         import traceback
         traceback.print_exc()
@@ -265,5 +252,6 @@ def home_data(request):
             'hollywood': [],
             'bollywood': [],
             'all_time_popular': [],
+            'popular_picks': [],
             'all_time_best_tv': [],
         }, status=500)

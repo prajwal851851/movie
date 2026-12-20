@@ -16,13 +16,14 @@ import type { Movie } from '../types';
 export const Home: React.FC = () => {
     const { isAuthenticated } = useAuth();
     const { watchHistory, favorites, myList, pageCache, setPageCacheData } = useApp();
-    const homeData = pageCache['home_v12'] || {};
+    const homeData = pageCache['home_v13'] || {};
 
-    const [loading, setLoading] = useState(!pageCache['home_v12']);
+    const [loading, setLoading] = useState(!pageCache['home_v13']);
     const [heroMovies, setHeroMovies] = useState<Movie[]>(homeData.heroMovies || []);
     const [newReleases, setNewReleases] = useState<Movie[]>(homeData.newReleases || []);
     const [animationContent, setAnimationContent] = useState<Movie[]>(homeData.animationContent || []);
     const [trendingContent, setTrendingContent] = useState<Movie[]>(homeData.trendingContent || []);
+    const [popularPicks, setPopularPicks] = useState<Movie[]>(homeData.popularPicks || []);
     const [hollywoodMovies, setHollywoodMovies] = useState<Movie[]>(homeData.hollywoodMovies || []);
     const [bollywoodMovies, setBollywoodMovies] = useState<Movie[]>(homeData.bollywoodMovies || []);
     const [allTimePopular, setAllTimePopular] = useState<Movie[]>(homeData.allTimePopular || []);
@@ -34,8 +35,9 @@ export const Home: React.FC = () => {
         loadContent();
     }, []);
 
-    // Unified Recommendation fetch logic
+    // Unified Recommendation fetch logic (guests get the rotating Popular Picks section instead)
     useEffect(() => {
+        if (!isAuthenticated) return;
         const fetchRecs = async () => {
             try {
                 setRecsLoading(true);
@@ -62,6 +64,7 @@ export const Home: React.FC = () => {
             setNewReleases(homeData.new_releases || []);
             setAnimationContent(homeData.animation || []);
             setTrendingContent(homeData.trending || []);
+            setPopularPicks(homeData.popular_picks || []);
             setHollywoodMovies(homeData.hollywood || []);
             setBollywoodMovies(homeData.bollywood || []);
             setAllTimePopular(homeData.all_time_popular || []);
@@ -71,11 +74,12 @@ export const Home: React.FC = () => {
             setLoading(false);
 
             // Save to Context for persistent state during navigation
-            setPageCacheData('home_v12', {
+            setPageCacheData('home_v13', {
                 heroMovies: homeData.hero,
                 newReleases: homeData.new_releases,
                 animationContent: homeData.animation,
                 trendingContent: homeData.trending,
+                popularPicks: homeData.popular_picks,
                 hollywoodMovies: homeData.hollywood,
                 bollywoodMovies: homeData.bollywood,
                 allTimePopular: homeData.all_time_popular,
@@ -174,18 +178,24 @@ export const Home: React.FC = () => {
                             viewAllLink="/movies"
                         />
 
-                        {/* 3. Recommended for You (Hollywood’s previous slot) */}
-                        {recsLoading ? (
-                            <SkeletonCarousel title={true} />
+                        {/* 3. Recommended for You (signed in) / Popular Picks (guests) */}
+                        {isAuthenticated ? (
+                            recsLoading ? (
+                                <SkeletonCarousel title={true} />
+                            ) : (
+                                <MovieCarousel
+                                    title="Recommended for You"
+                                    movies={
+                                        recommendedMovies.length > 0
+                                            ? recommendedMovies
+                                            : popularPicks
+                                    }
+                                />
+                            )
                         ) : (
-                            <MovieCarousel
-                                title={isAuthenticated ? "Recommended for You" : "Popular Picks"}
-                                movies={
-                                    recommendedMovies.length > 0
-                                        ? recommendedMovies
-                                        : trendingContent
-                                }
-                            />
+                            popularPicks.length > 0 && (
+                                <MovieCarousel title="Popular Picks" movies={popularPicks} />
+                            )
                         )}
 
                         {/* Bollywood Cinema */}
