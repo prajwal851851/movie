@@ -1319,7 +1319,7 @@ class MovieWatchView(APIView):
         logger = logging.getLogger(__name__)
         
         # EGRESS OPTIMIZATION: Cache entire watch response for 12 hours
-        cache_key = f'movie_watch_{imdb_id}'
+        cache_key = f'movie_watch_v2_{imdb_id}'
         
         try:
             cached_data = cache.get(cache_key)
@@ -1354,11 +1354,11 @@ class MovieWatchView(APIView):
         # Priority mapping for servers (higher = better)
         # vidsrc.me DNS is dead — vsembed.su/ru are the primary replacements
         SERVER_PRIORITY = {
-            'vsembed su': 1000,    # Primary - vsembed.su (replaces vidsrc.me)
+            'vidfast': 1100,       # Primary - resolves m3u8 for movie + series by IMDb id
+            'vsembed su': 1000,    # vsembed.su (replaces vidsrc.me)
             'vsembed ru': 980,     # Secondary - vsembed.ru (mirror)
             'vidsrc vip': 960,     # Alias for vsembed.su
             'vidsrc cc': 940,      # Alias for vsembed.su
-            'vidfast': 920,        # Verified working - resolves m3u8 for movie + series by IMDb id
             'multiembed hd': 900,  # Verified working
             '2embed': 880,         # Verified working
             'vidsrc to': 800,
@@ -1390,14 +1390,15 @@ class MovieWatchView(APIView):
         backup_servers = []
         if not is_nepali:
             backup_servers = [
-                # === PRIMARY (vsembed.su / vsembed.ru replace dead vidsrc.me) ===
+                # === PRIMARY: every movie/series opens here first ===
+                {'name': 'VidFast', 'base': VIDFAST_EMBED_BASE, 'type': 'vidfast', 'priority': 1100},
+                # === vsembed.su / vsembed.ru replace dead vidsrc.me ===
                 {'name': 'VSEmbed SU', 'base': VSEMbed_EMBED_BASE, 'type': 'vsembed', 'priority': 1000},
                 {'name': 'VSEmbed RU', 'base': VSEMbed_EMBED_BASE_RU, 'type': 'vsembed', 'priority': 980},
                 # === VidSrc alias names (both point to vsembed.su) ===
                 {'name': 'VidSrc VIP', 'base': VSEMbed_EMBED_BASE, 'type': 'vsembed', 'priority': 960},
                 {'name': 'VidSrc CC', 'base': VSEMbed_EMBED_BASE, 'type': 'vsembed', 'priority': 940},
                 # === Verified working alternatives ===
-                {'name': 'VidFast', 'base': VIDFAST_EMBED_BASE, 'type': 'vidfast', 'priority': 920},
                 {'name': 'MultiEmbed HD', 'base': 'https://multiembed.mov/?video_id=', 'type': 'multiembed', 'priority': 900},
                 {'name': '2Embed', 'base': 'https://www.2embed.cc/embed/', 'type': '2embed', 'priority': 880},
                 # === Other VidSrc clones (may or may not work) ===
