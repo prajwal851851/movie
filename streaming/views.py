@@ -70,6 +70,9 @@ VSEMbed_EMBED_BASE = 'https://vsembed.su/embed/'
 VSEMbed_EMBED_BASE_RU = 'https://vsembed.ru/embed/'
 VSEMbed_LEGACY_HOSTS = ('vidsrc.vip', 'vidsrc.cc', 'vsembed.ru', 'vsembed.su', 'vidsrc.me')
 
+# VidFast takes IMDb or TMDB ids and sets no frame-ancestors: /movie/{id}, /tv/{id}/{s}/{e}
+VIDFAST_EMBED_BASE = 'https://vidfast.pro/'
+
 
 def is_vidsrc_vip_or_cc(server_name: str, stream_url: str) -> bool:
     name = (server_name or '').lower()
@@ -1355,6 +1358,7 @@ class MovieWatchView(APIView):
             'vsembed ru': 980,     # Secondary - vsembed.ru (mirror)
             'vidsrc vip': 960,     # Alias for vsembed.su
             'vidsrc cc': 940,      # Alias for vsembed.su
+            'vidfast': 920,        # Verified working - resolves m3u8 for movie + series by IMDb id
             'multiembed hd': 900,  # Verified working
             '2embed': 880,         # Verified working
             'vidsrc to': 800,
@@ -1393,6 +1397,7 @@ class MovieWatchView(APIView):
                 {'name': 'VidSrc VIP', 'base': VSEMbed_EMBED_BASE, 'type': 'vsembed', 'priority': 960},
                 {'name': 'VidSrc CC', 'base': VSEMbed_EMBED_BASE, 'type': 'vsembed', 'priority': 940},
                 # === Verified working alternatives ===
+                {'name': 'VidFast', 'base': VIDFAST_EMBED_BASE, 'type': 'vidfast', 'priority': 920},
                 {'name': 'MultiEmbed HD', 'base': 'https://multiembed.mov/?video_id=', 'type': 'multiembed', 'priority': 900},
                 {'name': '2Embed', 'base': 'https://www.2embed.cc/embed/', 'type': '2embed', 'priority': 880},
                 # === Other VidSrc clones (may or may not work) ===
@@ -1418,6 +1423,8 @@ class MovieWatchView(APIView):
                     url = f"{server['base']}tv/{tmdb_id}?s=1&e=1"
                 elif server['type'] == 'multiembed':
                     url = f"{server['base']}{imdb_id}&s=1&e=1"
+                elif server['type'] == 'vidfast':
+                    url = f"{server['base']}tv/{imdb_id}/1/1"
                 else: # 2embed
                     url = f"https://www.2embed.cc/embedtv/{imdb_id}&s=1&e=1"
             else:

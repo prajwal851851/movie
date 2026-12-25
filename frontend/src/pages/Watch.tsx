@@ -528,6 +528,11 @@ export const Watch: React.FC = () => {
                     const mId = movie?.imdb_id || imdbId;
                     finalUrl = `https://multiembed.mov/?video_id=${mId}&s=${selectedSeason}&e=${selectedEpisode}`;
                 }
+                // VidFast style (/tv/{imdb}/{season}/{episode})
+                else if (lowerUrl.includes('vidfast.pro') || lowerUrl.includes('vidfast.vc')) {
+                    const mId = movie?.imdb_id || imdbId;
+                    finalUrl = `https://vidfast.pro/tv/${mId}/${selectedSeason}/${selectedEpisode}`;
+                }
                 // SmashyStream style
                 else if (lowerUrl.includes('smashystream.com')) {
                     const tmdbId = (movie as any)?.tmdb_id;
