@@ -77,6 +77,23 @@ VIDFAST_EMBED_BASE = 'https://vidfast.pro/'
 # TMDB-keyed only: /embed/movie/{tmdb}, /embed/tv/{tmdb}/{s}/{e}
 VIDMARIO_EMBED_BASE = 'https://player.vidmario.net/embed/'
 
+# Hosts that no longer return a usable player: dead DNS, 403/404, parked domains,
+# or an ad-redirect shell. Stored links on these hosts are hidden, not just unranked.
+BLOCKED_EMBED_HOSTS = [
+    '2embed.cc', 'superembed.stream', 'autoembed.cc', 'vidsrc.pro', 'vidsrc.xyz',
+    'vidsrc.to', 'vidsrc.me', 'vidsrc.pm', 'vidsrc-embed.ru', '111movies.com',
+    'smashystream.com',
+]
+
+# Stored links are usually named after the scraper's source site, not the provider,
+# so rank the ones SERVER_PRIORITY misses by their host.
+SERVER_HOST_PRIORITY = [
+    ('111movies', 1200), ('vidmario', 1200),
+    ('vidfast', 1100),
+    ('vsembed.su', 1000), ('vsembed.ru', 980),
+    ('multiembed', 900), ('vidsrc.su', 750),
+]
+
 
 def is_vidsrc_vip_or_cc(server_name: str, stream_url: str) -> bool:
     name = (server_name or '').lower()
@@ -1323,7 +1340,7 @@ class MovieWatchView(APIView):
         logger = logging.getLogger(__name__)
         
         # EGRESS OPTIMIZATION: Cache entire watch response for 12 hours
-        cache_key = f'movie_watch_v3_{imdb_id}'
+        cache_key = f'movie_watch_v4_{imdb_id}'
         
         try:
             cached_data = cache.get(cache_key)
@@ -1355,25 +1372,17 @@ class MovieWatchView(APIView):
         # Condition: Check if this is a Nepali movie
         is_nepali = 'Nepali' in (movie.genre_list or "") or (movie.metadata or {}).get('original_language') == 'ne'
 
-        # Priority mapping for servers (higher = better)
-        # vidsrc.me DNS is dead — vsembed.su/ru are the primary replacements
+        # Priority mapping for stored links (higher = better). Unusable providers are
+        # dropped by BLOCKED_EMBED_HOSTS rather than ranked.
         SERVER_PRIORITY = {
-            'vidfast': 1100,       # Primary - resolves m3u8 for movie + series by IMDb id
-            '111movies': 1050,     # Soap2day's default player (player.vidmario.net), TMDB-keyed
+            '111movies': 1200,     # Primary - Soap2day's default player, TMDB-keyed
+            'vidfast': 1100,       # Resolves m3u8 for movie + series by IMDb id
             'vsembed su': 1000,    # vsembed.su (replaces vidsrc.me)
             'vsembed ru': 980,     # Secondary - vsembed.ru (mirror)
             'vidsrc vip': 960,     # Alias for vsembed.su
             'vidsrc cc': 940,      # Alias for vsembed.su
             'multiembed hd': 900,  # Verified working
-            '2embed': 880,         # Verified working
-            'vidsrc to': 800,
             'vidsrc su': 750,
-            'vidsrc xyz': 700,
-            'vidsrc pm': 650,
-            'superembed hd': 620,
-            'smashystream': 520,
-            'autoembed': 510,
-            'vidsrc pro': 500,
             'vidcloud': 80,
             'doodstream': 10,
         }
@@ -1396,27 +1405,14 @@ class MovieWatchView(APIView):
         if not is_nepali:
             backup_servers = [
                 # === PRIMARY: every movie/series opens here first ===
+                {'name': '111Movies', 'base': VIDMARIO_EMBED_BASE, 'type': 'vidmario', 'priority': 1200},
                 {'name': 'VidFast', 'base': VIDFAST_EMBED_BASE, 'type': 'vidfast', 'priority': 1100},
-                # === Soap2day's own default player, TMDB only ===
-                {'name': '111Movies', 'base': VIDMARIO_EMBED_BASE, 'type': 'vidmario', 'priority': 1050},
                 # === vsembed.su / vsembed.ru replace dead vidsrc.me ===
                 {'name': 'VSEmbed SU', 'base': VSEMbed_EMBED_BASE, 'type': 'vsembed', 'priority': 1000},
                 {'name': 'VSEmbed RU', 'base': VSEMbed_EMBED_BASE_RU, 'type': 'vsembed', 'priority': 980},
-                # === VidSrc alias names (both point to vsembed.su) ===
-                {'name': 'VidSrc VIP', 'base': VSEMbed_EMBED_BASE, 'type': 'vsembed', 'priority': 960},
-                {'name': 'VidSrc CC', 'base': VSEMbed_EMBED_BASE, 'type': 'vsembed', 'priority': 940},
-                # === Verified working alternatives ===
+                # === Verified working fallbacks ===
                 {'name': 'MultiEmbed HD', 'base': 'https://multiembed.mov/?video_id=', 'type': 'multiembed', 'priority': 900},
-                {'name': '2Embed', 'base': 'https://www.2embed.cc/embed/', 'type': '2embed', 'priority': 880},
-                # === Other VidSrc clones (may or may not work) ===
-                {'name': 'VidSrc TO', 'base': 'https://vidsrc.to/embed/', 'type': 'vidsrc_v2', 'priority': 800},
                 {'name': 'VidSrc SU', 'base': 'https://vidsrc.su/embed/', 'type': 'vidsrc_v2', 'priority': 750},
-                {'name': 'VidSrc XYZ', 'base': 'https://vidsrc.xyz/embed/', 'type': 'vidsrc_v2', 'priority': 700},
-                {'name': 'VidSrc PM', 'base': 'https://vidsrc.pm/v2/embed/', 'type': 'vidsrc_v2', 'priority': 650},
-                {'name': 'SuperEmbed HD', 'base': 'https://superembed.stream/embed.php?video_id=', 'type': 'superembed', 'priority': 620},
-                {'name': 'SmashyStream', 'base': 'https://embed.smashystream.com/play/', 'type': 'smashystream', 'priority': 520},
-                {'name': 'AutoEmbed', 'base': 'https://player.autoembed.cc/embed/', 'type': 'autoembed', 'priority': 510},
-                {'name': 'VidSrc PRO', 'base': 'https://vidsrc.pro/v2/embed/', 'type': 'vidsrc_v2', 'priority': 500},
             ]
         
         injected_links = []
@@ -1486,6 +1482,8 @@ class MovieWatchView(APIView):
             if is_vidsrc_vip_or_cc(server_name, link.get('stream_url', '')):
                 link['stream_url'] = build_vsembed_url(imdb_id, movie.content_type)
             stream_url = (link.get('stream_url') or '').lower()
+            if any(host in stream_url for host in BLOCKED_EMBED_HOSTS):
+                continue
             link['needs_proxy'] = any(domain in stream_url for domain in PROXY_DOMAINS)
             
             # Add priority for sorting
@@ -1494,6 +1492,11 @@ class MovieWatchView(APIView):
                 if name in server_name:
                     prio = p
                     break
+            if prio == 0:
+                for host, p in SERVER_HOST_PRIORITY:
+                    if host in stream_url:
+                        prio = p
+                        break
             link['priority'] = prio
             processed_links.append(link)
         
@@ -1517,8 +1520,12 @@ class MovieWatchView(APIView):
             except IndexError:
                 continue
 
-        # Sort links: Priority High to Low
+        # Sort links: Priority High to Low, then label by position so the picker shows
+        # Server 1..N. The real provider stays on the payload as `provider`.
         final_processed.sort(key=lambda x: x.get('priority', 0), reverse=True)
+        for position, link in enumerate(final_processed, start=1):
+            link['provider'] = link.get('server_name') or ''
+            link['server_name'] = f'Server {position}'
         data['links'] = final_processed
         
         # Cache the processed response for 12 hours (43200 seconds)

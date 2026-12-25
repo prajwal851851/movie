@@ -61,6 +61,7 @@ export interface StreamingLink {
     id: number;
     stream_url: string;
     server_name: string;
+    provider?: string;
     quality: string;
     language: string;
     is_active: boolean;

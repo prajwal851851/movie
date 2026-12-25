@@ -24,7 +24,7 @@ function resolveVsembedEmbedUrl(
     season: number,
     episode: number,
 ): string | null {
-    const name = (link.server_name || '').toLowerCase();
+    const name = (link.provider || link.server_name || '').toLowerCase();
     const lower = link.stream_url.toLowerCase();
     const useVsembed =
         name.includes('vsembed su') ||
@@ -45,6 +45,20 @@ function resolveVsembedEmbedUrl(
         return `${base}tv/${imdbId}/${season}-${episode}`;
     }
     return `${base}movie/${imdbId}`;
+}
+
+/** `server_name` is a position label ("Server 1"); `provider` keeps the real host for the badges. */
+function providerKey(link: StreamingLink): string {
+    return (link.provider || '').toLowerCase();
+}
+
+function isPrimaryServer(link: StreamingLink) {
+    return providerKey(link).includes('111movies');
+}
+
+function isFastServer(link: StreamingLink) {
+    const key = providerKey(link);
+    return key.includes('vidfast') || key.includes('multiembed') || key.includes('vsembed');
 }
 
 export const Watch: React.FC = () => {
@@ -860,28 +874,15 @@ export const Watch: React.FC = () => {
     if (!movie) return <div className="min-h-screen bg-black flex items-center justify-center text-white">Oops!! We don't have this movie yet, Please try again later</div>;
 
     const activeLinks = (movie?.links || []).filter(link => {
-        const name = link.server_name?.toLowerCase() || '';
-        const isExcluded = name.includes('vidsrc pm') ||
-            name.includes('vidsrc xyz') ||
-            name.includes('smashystream');
+        const url = link.stream_url?.toLowerCase() || '';
+        const isExcluded = url.includes('vidsrc.pm') ||
+            url.includes('vidsrc.xyz') ||
+            url.includes('smashystream');
         return link.is_active && link.stream_url && !isExcluded;
     }) || [];
 
-    // Custom Reordering: AutoEmbed at #5 (index 4), VidSrc SU at #9 (index 8)
+    // Backend already orders by priority and labels each entry Server 1..N.
     const sortedLinks = [...activeLinks];
-
-    // Find indices
-    const autoEmbedIdx = sortedLinks.findIndex(l => l.server_name?.toLowerCase().includes('autoembed'));
-    if (autoEmbedIdx !== -1) {
-        const [autoEmbed] = sortedLinks.splice(autoEmbedIdx, 1);
-        sortedLinks.splice(4, 0, autoEmbed); // Move to index 4 (position 5)
-    }
-
-    const vidsrcSuIdx = sortedLinks.findIndex(l => l.server_name?.toLowerCase().includes('vidsrc su'));
-    if (vidsrcSuIdx !== -1) {
-        const [vidsrcSu] = sortedLinks.splice(vidsrcSuIdx, 1);
-        sortedLinks.splice(8, 0, vidsrcSu); // Move to index 8 (position 9)
-    }
 
     // Split links for desktop sidebar (5 in first column, 5 in second as requested)
     return (
@@ -992,7 +993,7 @@ export const Watch: React.FC = () => {
                                         />
 
                                         {/* YouTube Branding Overlay */}
-                                        {(selectedLink?.server_name?.toLowerCase().includes('youtube')) && (
+                                        {(selectedLink?.stream_url?.toLowerCase().includes('youtube')) && (
                                             <div className="absolute inset-0 pointer-events-none z-10 overflow-hidden">
                                                 <div className="absolute top-0 left-0 right-0 h-14 bg-black pointer-events-none z-20">
                                                     <div className="absolute inset-0 bg-gradient-to-r from-primary/20 to-transparent opacity-30"></div>
@@ -1048,7 +1049,7 @@ export const Watch: React.FC = () => {
                                 {showServerDropdown && (
                                     <div className="w-56 bg-black/95 sm:bg-black/90 sm:backdrop-blur-xl border border-white/10 rounded-2xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.5)] animate-slide-up ring-1 ring-primary/20">
                                         <div className="max-h-[70vh] sm:max-h-[350px] overflow-y-auto custom-scrollbar">
-                                            {sortedLinks.map((link, index) => (
+                                            {sortedLinks.map((link) => (
                                                 <button
                                                     key={link.id || link.stream_url}
                                                     onClick={(e) => {
@@ -1060,7 +1061,7 @@ export const Watch: React.FC = () => {
                                                 >
                                                     <div className="flex items-center justify-between w-full mb-0.5">
                                                         <span className={`font-black uppercase tracking-tighter text-sm ${selectedLink?.id === link.id ? 'text-primary' : ''}`}>
-                                                            {index + 1}. {link.server_name}
+                                                            {link.server_name}
                                                         </span>
                                                         {selectedLink?.id === link.id && <div className="w-1.5 h-1.5 bg-primary rounded-full animate-pulse shadow-glow" />}
                                                     </div>
@@ -1087,20 +1088,13 @@ export const Watch: React.FC = () => {
                                             }`}
                                     >
                                         <div className="flex items-center gap-2">
-                                            <span className={`text-[10px] font-black ${isActive ? 'text-white' : 'text-gray-600'}`}>0{idx + 1}</span>
                                             <span className="text-xs font-black uppercase tracking-tight">{link.server_name}</span>
                                             <div className="flex items-center gap-1">
-                                                {link.server_name === 'VidSrc ME' && (
+                                                {isPrimaryServer(link) && (
                                                     <span className={`${isActive ? 'bg-white text-primary' : 'bg-yellow-400 text-black'} text-[8px] font-bold px-1 rounded leading-tight italic`}>PRIMARY</span>
                                                 )}
-                                                {(link.server_name === 'VidSrc ME' || link.server_name === 'MultiEmbed HD' || link.server_name === 'VidSrc CC') && (
+                                                {isFastServer(link) && (
                                                     <span className={`${isActive ? 'bg-white text-primary' : 'bg-yellow-400 text-black'} text-[8px] font-bold px-1 rounded leading-tight italic`}>FAST</span>
-                                                )}
-                                                {link.server_name?.toLowerCase().includes('autoembed') && (
-                                                    <span className={`${isActive ? 'bg-white text-primary' : 'bg-green-500 text-white'} text-[8px] font-bold px-1 rounded leading-tight italic`}>AD FREE</span>
-                                                )}
-                                                {link.server_name === 'VidSrc VIP' && (
-                                                    <span className={`${isActive ? 'bg-white text-primary' : 'bg-green-500 text-black'} text-[8px] font-bold px-1 rounded leading-tight italic`}>DOWNLOAD</span>
                                                 )}
                                             </div>
                                             {isActive && <div className="w-1.5 h-1.5 bg-white rounded-full animate-pulse shadow-glow" />}
@@ -1209,7 +1203,6 @@ export const Watch: React.FC = () => {
                                             }`}
                                     >
                                         <div className="flex items-center gap-2 min-w-0">
-                                            <span className="text-[9px] font-black opacity-40 shrink-0">{idx + 1}</span>
                                             <div className="text-left min-w-0">
                                                 <div className="text-[10px] font-black uppercase tracking-tight truncate">{link.server_name}</div>
                                                 <div className="text-[8px] opacity-60 font-medium">HD • EN</div>
@@ -1217,17 +1210,11 @@ export const Watch: React.FC = () => {
                                         </div>
                                         <div className="flex flex-col items-end gap-1 shrink-0">
                                             <div className="flex items-center gap-1">
-                                                {link.server_name === 'VidSrc ME' && (
+                                                {isPrimaryServer(link) && (
                                                     <span className={`${selectedLink?.id === link.id ? 'bg-white text-primary' : 'bg-primary text-white'} text-[7px] font-bold px-1 rounded leading-tight italic`}>PRIMARY</span>
                                                 )}
-                                                {(link.server_name === 'VidSrc ME' || link.server_name === 'MultiEmbed HD' || link.server_name === 'VidSrc CC') && (
+                                                {isFastServer(link) && (
                                                     <span className={`${selectedLink?.id === link.id ? 'bg-white text-primary' : 'bg-yellow-400 text-black'} text-[7px] font-bold px-1 rounded leading-tight italic`}>FAST</span>
-                                                )}
-                                                {link.server_name?.toLowerCase().includes('autoembed') && (
-                                                    <span className={`${selectedLink?.id === link.id ? 'bg-white text-primary' : 'bg-yellow-500 text-black'} text-[7px] font-bold px-1 rounded leading-tight italic`}>AD FREE</span>
-                                                )}
-                                                {link.server_name === 'VidSrc VIP' && (
-                                                    <span className={`${selectedLink?.id === link.id ? 'bg-white text-primary' : 'bg-green-500 text-black'} text-[7px] font-bold px-1 rounded leading-tight italic`}>DOWNLOAD</span>
                                                 )}
                                             </div>
                                             {selectedLink?.id === link.id && <div className="w-1.5 h-1.5 bg-white rounded-full shadow-glow" />}
