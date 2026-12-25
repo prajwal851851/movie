@@ -73,6 +73,10 @@ VSEMbed_LEGACY_HOSTS = ('vidsrc.vip', 'vidsrc.cc', 'vsembed.ru', 'vsembed.su', '
 # VidFast takes IMDb or TMDB ids and sets no frame-ancestors: /movie/{id}, /tv/{id}/{s}/{e}
 VIDFAST_EMBED_BASE = 'https://vidfast.pro/'
 
+# Soap2day's default player. 111movies.net is a redirector; this is the host behind it.
+# TMDB-keyed only: /embed/movie/{tmdb}, /embed/tv/{tmdb}/{s}/{e}
+VIDMARIO_EMBED_BASE = 'https://player.vidmario.net/embed/'
+
 
 def is_vidsrc_vip_or_cc(server_name: str, stream_url: str) -> bool:
     name = (server_name or '').lower()
@@ -1319,7 +1323,7 @@ class MovieWatchView(APIView):
         logger = logging.getLogger(__name__)
         
         # EGRESS OPTIMIZATION: Cache entire watch response for 12 hours
-        cache_key = f'movie_watch_v2_{imdb_id}'
+        cache_key = f'movie_watch_v3_{imdb_id}'
         
         try:
             cached_data = cache.get(cache_key)
@@ -1355,6 +1359,7 @@ class MovieWatchView(APIView):
         # vidsrc.me DNS is dead — vsembed.su/ru are the primary replacements
         SERVER_PRIORITY = {
             'vidfast': 1100,       # Primary - resolves m3u8 for movie + series by IMDb id
+            '111movies': 1050,     # Soap2day's default player (player.vidmario.net), TMDB-keyed
             'vsembed su': 1000,    # vsembed.su (replaces vidsrc.me)
             'vsembed ru': 980,     # Secondary - vsembed.ru (mirror)
             'vidsrc vip': 960,     # Alias for vsembed.su
@@ -1392,6 +1397,8 @@ class MovieWatchView(APIView):
             backup_servers = [
                 # === PRIMARY: every movie/series opens here first ===
                 {'name': 'VidFast', 'base': VIDFAST_EMBED_BASE, 'type': 'vidfast', 'priority': 1100},
+                # === Soap2day's own default player, TMDB only ===
+                {'name': '111Movies', 'base': VIDMARIO_EMBED_BASE, 'type': 'vidmario', 'priority': 1050},
                 # === vsembed.su / vsembed.ru replace dead vidsrc.me ===
                 {'name': 'VSEmbed SU', 'base': VSEMbed_EMBED_BASE, 'type': 'vsembed', 'priority': 1000},
                 {'name': 'VSEmbed RU', 'base': VSEMbed_EMBED_BASE_RU, 'type': 'vsembed', 'priority': 980},
@@ -1426,6 +1433,8 @@ class MovieWatchView(APIView):
                     url = f"{server['base']}{imdb_id}&s=1&e=1"
                 elif server['type'] == 'vidfast':
                     url = f"{server['base']}tv/{imdb_id}/1/1"
+                elif server['type'] == 'vidmario' and tmdb_id:
+                    url = f"{server['base']}tv/{tmdb_id}/1/1"
                 else: # 2embed
                     url = f"https://www.2embed.cc/embedtv/{imdb_id}&s=1&e=1"
             else:
@@ -1435,8 +1444,13 @@ class MovieWatchView(APIView):
                     url = f"{server['base']}movie/{tmdb_id}"
                 elif server['type'] == 'multiembed':
                     url = f"{server['base']}{imdb_id}"
+                elif server['type'] == 'vidmario' and tmdb_id:
+                    url = f"{server['base']}movie/{tmdb_id}"
                 else:
                     url = f"{server['base']}movie/{imdb_id}"
+
+            if not url:
+                continue
                 
             injected_links.append({
                 'id': f"injected_{server['name'].lower().replace(' ', '_')}",

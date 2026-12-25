@@ -533,6 +533,13 @@ export const Watch: React.FC = () => {
                     const mId = movie?.imdb_id || imdbId;
                     finalUrl = `https://vidfast.pro/tv/${mId}/${selectedSeason}/${selectedEpisode}`;
                 }
+                // VidMario / 111Movies style (/embed/tv/{tmdb}/{season}/{episode})
+                else if (lowerUrl.includes('vidmario.net') || lowerUrl.includes('111movies.net')) {
+                    const tmdbId = (movie as any)?.tmdb_id;
+                    if (tmdbId) {
+                        finalUrl = `https://player.vidmario.net/embed/tv/${tmdbId}/${selectedSeason}/${selectedEpisode}`;
+                    }
+                }
                 // SmashyStream style
                 else if (lowerUrl.includes('smashystream.com')) {
                     const tmdbId = (movie as any)?.tmdb_id;
