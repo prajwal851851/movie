@@ -23,6 +23,46 @@ from .serializers import (
     ReviewSerializer, MovieInteractionSerializer
 )
 from movie_scrape.authentication import SafeJWTAuthentication
+from .views_home import ALL_TIME_ICONIC_TV_IMDB_IDS
+
+# Browse pages currently order on TMDB popularity, which is 0 across most of the catalog and
+# inflated for talk shows and soap operas, so the head of every page was filler rather than the
+# titles people actually look for. These pin the proven all-time greats above the fold.
+ALL_TIME_PIN_COUNT = 24
+INITIAL_PAGE_SIZE = 60
+
+
+def _best_movies_of_all_time(base_qs, limit=ALL_TIME_PIN_COUNT):
+    """Box-office proven, IMDb rated movies, best first."""
+    return list(base_qs.filter(
+        content_type='movie',
+        metadata__revenue__gt=100000000,
+        imdb_rating__isnull=False,
+    ).order_by('-imdb_rating', '-popularity')[:limit])
+
+
+def _animation_classics(base_qs, limit=ALL_TIME_PIN_COUNT):
+    """Wide-release animated features, ranked by rating."""
+    return list(base_qs.filter(
+        content_type='movie',
+        metadata__revenue__gt=50000000,
+        imdb_rating__gte=7.0,
+    ).order_by('-imdb_rating', '-popularity')[:limit])
+
+
+def _iconic_series(base_qs, limit=ALL_TIME_PIN_COUNT):
+    """Curated all-time series list, in curated priority order."""
+    by_id = {m.imdb_id: m for m in base_qs.filter(
+        content_type='series',
+        imdb_id__in=ALL_TIME_ICONIC_TV_IMDB_IDS,
+    )}
+    return [by_id[i] for i in ALL_TIME_ICONIC_TV_IMDB_IDS if i in by_id][:limit]
+
+
+def _pinned_page(pinned, rest_qs, total=INITIAL_PAGE_SIZE):
+    filler = list(rest_qs.exclude(imdb_id__in=[m.imdb_id for m in pinned])[:total - len(pinned)])
+    return MovieListSerializer(pinned + filler, many=True).data
+
 
 # vidsrc.me DNS is dead - primary servers are now vsembed.su and vsembed.ru
 # vsembed.ru / vsembed.su are the new official replacement domains
@@ -196,7 +236,7 @@ class MoviesPageView(APIView):
         # Time-based cache key - rotates content every 12 hours
         time_slot = datetime.now().hour // 12
         date_str = datetime.now().strftime('%Y-%m-%d')
-        cache_key = f'movies_page_data_v4_{date_str}_{time_slot}'
+        cache_key = f'movies_page_data_v5_{date_str}_{time_slot}'
         cached_data = cache.get(cache_key)
         
         if cached_data:
@@ -216,17 +256,17 @@ class MoviesPageView(APIView):
                         unique_genres.add(genre)
         genres = sorted(list(unique_genres))
         
-        # Initial movies — TMDB popularity + trending only (no year bias)
+        # Initial movies — all-time best first, then TMDB popularity + trending
         base_qs = Movie.objects.filter(
             has_active_links=True, 
             content_type='movie'
         ).exclude(
             genre_list__icontains='Nepali'  # Exclude Nepali movies for diverse initial content
         )
-        initial_movies = MovieListSerializer(
-            base_qs.order_by('-popularity', '-cached_likes_count', '-imdb_rating')[:60],
-            many=True
-        ).data
+        initial_movies = _pinned_page(
+            _best_movies_of_all_time(base_qs),
+            base_qs.order_by('-popularity', '-cached_likes_count', '-imdb_rating'),
+        )
         
         data = {
             'years': list(years),
@@ -254,7 +294,7 @@ class SeriesPageView(APIView):
         # Time-based cache key - rotates content every 12 hours
         time_slot = datetime.now().hour // 12
         date_str = datetime.now().strftime('%Y-%m-%d')
-        cache_key = f'series_page_data_v4_{date_str}_{time_slot}'
+        cache_key = f'series_page_data_v5_{date_str}_{time_slot}'
         cached_data = cache.get(cache_key)
         
         if cached_data:
@@ -274,12 +314,12 @@ class SeriesPageView(APIView):
                         unique_genres.add(genre)
         genres = sorted(list(unique_genres))
         
-        # Initial series — first page only (lazy-load the rest on scroll)
+        # Initial series — all-time best first, then popularity (lazy-load the rest on scroll)
         base_qs = Movie.objects.filter(has_active_links=True, content_type='series')
-        initial_series = MovieListSerializer(
-            base_qs.order_by('-popularity', '-cached_likes_count', '-imdb_rating')[:60],
-            many=True
-        ).data
+        initial_series = _pinned_page(
+            _iconic_series(base_qs),
+            base_qs.order_by('-popularity', '-cached_likes_count', '-imdb_rating'),
+        )
         
         data = {
             'years': list(years),
@@ -307,7 +347,7 @@ class KidsPageView(APIView):
         # Time-based cache key - rotates content every 12 hours
         time_slot = datetime.now().hour // 12
         date_str = datetime.now().strftime('%Y-%m-%d')
-        cache_key = f'animation_page_data_v4_{date_str}_{time_slot}'
+        cache_key = f'animation_page_data_v5_{date_str}_{time_slot}'
         cached_data = cache.get(cache_key)
         
         if cached_data:
@@ -327,12 +367,12 @@ class KidsPageView(APIView):
                         unique_genres.add(genre)
         genres = sorted(list(unique_genres))
         
-        # Initial kids content (Animation genre) — first page only
+        # Initial kids content (Animation genre) — classics first, then popularity
         base_qs = Movie.objects.filter(has_active_links=True, genre_list__icontains='Animation')
-        initial_kids = MovieListSerializer(
-            base_qs.order_by('-popularity', '-imdb_rating')[:60],
-            many=True
-        ).data
+        initial_kids = _pinned_page(
+            _animation_classics(base_qs, 18) + _iconic_series(base_qs, 6),
+            base_qs.order_by('-popularity', '-imdb_rating'),
+        )
         
         data = {
             'years': list(years),
@@ -360,7 +400,7 @@ class TrendingPageView(APIView):
         # Time-based cache key - rotates content every 12 hours
         time_slot = datetime.now().hour // 12
         date_str = datetime.now().strftime('%Y-%m-%d')
-        cache_key = f'trending_page_data_v3_{date_str}_{time_slot}'
+        cache_key = f'trending_page_data_v4_{date_str}_{time_slot}'
         cached_data = cache.get(cache_key)
         
         if cached_data:
@@ -380,12 +420,12 @@ class TrendingPageView(APIView):
                         unique_genres.add(genre)
         genres = sorted(list(unique_genres))
         
-        # Initial trending — likes, then popularity / IMDb (first page only)
+        # Initial trending — all-time best first, then likes / popularity order
         base_qs = Movie.objects.filter(has_active_links=True)
-        initial_trending = MovieListSerializer(
-            base_qs.order_by('-cached_likes_count', '-popularity', '-imdb_rating')[:60],
-            many=True
-        ).data
+        initial_trending = _pinned_page(
+            _best_movies_of_all_time(base_qs, 16) + _iconic_series(base_qs, 8),
+            base_qs.order_by('-cached_likes_count', '-popularity', '-imdb_rating'),
+        )
         
         data = {
             'years': list(years),
